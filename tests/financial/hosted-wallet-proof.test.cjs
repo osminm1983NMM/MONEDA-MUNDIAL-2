@@ -77,7 +77,7 @@ test('complete manual runner uses real portfolio client with injected offline HT
  a.match(await runHostedProof({env,createAuthClient,fetchImpl}),/^PASS:/);
  a.deepEqual(calls,[-1,0,1,0,1,1,0]);a.equal(active.size,0);
  let externalCalls=0;
- const foreignAuth=(url,k,opts)=>({auth:{async signInWithPassword(){await opts.global.fetch('https://elsewhere.invalid/auth/v1/token');}}});
+ const foreignAuth=(url,k,opts)=>({auth:{async signInWithPassword(){await opts.global.fetch('https://elsewhere.invalid/auth/v1/token');},async signOut(o){a.equal(o.scope,'local');return {error:null};}}});
  await a.rejects(runHostedProof({env,createAuthClient:foreignAuth,fetchImpl:async(url,opts)=>{if(!url.startsWith(origin+'/'))externalCalls++;return fetchImpl(url,opts);}}),/UNAPPROVED_ORIGIN/);
  a.equal(externalCalls,0);
  // A missing RPC is not evidence of an authorization decision.
