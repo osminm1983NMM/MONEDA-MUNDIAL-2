@@ -11,14 +11,15 @@ function mock(o={}){
  read:async(t,id)=>{
   if(revoked.has(t)&&!o.replay)return {ok:false,code:o.outage?'UNAVAILABLE':'NOT_FOUND'};
   if(t!==id&&!o.leak)return {ok:false,code:'NOT_FOUND'};
-  const v=status(fixtures.findIndex(f=>f.order===id));if(o.wrong)v.source.totalMinor='1';return {ok:true,value:v};
+  const v=status(fixtures.findIndex(f=>f.order===id));if(o.wrong)v.source.totalMinor='1';if(o.wrongSplit){v.source.principalMinor='10001';v.source.feeMinor='149';}if(o.wrongPayout&&id===fixtures[1].order)v.destination.amountMinor='499999';return {ok:true,value:v};
  }};
 }
 test('remittance proof requires independent revocation and bidirectional isolation',async()=>{const m=mock();a.match(await runProof(m),/^PASS:/);a.ok(m.cleaned.includes(fixtures[0].order)&&m.cleaned.includes(fixtures[1].order));});
 for(const [name,o,code] of [
  ['global logout',{global:true},'UNRELATED_SESSION_LOST'],['network failure',{outage:true},'REVOKED_SESSION_NOT_DENIED_0'],
  ['replayed token',{replay:true},'REVOKED_SESSION_NOT_DENIED_0'],['cross-account leak',{leak:true},'CROSS_ACCOUNT_NOT_DENIED_0'],
- ['wrong amount',{wrong:true},'OWNER_OR_AMOUNT_MISMATCH_0'],['same identity',{same:true},'DISTINCT_USERS_REQUIRED'],['anonymous access',{anon:true},'ANONYMOUS_NOT_DENIED']
+ ['wrong amount',{wrong:true},'OWNER_OR_AMOUNT_MISMATCH_0'],
+ ['same total with wrong principal/fee',{wrongSplit:true},'OWNER_OR_AMOUNT_MISMATCH_0'],['incorrect HNL payout for B',{wrongPayout:true},'OWNER_OR_AMOUNT_MISMATCH_1'],['same identity',{same:true},'DISTINCT_USERS_REQUIRED'],['anonymous access',{anon:true},'ANONYMOUS_NOT_DENIED']
 ])test('rejects '+name,async()=>{await a.rejects(runProof(mock(o)),new RegExp(code));});
 test('partial login closes acquired session',async()=>{const m=mock(),original=m.signIn;m.signIn=async f=>{if(f===fixtures[1])throw Error('LOGIN_FAILED');return original(f);};await a.rejects(runProof(m),/LOGIN_FAILED/);a.deepEqual(m.cleaned,[fixtures[0].order]);});
 test('manual runner uses real order client, requires explicit authorization and confines transport',async()=>{
