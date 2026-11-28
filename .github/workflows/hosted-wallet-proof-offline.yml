@@ -1,8 +1,8 @@
-name: Hosted wallet proof offline contract
+name: Hosted wallet and remittance proof offline contract
 on:
   push:
     branches: [dev/hosted-wallet-acceptance-20261128]
-    paths: ['scripts/verify-hosted-wallet-proof.cjs','tests/financial/hosted-wallet-proof.test.cjs','.github/workflows/hosted-wallet-proof-offline.yml']
+    paths: ['scripts/verify-hosted-remittance-proof.cjs','tests/financial/hosted-remittance-proof.test.cjs','scripts/verify-hosted-wallet-proof.cjs','tests/financial/hosted-wallet-proof.test.cjs','.github/workflows/hosted-wallet-proof-offline.yml']
 permissions:
   contents: read
 jobs:
@@ -20,5 +20,9 @@ jobs:
         run: |
           if node scripts/verify-hosted-wallet-proof.cjs > "$RUNNER_TEMP/wallet-proof-negative.log" 2>&1; then exit 1; fi
           grep -qx LAB_CONFIGURATION_REQUIRED "$RUNNER_TEMP/wallet-proof-negative.log"
+      - name: Verify remittance runner refuses absent authorization
+        run: |
+          if node scripts/verify-hosted-remittance-proof.cjs > "$RUNNER_TEMP/remittance-proof-negative.log" 2>&1; then exit 1; fi
+          grep -qx LAB_CONFIGURATION_REQUIRED "$RUNNER_TEMP/remittance-proof-negative.log"
       - run: node --test tests/financial/*.test.cjs
       - run: git diff --exit-code HEAD --
