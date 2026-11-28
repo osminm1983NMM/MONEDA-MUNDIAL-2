@@ -98,6 +98,16 @@ jobs:
         run: node scripts/run-demo-sql-gates.cjs functional
       - name: Reproduce known receipt attribution gap (diagnostic, not security approval)
         run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-receipt-attribution-diagnostic.sql
+      - name: Prove candidate refuses unreconciled historical paid receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          if psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-legacy-settlement-negative.sql > "$RUNNER_TEMP/merchant-legacy-negative.log" 2>&1; then
+            echo 'Unsafe acceptance of unlinked legacy receipts'; exit 1
+          fi
+          grep -q 'ERROR:  LEGACY_MERCHANT_SETTLEMENT_RECONCILIATION_REQUIRED' "$RUNNER_TEMP/merchant-legacy-negative.log"
+          test "$(psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.mwd_payment_requests")" = 0
+          echo 'PASS legacy paid receipt blocks candidate and fixture rolled back'
       - name: Validate exact receipt settlement candidate and roll back
         run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-receipt-attribution-candidate.sql
       - name: Verify merchant payment and cancellation in disposable database

@@ -6,6 +6,11 @@ BEGIN
  THEN RAISE EXCEPTION 'DISPOSABLE_DATABASE_REQUIRED'; END IF;
  IF EXISTS(SELECT 1 FROM mwd_finance_private.demo_fee_routes WHERE real_payments_enabled IS DISTINCT FROM false)
  THEN RAISE EXCEPTION 'REAL_PAYMENTS_MUST_BE_DISABLED'; END IF;
+ -- Never infer the historical payer from a coincident reference, amount or destination.
+ -- Freeze existing request writes before checking for legacy paid rows.
+ LOCK TABLE public.mwd_payment_requests IN SHARE ROW EXCLUSIVE MODE;
+ IF EXISTS(SELECT 1 FROM public.mwd_payment_requests WHERE status='paid')
+ THEN RAISE EXCEPTION 'LEGACY_MERCHANT_SETTLEMENT_RECONCILIATION_REQUIRED'; END IF;
 END $guard$;
 CREATE TABLE mwd_finance_private.demo_merchant_settlements(
  payment_id uuid PRIMARY KEY REFERENCES public.mwd_payment_requests(id),

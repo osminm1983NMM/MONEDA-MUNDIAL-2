@@ -51,7 +51,19 @@ BEGIN
  RESET ROLE;
  IF (SELECT count(*) FROM public.mwd_operations o WHERE o.request_id=v_request)<>2
  THEN RAISE EXCEPTION 'Expected two distinct synthetic postings'; END IF;
- IF misclassified THEN RAISE EXCEPTION 'Ordinary transfer misclassified'; END IF;
+ IF misclassified OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(history) AS e(item)
+   WHERE item->>'id'=ordinary_id::text AND item->'is_merchant_payment'='false'::jsonb)
+ THEN RAISE EXCEPTION 'Ordinary transfer missing or misclassified'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',b::text,true);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',b,'role','authenticated')::text,true);
+ SET LOCAL ROLE authenticated;
+ history:=public.mwd_history_demo();
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(history) AS e(item)
+    WHERE item->>'id'=paid_operation::text AND item->'is_merchant_payment'='true'::jsonb)
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(history) AS e(item)
+    WHERE item->>'id'=ordinary_id::text AND item->'is_merchant_payment'='false'::jsonb)
+ THEN RAISE EXCEPTION 'Merchant history attribution incorrect'; END IF;
+ RESET ROLE;
  IF (SELECT operation_id FROM mwd_finance_private.demo_merchant_settlements WHERE payment_id=v_request) IS DISTINCT FROM paid_operation
  THEN RAISE EXCEPTION 'Settlement link mismatch'; END IF;
  IF has_table_privilege('authenticated','mwd_finance_private.demo_merchant_settlements','SELECT,INSERT,UPDATE,DELETE')
