@@ -1,0 +1,57 @@
+name: LAB anonymous HTTPS acceptance
+on:
+  pull_request:
+    branches: [dev/lab-verified-checkpoint-20261128]
+    paths: ['.github/workflows/hosted-anonymous-https-proof.yml']
+permissions:
+  contents: read
+jobs:
+  anonymous-only:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'dev/hosted-wallet-acceptance-20261128'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prove anonymous denial against fixed LAB gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_file=financial-sandbox/mobile/hosted-lab-entry.jsx
+          test "$(git hash-object "$source_file")" = acaeda96e88fd118866dbc7d5aae9cf155efeffc
+          node <<'NODE'
+          const fs=require('node:fs');
+          const origin='https://tfamyuqqpenilnovqjpp.supabase.co';
+          const source=fs.readFileSync('financial-sandbox/mobile/hosted-lab-entry.jsx','utf8');
+          const key=source.match(/const publishableKey="(sb_publishable_[A-Za-z0-9_-]{16,200})";/)?.[1];
+          if(!key)throw Error('PUBLIC_LAB_KEY_REQUIRED');
+          const checks=[
+            ['mwd_lab_read_wallet_snapshot',{}],
+            ['mwd_lab_read_status',{p_order:'00000000-0000-4000-8000-000000000000'}]
+          ];
+          (async()=>{
+            for(const [rpc,body] of checks){
+              const response=await fetch(origin+'/rest/v1/rpc/'+rpc,{
+                method:'POST',redirect:'error',credentials:'omit',cache:'no-store',
+                headers:{apikey:key,'content-type':'application/json',accept:'application/json'},
+                body:JSON.stringify(body),signal:AbortSignal.timeout(10000)
+              });
+              let code;
+              try{
+                const payload=await response.json();
+                code=payload?.code;
+              }catch{}
+              if(![401,403].includes(response.status)||code!=='42501'){
+                console.error(rpc+': INCONCLUSIVE HTTP '+response.status);
+                process.exitCode=1;
+              }else console.log(rpc+': PASS HTTP '+response.status+' SQLSTATE 42501');
+            }
+          })().catch(()=>{console.error('LAB_HTTPS_TRANSPORT_FAILED');process.exitCode=1;});
+          NODE
+      - name: Acceptance scope
+        if: success()
+        run: echo 'Anonymous negative checks only; no login, no ledger writes, no authenticated acceptance, no production.'
