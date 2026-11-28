@@ -36,7 +36,10 @@ async function runProof({exportedAt,fixtures,signIn,read,signOut,anonRead}){
   await denied(1);
   await denied(0);
   return 'PASS: anonymous denial, two distinct exact dated synthetic wallets, independent session revocation, and continued access for the other user.';
- }finally{await Promise.allSettled(sessions.map(s=>Promise.resolve().then(()=>signOut(s))));}
+ }finally{
+  const cleanup=await Promise.allSettled(sessions.map(s=>Promise.resolve().then(()=>signOut(s))));
+  if(cleanup.some(r=>r.status==='rejected'))throw Error('SESSION_CLEANUP_FAILED');
+ }
 }
 async function runHostedProof({env,createAuthClient,fetchImpl}){
  const key=env.MWD_LAB_PUBLISHABLE_KEY,exportedAt=env.MWD_LAB_WALLET_EXPORTED_AT;
@@ -65,7 +68,11 @@ async function runHostedProof({env,createAuthClient,fetchImpl}){
     const {data,error}=await authClient.auth.signInWithPassword({email:f.email,password:f.password});
     if(error||!data?.session?.access_token||!data?.user?.id||data.user.is_anonymous!==false)throw Error('LOGIN_FAILED');
     return {token:data.session.access_token,userId:data.user.id,anonymous:false,authClient,closed:false};
-   }catch(e){await Promise.resolve().then(()=>authClient.auth.signOut({scope:'local'})).catch(()=>{});throw e;}
+   }catch(e){
+    try{const result=await authClient.auth.signOut({scope:'local'});if(result?.error)throw Error('LOGOUT_FAILED');}
+    catch{throw Error('SESSION_CLEANUP_FAILED');}
+    throw e;
+   }
   },
   read:token=>client.read(token),
   async signOut(s){
@@ -84,6 +91,6 @@ async function main(){
 module.exports={runProof,runHostedProof};
 if(require.main===module)main().catch(e=>{
  const code=String(e?.message||'');
- console.error(/^(LAB_CONFIGURATION_REQUIRED|LOGIN_FAILED|LOGOUT_FAILED|ANONYMOUS_NOT_DENIED|DISTINCT_USERS_REQUIRED|UNRELATED_SESSION_LOST|INVALID_EXPORT_TIME|(?:WALLET_SNAPSHOT_MISMATCH|REVOKED_SESSION_NOT_DENIED)_[01])$/.test(code)?code:'HOSTED_WALLET_PROOF_FAILED');
+ console.error(/^(LAB_CONFIGURATION_REQUIRED|LOGIN_FAILED|LOGOUT_FAILED|SESSION_CLEANUP_FAILED|ANONYMOUS_NOT_DENIED|DISTINCT_USERS_REQUIRED|UNRELATED_SESSION_LOST|INVALID_EXPORT_TIME|(?:WALLET_SNAPSHOT_MISMATCH|REVOKED_SESSION_NOT_DENIED)_[01])$/.test(code)?code:'HOSTED_WALLET_PROOF_FAILED');
  process.exitCode=1;
 });

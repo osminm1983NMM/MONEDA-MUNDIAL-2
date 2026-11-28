@@ -32,7 +32,10 @@ async function runProof({fixtures,signIn,read,signOut,anonRead}){
   await own(1,'UNRELATED_SESSION_LOST');
   await signOut(sessions[1]);await denied(1);await denied(0);
   return 'PASS: anonymous denial, two own remittances, bidirectional isolation and independent revocation.';
- }finally{await Promise.allSettled(sessions.map(s=>Promise.resolve().then(()=>signOut(s))));}
+ }finally{
+  const cleanup=await Promise.allSettled(sessions.map(s=>Promise.resolve().then(()=>signOut(s))));
+  if(cleanup.some(r=>r.status==='rejected'))throw Error('SESSION_CLEANUP_FAILED');
+ }
 }
 async function runHostedProof({env,createAuthClient,fetchImpl}){
  const key=env.MWD_LAB_PUBLISHABLE_KEY;
@@ -63,7 +66,11 @@ async function runHostedProof({env,createAuthClient,fetchImpl}){
     const {data,error}=await authClient.auth.signInWithPassword({email:f.email,password:f.password});
     if(error||!data?.session?.access_token||!data?.user?.id||data.user.is_anonymous!==false)throw Error('LOGIN_FAILED');
     return {token:data.session.access_token,userId:data.user.id,anonymous:false,authClient,closed:false};
-   }catch(e){await Promise.resolve().then(()=>authClient.auth.signOut({scope:'local'})).catch(()=>{});throw e;}
+   }catch(e){
+    try{const result=await authClient.auth.signOut({scope:'local'});if(result?.error)throw Error('LOGOUT_FAILED');}
+    catch{throw Error('SESSION_CLEANUP_FAILED');}
+    throw e;
+   }
   },
   read:(token,order)=>client.read({sessionToken:token,orderId:order}),
   async signOut(s){if(s.closed)return;const {error}=await s.authClient.auth.signOut({scope:'local'});if(error)throw Error('LOGOUT_FAILED');s.closed=true;}
@@ -75,5 +82,5 @@ async function main(){
 module.exports={runProof,runHostedProof};
 if(require.main===module)main().catch(e=>{
  const code=String(e?.message||'');
- console.error(/^(LAB_CONFIGURATION_REQUIRED|LOGIN_FAILED|LOGOUT_FAILED|ANONYMOUS_NOT_DENIED|DISTINCT_USERS_REQUIRED|UNRELATED_SESSION_LOST|(?:OWNER_OR_AMOUNT_MISMATCH|CROSS_ACCOUNT_NOT_DENIED|REVOKED_SESSION_NOT_DENIED)_[01])$/.test(code)?code:'HOSTED_REMITTANCE_PROOF_FAILED');process.exitCode=1;
+ console.error(/^(LAB_CONFIGURATION_REQUIRED|LOGIN_FAILED|LOGOUT_FAILED|SESSION_CLEANUP_FAILED|ANONYMOUS_NOT_DENIED|DISTINCT_USERS_REQUIRED|UNRELATED_SESSION_LOST|(?:OWNER_OR_AMOUNT_MISMATCH|CROSS_ACCOUNT_NOT_DENIED|REVOKED_SESSION_NOT_DENIED)_[01])$/.test(code)?code:'HOSTED_REMITTANCE_PROOF_FAILED');process.exitCode=1;
 });

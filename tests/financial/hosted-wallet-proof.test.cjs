@@ -29,7 +29,7 @@ for(const [name,options,code] of [
  ['accepted revoked token',{revocation:true},'REVOKED_SESSION_NOT_DENIED_0'],
  ['network failure not proof of revocation',{unavailable:true},'REVOKED_SESSION_NOT_DENIED_0'],
  ['shared session invalidation',{globalLogout:true},'UNRELATED_SESSION_LOST'],
- ['logout failure',{logout:true},'LOGOUT_FAILED']
+ ['logout failure',{logout:true},'SESSION_CLEANUP_FAILED']
 ])test('rejects '+name,async()=>{
  const m=mock(options);await a.rejects(runProof(m),new RegExp(code));
  if(!options.anon)a.ok(m.cleaned.includes('A')&&m.cleaned.includes('B'));
@@ -89,4 +89,10 @@ test('complete manual runner uses real portfolio client with injected offline HT
  const throwingAuth=()=>({auth:{async signInWithPassword(){throw Error('TRANSPORT_INTERRUPTED');},async signOut(opts){a.equal(opts.scope,'local');cleanupAttempts++;return {error:null};}}});
  await a.rejects(runHostedProof({env,createAuthClient:throwingAuth,fetchImpl:async()=>new Response(null,{status:401})}),/TRANSPORT_INTERRUPTED/);
  a.equal(cleanupAttempts,1);
+});
+
+test('wallet proof explicitly reports failed emergency cleanup and attempts both sessions',async()=>{
+ const m=mock({amount:true,logout:true});
+ await a.rejects(runProof(m),/SESSION_CLEANUP_FAILED/);
+ a.deepEqual(m.cleaned.sort(),['A','B']);
 });

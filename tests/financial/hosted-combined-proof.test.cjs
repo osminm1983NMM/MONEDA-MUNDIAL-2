@@ -13,7 +13,7 @@ function mock(o={}){
  const createAuthClient=(url,key,opts)=>{
   a.equal(url,origin);a.equal(key,env.MWD_LAB_PUBLISHABLE_KEY);a.equal(opts.auth.persistSession,false);a.equal(opts.auth.autoRefreshToken,false);
   let token;
-  return {auth:{async signInWithPassword(f){stats.logins++;token=tokens[f.email===env.MWD_LAB_A_EMAIL?0:1];active.add(token);return {data:{session:{access_token:token},user:{id:token,is_anonymous:false}},error:null};},async signOut(s){a.equal(s.scope,'local');stats.logouts++;active.delete(token);if(o.globalLogout)active.clear();return {error:null};}}};
+  return {auth:{async signInWithPassword(f){stats.logins++;token=tokens[f.email===env.MWD_LAB_A_EMAIL?0:1];active.add(token);if(o.interruptedLogin)throw Error('SYNTHETIC_INTERRUPTION');return {data:{session:{access_token:token},user:{id:token,is_anonymous:false}},error:null};},async signOut(s){a.equal(s.scope,'local');stats.logouts++;if(o.cleanupFailure)return {error:{message:'synthetic logout failure'}};active.delete(token);if(o.globalLogout)active.clear();return {error:null};}}};
  };
  const fetchImpl=async(url,opts)=>{
   stats.calls++;a.ok(url.startsWith(origin+'/rest/v1/rpc/'));a.equal(opts.redirect,'error');a.ok(opts.signal);
@@ -39,3 +39,6 @@ for(const [name,o,code] of [
  ['missing revoked RPC',{revoked404:true},'COMBINED_ORDER_REVOCATION_FAILED'],
  ['shared logout invalidates unrelated wallet',{globalLogout:true},'UNRELATED_SESSION_LOST']
 ])test('combined proof rejects '+name,async()=>{const m=mock(o);await a.rejects(m.run(),new RegExp(code));a.equal(m.active.size,0);});
+
+test('combined proof reports failed cleanup after cross-account failure',async()=>{const m=mock({crossLeak:true,cleanupFailure:true});await a.rejects(m.run(),/SESSION_CLEANUP_FAILED/);a.equal(m.stats.logouts,2);});
+test('combined proof reports failed cleanup after interrupted login',async()=>{const m=mock({interruptedLogin:true,cleanupFailure:true});await a.rejects(m.run(),/SESSION_CLEANUP_FAILED/);a.equal(m.stats.logins,1);a.equal(m.stats.logouts,1);});

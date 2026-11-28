@@ -40,3 +40,10 @@ test('manual runner uses real order client, requires explicit authorization and 
  const foreign=(u,k,o)=>({auth:{async signInWithPassword(){await o.global.fetch('https://elsewhere.invalid/auth/v1/token');},async signOut(){return {error:null};}}});
  await a.rejects(runHostedProof({env,createAuthClient:foreign,fetchImpl:transport}),/UNAPPROVED_ORIGIN/);
 });
+
+test('remittance proof attempts cleanup of both sessions and reports failure',async()=>{
+ const m={fixtures:[{order:'a',total:'10150'},{order:'b',total:'20250'}],anonRead:async()=>true,signIn:async f=>({token:f.order,userId:f.order,anonymous:false}),read:async()=>({ok:false,code:'UNAVAILABLE'})};
+ const cleaned=[];m.signOut=async s=>{cleaned.push(s.token);throw Error('SYNTHETIC_LOGOUT_FAILURE');};
+ await a.rejects(runProof(m),/SESSION_CLEANUP_FAILED/);
+ a.deepEqual(cleaned.sort(),['a','b']);
+});

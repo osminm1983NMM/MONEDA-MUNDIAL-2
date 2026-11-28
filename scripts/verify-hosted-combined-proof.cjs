@@ -57,7 +57,11 @@ async function runHostedCombinedProof({env,createAuthClient,fetchImpl}){
     const {data,error}=await authClient.auth.signInWithPassword({email:f.email,password:f.password});
     if(error||!data?.session?.access_token||!data?.user?.id||data.user.is_anonymous!==false)throw Error('LOGIN_FAILED');
     return {token:data.session.access_token,userId:data.user.id,anonymous:false,authClient,closed:false};
-   }catch(e){await Promise.resolve().then(()=>authClient.auth.signOut({scope:'local'})).catch(()=>{});throw e;}
+   }catch(e){
+    try{const result=await authClient.auth.signOut({scope:'local'});if(result?.error)throw Error('LOGOUT_FAILED');}
+    catch{throw Error('SESSION_CLEANUP_FAILED');}
+    throw e;
+   }
   },
   async signOut(s){if(s.closed)return;const {error}=await s.authClient.auth.signOut({scope:'local'});if(error)throw Error('LOGOUT_FAILED');s.closed=true;},
   readWallet:t=>wallet.read(t),readOrder:(t,id)=>order.read({sessionToken:t,orderId:id})
@@ -66,5 +70,5 @@ async function runHostedCombinedProof({env,createAuthClient,fetchImpl}){
 module.exports={runCombinedProof,runHostedCombinedProof};
 if(require.main===module)runHostedCombinedProof({env:process.env,createAuthClient:(...args)=>require('@supabase/supabase-js').createClient(...args),fetchImpl:globalThis.fetch}).then(console.log).catch(e=>{
  const code=String(e?.message||'');
- console.error(/^(LAB_CONFIGURATION_REQUIRED|LOGIN_FAILED|LOGOUT_FAILED|ANONYMOUS_NOT_DENIED|DISTINCT_USERS_REQUIRED|UNRELATED_SESSION_LOST|HOSTED_RPC_MISSING|COMBINED_ORDER_MISMATCH|COMBINED_CROSS_ACCOUNT_NOT_DENIED|COMBINED_ORDER_REVOCATION_FAILED|(?:WALLET_SNAPSHOT_MISMATCH|REVOKED_SESSION_NOT_DENIED)_[01])$/.test(code)?code:'HOSTED_COMBINED_PROOF_FAILED');process.exitCode=1;
+ console.error(/^(LAB_CONFIGURATION_REQUIRED|LOGIN_FAILED|LOGOUT_FAILED|SESSION_CLEANUP_FAILED|ANONYMOUS_NOT_DENIED|DISTINCT_USERS_REQUIRED|UNRELATED_SESSION_LOST|HOSTED_RPC_MISSING|COMBINED_ORDER_MISMATCH|COMBINED_CROSS_ACCOUNT_NOT_DENIED|COMBINED_ORDER_REVOCATION_FAILED|(?:WALLET_SNAPSHOT_MISMATCH|REVOKED_SESSION_NOT_DENIED)_[01])$/.test(code)?code:'HOSTED_COMBINED_PROOF_FAILED');process.exitCode=1;
 });
