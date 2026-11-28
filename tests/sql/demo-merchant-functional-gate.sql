@@ -5,7 +5,7 @@ DECLARE
  a constant uuid:='f1a00000-0000-4000-8000-000000000001';
  b constant uuid:='f1a00000-0000-4000-8000-000000000002';
  paid_id uuid:=gen_random_uuid(); cancel_id uuid:=gen_random_uuid();
- invalid_id uuid:=gen_random_uuid(); unknown_id uuid:=gen_random_uuid(); amount constant bigint:=100;
+ invalid_id uuid:=gen_random_uuid(); unknown_id uuid:=gen_random_uuid(); probe_id uuid; amount constant bigint:=100;
  before_a bigint; before_b bigint; x jsonb; rejected boolean; affected integer;
 BEGIN
  IF current_database()<>'mwd_demo_isolated' OR
@@ -107,17 +107,16 @@ BEGIN
  THEN RAISE EXCEPTION 'Payment retry failed'; END IF;
  -- Paid request lookup must no longer disclose merchant data to the payer;
  -- an unknown reference must yield the same generic denial.
- FOREACH invalid_id IN ARRAY ARRAY[paid_id,unknown_id] LOOP
+ FOREACH probe_id IN ARRAY ARRAY[paid_id,unknown_id] LOOP
   rejected:=false;
   BEGIN
-   PERFORM public.mwd_get_payment_request_demo(invalid_id);
+   PERFORM public.mwd_get_payment_request_demo(probe_id);
   EXCEPTION WHEN raise_exception THEN
    IF SQLERRM IS DISTINCT FROM 'Solicitud no disponible' THEN RAISE; END IF;
    rejected:=true;
   END;
   IF NOT rejected THEN RAISE EXCEPTION 'Closed or unknown quote disclosed'; END IF;
  END LOOP;
- invalid_id:=gen_random_uuid();
  RESET ROLE;
  IF (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=a) IS DISTINCT FROM before_a-amount OR
     (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=b) IS DISTINCT FROM before_b+amount
