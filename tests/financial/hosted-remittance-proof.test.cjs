@@ -30,6 +30,13 @@ test('manual runner uses real order client, requires explicit authorization and 
  const transport=async(url,opts)=>{calls++;a.equal(url,origin+'/rest/v1/rpc/mwd_lab_read_status');a.equal(opts.redirect,'error');a.ok(opts.signal);const i=tokens.indexOf(opts.headers.authorization?.slice(7));if(i<0)return new Response(null,{status:401});const id=JSON.parse(opts.body).p_order;return new Response(JSON.stringify(active.has(tokens[i])&&id===fixtures[i].order?status(i):null),{headers:{'content-type':'application/json'}});};
  await a.rejects(runHostedProof({env:{...env,MWD_CONFIRM_HOSTED_REMITTANCE_PROOF:''},createAuthClient:auth,fetchImpl:transport}),/LAB_CONFIGURATION_REQUIRED/);a.equal(calls,0);
  a.match(await runHostedProof({env,createAuthClient:auth,fetchImpl:transport}),/^PASS:/);a.equal(active.size,0);
+ // A missing hosted endpoint is not a valid cross-account or revocation denial.
+ const missingCross=async(url,opts)=>{const i=tokens.indexOf(opts.headers.authorization?.slice(7));return i>=0&&JSON.parse(opts.body).p_order!==fixtures[i].order?new Response(null,{status:404}):transport(url,opts);};
+ await a.rejects(runHostedProof({env,createAuthClient:auth,fetchImpl:missingCross}),/CROSS_ACCOUNT_NOT_DENIED_0/);a.equal(active.size,0);
+ const missingRevoked=async(url,opts)=>{const t=opts.headers.authorization?.slice(7);return tokens.includes(t)&&!active.has(t)?new Response(null,{status:404}):transport(url,opts);};
+ await a.rejects(runHostedProof({env,createAuthClient:auth,fetchImpl:missingRevoked}),/REVOKED_SESSION_NOT_DENIED_0/);a.equal(active.size,0);
+ const missingAnonymous=async()=>new Response(null,{status:404});
+ await a.rejects(runHostedProof({env,createAuthClient:auth,fetchImpl:missingAnonymous}),/HOSTED_RPC_MISSING/);a.equal(active.size,0);
  const foreign=(u,k,o)=>({auth:{async signInWithPassword(){await o.global.fetch('https://elsewhere.invalid/auth/v1/token');},async signOut(){return {error:null};}}});
  await a.rejects(runHostedProof({env,createAuthClient:foreign,fetchImpl:transport}),/UNAPPROVED_ORIGIN/);
 });
