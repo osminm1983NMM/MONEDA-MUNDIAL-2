@@ -14,8 +14,10 @@ async function runProof({fixtures,signIn,read,signOut,anonRead}){
   }
   check(sessions[0].userId!==sessions[1].userId&&sessions[0].token!==sessions[1].token,'DISTINCT_USERS_REQUIRED');
   async function own(i,code){
+   const expected=fixtures[i].total==='10150'?{principal:'10000',fee:'150',payout:'250000'}:fixtures[i].total==='20250'?{principal:'20000',fee:'250',payout:'500000'}:null;
+   check(expected,'LAB_CONFIGURATION_REQUIRED');
    const r=await read(sessions[i].token,fixtures[i].order);
-   check(r?.ok===true&&r.value.mode==='sandbox'&&r.value.orderId===fixtures[i].order&&r.value.status==='funding_pending'&&r.value.source.currency==='USD'&&r.value.source.totalMinor===fixtures[i].total&&r.value.destination.currency==='HNL',code);
+   check(r?.ok===true&&r.value.mode==='sandbox'&&r.value.orderId===fixtures[i].order&&r.value.status==='funding_pending'&&r.value.source.currency==='USD'&&r.value.source.totalMinor===fixtures[i].total&&r.value.source.principalMinor===expected.principal&&r.value.source.feeMinor===expected.fee&&r.value.destination.currency==='HNL'&&r.value.destination.amountMinor===expected.payout,code);
   }
   async function denied(i){
    const r=await read(sessions[i].token,fixtures[i].order);
