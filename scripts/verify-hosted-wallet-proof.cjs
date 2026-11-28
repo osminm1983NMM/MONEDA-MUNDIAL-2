@@ -57,13 +57,15 @@ async function runHostedProof({env,createAuthClient,fetchImpl}){
   async anonRead(){
    const response=await boundedFetch(origin+'/rest/v1/rpc/mwd_lab_read_wallet_snapshot',{method:'POST',headers:{apikey:key,'content-type':'application/json'},body:'{}'});
    await response.body?.cancel();
-   return [401,403,404].includes(response.status);
+   return [401,403].includes(response.status);
   },
   async signIn(f){
    const authClient=createAuthClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:boundedFetch}});
-   const {data,error}=await authClient.auth.signInWithPassword({email:f.email,password:f.password});
-   if(error||!data?.session?.access_token||!data?.user?.id||data.user.is_anonymous!==false){await authClient.auth.signOut({scope:'local'}).catch(()=>{});throw Error('LOGIN_FAILED');}
-   return {token:data.session.access_token,userId:data.user.id,anonymous:false,authClient,closed:false};
+   try{
+    const {data,error}=await authClient.auth.signInWithPassword({email:f.email,password:f.password});
+    if(error||!data?.session?.access_token||!data?.user?.id||data.user.is_anonymous!==false)throw Error('LOGIN_FAILED');
+    return {token:data.session.access_token,userId:data.user.id,anonymous:false,authClient,closed:false};
+   }catch(e){await Promise.resolve().then(()=>authClient.auth.signOut({scope:'local'})).catch(()=>{});throw e;}
   },
   read:token=>client.read(token),
   async signOut(s){
