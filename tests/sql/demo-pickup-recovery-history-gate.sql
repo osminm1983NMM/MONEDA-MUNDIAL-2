@@ -26,7 +26,7 @@ BEGIN
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
   SET LOCAL ROLE authenticated;
   j:=public.mwd_pickup_my_orders_demo();
-  IF EXISTS(SELECT 1 FROM jsonb_array_elements(j) x WHERE x->>'orderId'=o.id::text OR x ? 'pickupCode' OR x ? 'pickup_code_sha256') THEN RAISE EXCEPTION 'Foreign order or secret exposed'; END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(j) AS entry(item) WHERE entry.item->>'orderId'=o.id::text OR entry.item ? 'pickupCode' OR entry.item ? 'pickup_code_sha256') THEN RAISE EXCEPTION 'Foreign order or secret exposed'; END IF;
   IF jsonb_array_length(j)<>cardinality(expected_ids) OR (SELECT count(DISTINCT item->>'orderId') FROM jsonb_array_elements(j) item)<>cardinality(expected_ids) THEN RAISE EXCEPTION 'Pickup history coverage changed'; END IF;
   FOR x IN SELECT item FROM jsonb_array_elements(j) item LOOP
    IF NOT coalesce((x->>'orderId')::uuid=ANY(expected_ids),false) OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(x) k) IS DISTINCT FROM ARRAY['amountCents','createdAt','currency','destinationCountry','expiresAt','orderId','processedAt','status']::text[] THEN RAISE EXCEPTION 'Pickup history projection or ownership changed'; END IF;
