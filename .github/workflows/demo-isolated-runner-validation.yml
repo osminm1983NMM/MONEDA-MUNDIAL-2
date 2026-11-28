@@ -98,6 +98,8 @@ jobs:
         run: node scripts/run-demo-sql-gates.cjs functional
       - name: Reproduce known receipt attribution gap (diagnostic, not security approval)
         run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-receipt-attribution-diagnostic.sql
+      - name: Validate exact receipt settlement candidate and roll back
+        run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-receipt-attribution-candidate.sql
       - name: Verify merchant payment and cancellation in disposable database
         run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-functional-gate.sql
       - name: Execute four simultaneous retry scenarios
