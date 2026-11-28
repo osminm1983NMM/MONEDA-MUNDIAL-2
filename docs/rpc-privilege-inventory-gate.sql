@@ -77,6 +77,17 @@ BEGIN
  IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE p.prosecdef AND ((n.nspname='public' AND p.proname LIKE 'mwd_%') OR n.nspname LIKE 'mwd%private') AND (has_function_privilege('anon',p.oid,'EXECUTE') OR NOT coalesce(p.proconfig @> ARRAY['search_path=""'],false) OR (n.nspname LIKE 'mwd%private' AND has_function_privilege('authenticated',p.oid,'EXECUTE')))) THEN
   RAISE EXCEPTION 'Unexpected privileged function access or search_path';
  END IF;
+ -- Conservative source-level regression tripwire, not semantic authorization proof.
+ -- Existing reviewed bodies contain a direct auth.uid reference or a delegated guard marker.
+ IF EXISTS (
+  SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname='public' AND p.proname LIKE 'mwd_%' AND p.prosecdef
+  AND has_function_privilege('authenticated',p.oid,'EXECUTE')
+  AND (p.prosrc !~* 'auth[.]uid|mwd_(require|assert|is)_|require_owner|assert_owner'
+       OR p.prosrc ~* 'user_metadata|raw_user_meta_data')
+ ) THEN
+  RAISE EXCEPTION 'Privileged RPC source guard marker missing or user-editable metadata referenced';
+ END IF;
 END $gate$;
 SELECT count(*) AS authenticated_public_privileged_rpcs, count(*) FILTER (WHERE p.proname LIKE 'mwd_owner_%') AS owner_rpcs
 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
