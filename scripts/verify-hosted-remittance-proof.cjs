@@ -39,10 +39,16 @@ async function runHostedProof({env,createAuthClient,fetchImpl}){
  const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
  const fixtures=['A','B'].map((name,i)=>({email:env['MWD_LAB_'+name+'_EMAIL'],password:env['MWD_LAB_'+name+'_PASSWORD'],order:env['MWD_LAB_'+name+'_ORDER'],total:i?'20250':'10150'}));
  check(env.MWD_CONFIRM_HOSTED_REMITTANCE_PROOF==='YES_AUTHORIZED_SYNTHETIC_ONLY'&&/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(key||'')&&fixtures.every(f=>typeof f.email==='string'&&f.email.length>0&&typeof f.password==='string'&&f.password.length>0&&uuid.test(f.order||''))&&fixtures[0].email.toLowerCase()!==fixtures[1].email.toLowerCase()&&fixtures[0].order!==fixtures[1].order,'LAB_CONFIGURATION_REQUIRED');
- const boundedFetch=(url,opts={})=>{
+ const boundedFetch=async(url,opts={})=>{
   const target=new URL(typeof url==='string'?url:url.url||url.href);
   if(target.origin!==origin||target.username||target.password)throw Error('UNAPPROVED_ORIGIN');
-  return fetchImpl(url,{...opts,redirect:'error',signal:opts.signal?AbortSignal.any([opts.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
+  const response=await fetchImpl(url,{...opts,redirect:'error',signal:opts.signal?AbortSignal.any([opts.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
+  // In hosted RPC, an inaccessible order is HTTP 200/null, not HTTP 404.
+  // Missing endpoint/gateway errors must never count as privacy or revocation proof.
+  if(target.pathname==='/rest/v1/rpc/mwd_lab_read_status'&&response.status===404){
+   await response.body?.cancel();throw Error('HOSTED_RPC_MISSING');
+  }
+  return response;
  };
  const client=createOrderStatusClient({environment:'sandbox',sandboxOrigin:origin,transport:'hosted-rpc',publishableKey:key,fetchImpl:boundedFetch});
  return runProof({fixtures,
