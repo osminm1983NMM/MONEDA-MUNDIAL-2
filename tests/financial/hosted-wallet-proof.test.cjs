@@ -80,4 +80,13 @@ test('complete manual runner uses real portfolio client with injected offline HT
  const foreignAuth=(url,k,opts)=>({auth:{async signInWithPassword(){await opts.global.fetch('https://elsewhere.invalid/auth/v1/token');}}});
  await a.rejects(runHostedProof({env,createAuthClient:foreignAuth,fetchImpl:async(url,opts)=>{if(!url.startsWith(origin+'/'))externalCalls++;return fetchImpl(url,opts);}}),/UNAPPROVED_ORIGIN/);
  a.equal(externalCalls,0);
+ // A missing RPC is not evidence of an authorization decision.
+ let loginAttempts=0;
+ await a.rejects(runHostedProof({env,createAuthClient:()=>{loginAttempts++;throw Error('UNEXPECTED_LOGIN');},fetchImpl:async()=>new Response(null,{status:404})}),/ANONYMOUS_NOT_DENIED/);
+ a.equal(loginAttempts,0);
+ // Auth may throw after acquiring a session; attempt cleanup even without a returned result.
+ let cleanupAttempts=0;
+ const throwingAuth=()=>({auth:{async signInWithPassword(){throw Error('TRANSPORT_INTERRUPTED');},async signOut(opts){a.equal(opts.scope,'local');cleanupAttempts++;return {error:null};}}});
+ await a.rejects(runHostedProof({env,createAuthClient:throwingAuth,fetchImpl:async()=>new Response(null,{status:401})}),/TRANSPORT_INTERRUPTED/);
+ a.equal(cleanupAttempts,1);
 });
