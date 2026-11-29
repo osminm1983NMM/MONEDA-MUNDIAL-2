@@ -28,6 +28,8 @@ on:
       - 'scripts/tests/demo-reservation-rollback-rehearsal.sql'
       - 'scripts/proposals/demo-owner-live-session-guard.sql'
       - 'scripts/tests/demo-owner-live-session-fixture.sql'
+      - 'scripts/proposals/demo-financial-live-session-guard.sql'
+      - 'scripts/tests/demo-financial-live-session-fixture.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -155,3 +157,6 @@ jobs:
 
       - name: Verify administrative live-session enforcement
         run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-owner-live-session-fixture.sql
+
+      - name: Verify financial live-session enforcement
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-financial-live-session-fixture.sql
