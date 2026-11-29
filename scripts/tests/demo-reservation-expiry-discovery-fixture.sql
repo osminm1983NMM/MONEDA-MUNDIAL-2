@@ -2,7 +2,12 @@
 DO $$ BEGIN
  IF current_database()<>'mwd_install_fixture' OR EXISTS(SELECT 1 FROM mwd_pickup_private.demo_mwd_reservations WHERE status='held') THEN RAISE EXCEPTION 'Unexpected fixture'; END IF;
 END $$;
+-- Compatibility for independent fixture runs; the consolidated installer includes this function.
+SELECT to_regprocedure('mwd_pickup_private.find_overdue_mwd_wallets_v1(integer)') IS NOT NULL AS discovery_installed \gset
+\if :discovery_installed
+\else
 \ir ../proposals/demo-reservation-expiry-discovery.sql
+\endif
 INSERT INTO public.mwd_wallets(user_id,balance_cents,account_code) VALUES ('00000000-0000-4000-8000-000000000002',10000,'TEST-2');
 DO $$
 DECLARE a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002'; x uuid;y uuid;z uuid;active_id uuid;
