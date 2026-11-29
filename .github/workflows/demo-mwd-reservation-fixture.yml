@@ -26,6 +26,8 @@ on:
       - 'scripts/tests/demo-expiry-worker-rehearsal-base.sql'
       - 'scripts/proposals/demo-reservation-original-debits.sql'
       - 'scripts/tests/demo-reservation-rollback-rehearsal.sql'
+      - 'scripts/proposals/demo-owner-live-session-guard.sql'
+      - 'scripts/tests/demo-owner-live-session-fixture.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -150,3 +152,6 @@ jobs:
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT md5(pg_get_functiondef('public.mwd_contribute_demo(bigint,uuid)'::regprocedure))='62c8cc6b7a453e2c069d875eb6b85df9' AND md5(pg_get_functiondef('public.mwd_transfer_demo(text,bigint,uuid)'::regprocedure))='9ac30dd2f5613029061e29a3294bd985'")" = t
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(reserved_cents=0 AND balance_cents=10000) FROM public.mwd_wallets")" = t
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*)>0 AND count(*) FILTER (WHERE status='held')=0 FROM mwd_pickup_private.demo_mwd_reservations")" = t
+
+      - name: Verify administrative live-session enforcement
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-owner-live-session-fixture.sql
