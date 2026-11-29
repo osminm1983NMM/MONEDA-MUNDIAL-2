@@ -40,3 +40,12 @@ test('aborted read makes no calls',async()=>{
  const f=fixture(),r=reader(f),controller=new AbortController();controller.abort();
  await assert.rejects(r.wallet('A',controller.signal),/CANCELLED/);assert.equal(f.calls.length,0);
 });
+
+test('same user and token cannot revive a response from a previous session generation',async()=>{
+ const f=fixture();let revision=0;
+ const r=createReservationReader({...f,enabled:true,timeoutMs:200,getSessionRevision:()=>revision});
+ f.onReturn(()=>{revision+=2;});
+ await assert.rejects(r.wallet('A'),/SESSION_CHANGED/);
+ f.onReturn(()=>{});
+ assert.equal((await r.wallet('A')).available,7000);
+});
