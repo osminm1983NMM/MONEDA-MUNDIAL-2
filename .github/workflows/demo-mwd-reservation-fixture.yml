@@ -109,6 +109,7 @@ jobs:
           if psql -X -v ON_ERROR_STOP=1 -f /tmp/reservation-fail.sql; then exit 1; fi
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT to_regclass('mwd_pickup_private.demo_mwd_reservations') IS NULL AND NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='mwd_wallets' AND column_name='reserved_cents')")" = t
           psql -X -v ON_ERROR_STOP=1 -f /tmp/reservation-install.sql
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT to_regprocedure('mwd_pickup_private.find_overdue_mwd_wallets_v1(integer)') IS NOT NULL AND NOT has_function_privilege('authenticated','mwd_pickup_private.find_overdue_mwd_wallets_v1(integer)','EXECUTE') AND NOT has_function_privilege('anon','mwd_pickup_private.find_overdue_mwd_wallets_v1(integer)','EXECUTE')")" = t
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT balance_cents=10000 AND reserved_cents=0 FROM public.mwd_wallets")" = t
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*)=4 AND bool_and(NOT has_function_privilege('authenticated',p.oid,'EXECUTE') AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND p.prosrc LIKE '%has_live_reservation_session_v1%') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'mwd_demo_reservation_%_v1'")" = t
           if psql -X -v ON_ERROR_STOP=1 -f /tmp/reservation-install.sql; then exit 1; fi
