@@ -10,6 +10,8 @@ on:
       - 'scripts/tests/demo-mwd-reservation-debits-fixture.sql'
       - 'scripts/proposals/demo-mwd-reservation-expiry.sql'
       - 'scripts/tests/demo-mwd-reservation-expiry-fixture.sql'
+      - 'scripts/proposals/demo-mwd-reservation-api.sql'
+      - 'scripts/tests/demo-mwd-reservation-api-fixture.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -46,6 +48,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-debits-fixture.sql
       - name: Bounded expiry and reconciliation
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-expiry-fixture.sql
+      - name: Owner-scoped reservation API
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-api-fixture.sql
       - name: Concurrent holds cannot overspend
         shell: bash
         run: |
