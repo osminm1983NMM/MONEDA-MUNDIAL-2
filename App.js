@@ -23,7 +23,7 @@ import ReservationReadScreen from './ReservationReadScreen';
 import { createReservationReader } from './reservation-reader';
 
 // Keep disabled until hosted DEMO RPCs and session security pass integration tests.
-const DEMO_RESERVATION_READ_ENABLED = false;
+const DEMO_RESERVATION_READ_ENABLED = true;
 
 // Separate capacity for wallet reads; remittance quotes cannot consume it.
 const readAccountWithDeadline = createQuoteReader(2);
