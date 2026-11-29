@@ -1,0 +1,11 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {availableWalletCents, canPrepareWalletOperation} = require('./wallet-availability');
+test('deducts reserves from total', () => assert.equal(availableWalletCents({balance_cents:10000,reserved_cents:3000}),7000));
+test('allows exact available amount', () => assert.equal(canPrepareWalletOperation({balance_cents:10000,reserved_cents:3000},7000),true));
+test('rejects spending reserved funds', () => assert.equal(canPrepareWalletOperation({balance_cents:10000,reserved_cents:3000},7001),false));
+test('all funds reserved', () => assert.equal(canPrepareWalletOperation({balance_cents:10000,reserved_cents:10000},1),false));
+test('missing or invalid balances fail closed', () => { for(const w of [null,{}, {balance_cents:100}, {balance_cents:100,reserved_cents:101}, {balance_cents:100,reserved_cents:-1}, {balance_cents:100,reserved_cents:1.5}, {balance_cents:'100',reserved_cents:0}]) {assert.equal(availableWalletCents(w),null);assert.equal(canPrepareWalletOperation(w,1),false);} });
+test('permits recovery of original pending request despite low balance', () => assert.equal(canPrepareWalletOperation({balance_cents:100,reserved_cents:100},200,true),true));
+test('invalid amounts rejected even during recovery', () => { for(const n of [0,-1,0.5,NaN,Infinity,'1']) assert.equal(canPrepareWalletOperation({},n,true),false); });
