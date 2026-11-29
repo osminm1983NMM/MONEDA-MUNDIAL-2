@@ -1,12 +1,16 @@
-name: Reservation checkpoint LAB APK
+name: Integrated reservation checkpoint LAB APK
 on:
   push:
     branches: [dev/lab-verified-checkpoint-20261128]
+    paths: ['.github/workflows/reservation-checkpoint-apk.yml']
+  pull_request:
+    branches: [dev/lab-acceptance-base-frozen-20261129]
     paths: ['.github/workflows/reservation-checkpoint-apk.yml']
 permissions:
   contents: read
 jobs:
   preflight:
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dev/lab-integrated-acceptance-20261129' && github.event.pull_request.base.sha == '1ff2ee651bb480f594991d1b220f49ce21e8b9c6')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -16,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify exact integrated mobile source boundary
+        run: node --test tests/financial/android-boundary.test.cjs
       - name: Verify staging and hosted shared-session isolation
         run: node --test tests/financial/unified-lab-stage.test.cjs tests/financial/hosted-shared-session.test.cjs
       - name: Verify reservation contracts and read-only activation gate
@@ -110,7 +116,7 @@ jobs:
           (cd unified-artifact && sha256sum MonedaMundial-LAB-Unificado.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: reservation-checkpoint-INTERNAL-NOT-VALIDATED
+          name: integrated-lab-INTERNAL-NOT-VALIDATED
           path: unified-artifact/
           retention-days: 1
           if-no-files-found: error
@@ -126,7 +132,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: reservation-checkpoint-INTERNAL-NOT-VALIDATED
+          name: integrated-lab-INTERNAL-NOT-VALIDATED
           path: ${{ runner.temp }}/unified-apk
       - name: Verify provenance, package, signature and architectures
         run: |
@@ -164,7 +170,7 @@ jobs:
       - name: Publish verified LAB APK only after emulator success
         uses: actions/upload-artifact@v4
         with:
-          name: MonedaMundial-LAB-Reserva-consulta-verified
+          name: MonedaMundial-LAB-Integrado-verified
           path: ${{ runner.temp }}/unified-apk/
           retention-days: 7
           if-no-files-found: error
