@@ -6,6 +6,8 @@ on:
     paths:
       - 'scripts/proposals/demo-mwd-reservation-core.sql'
       - 'scripts/tests/demo-mwd-reservation-fixture.sql'
+      - 'scripts/proposals/demo-mwd-reservation-debits.sql'
+      - 'scripts/tests/demo-mwd-reservation-debits-fixture.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -38,6 +40,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Sequential reservation lifecycle
         run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-fixture.sql
+      - name: Transfer contribution and merchant integration
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-debits-fixture.sql
       - name: Concurrent holds cannot overspend
         shell: bash
         run: |
