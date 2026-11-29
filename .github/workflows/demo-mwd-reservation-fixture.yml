@@ -1,0 +1,70 @@
+name: DEMO MWD reservation fixture
+on:
+  push:
+    branches:
+      - dev/lab-verified-checkpoint-20261128
+    paths:
+      - 'scripts/proposals/demo-mwd-reservation-core.sql'
+      - 'scripts/tests/demo-mwd-reservation-fixture.sql'
+      - '.github/workflows/demo-mwd-reservation-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: disposable_fixture_only
+          POSTGRES_DB: mwd_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U fixture -d mwd_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+      PGUSER: fixture
+      PGPASSWORD: disposable_fixture_only
+      PGDATABASE: mwd_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sequential reservation lifecycle
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-fixture.sql
+      - name: Concurrent holds cannot overspend
+        shell: bash
+        run: |
+          set +e
+          psql -X -v ON_ERROR_STOP=1 -c "select mwd_pickup_private.reserve_mwd_demo_v1('00000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000003',6000)" > /tmp/hold-a.log 2>&1 &
+          a=$!
+          psql -X -v ON_ERROR_STOP=1 -c "select mwd_pickup_private.reserve_mwd_demo_v1('00000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000003',6000)" > /tmp/hold-b.log 2>&1 &
+          b=$!
+          wait "$a"; sa=$?
+          wait "$b"; sb=$?
+          set -e
+          cat /tmp/hold-a.log /tmp/hold-b.log
+          if ! { { [ "$sa" -eq 0 ] && [ "$sb" -ne 0 ]; } || { [ "$sb" -eq 0 ] && [ "$sa" -ne 0 ]; }; }; then exit 1; fi
+          grep -q 'Insufficient available DEMO balance' /tmp/hold-a.log /tmp/hold-b.log
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "select reserved_cents=6000 and balance_cents=10000 and (select count(*) from mwd_pickup_private.demo_mwd_reservations where user_id=w.user_id and status='held')=1 from public.mwd_wallets w where user_id='00000000-0000-4000-8000-000000000003'")" = t
+      - name: Concurrent debit and hold cannot overspend
+        shell: bash
+        run: |
+          set +e
+          psql -X -v ON_ERROR_STOP=1 -c "select mwd_pickup_private.reserve_mwd_demo_v1('00000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000004',6000)" > /tmp/reserve.log 2>&1 &
+          a=$!
+          psql -X -v ON_ERROR_STOP=1 -c "update public.mwd_wallets set balance_cents=balance_cents-6000 where user_id='00000000-0000-4000-8000-000000000004'" > /tmp/debit.log 2>&1 &
+          b=$!
+          wait "$a"; sa=$?
+          wait "$b"; sb=$?
+          set -e
+          cat /tmp/reserve.log /tmp/debit.log
+          if ! { { [ "$sa" -eq 0 ] && [ "$sb" -ne 0 ]; } || { [ "$sb" -eq 0 ] && [ "$sa" -ne 0 ]; }; }; then exit 1; fi
+          grep -Eq 'Insufficient available DEMO balance|mwd_wallet_reserved_within_total' /tmp/reserve.log /tmp/debit.log
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "select balance_cents-reserved_cents=4000 and reserved_cents=coalesce((select sum(amount_cents) from mwd_pickup_private.demo_mwd_reservations r where r.user_id=w.user_id and r.status='held'),0) from public.mwd_wallets w where user_id='00000000-0000-4000-8000-000000000004'")" = t
