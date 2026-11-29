@@ -11,7 +11,9 @@ function section(start, end) {
   assert.ok(from >= 0 && to > from);
   return app.slice(from, to);
 }
+const receiptMode = section('const VERIFIED_RECEIPT_HISTORY_ENABLED', 'function pickupStatusLabel');
 const handlers = [
+  receiptMode,
   section('function syncErrorMessage', 'function pendingOperationStorageKey'),
   section('function parsePendingOperation', 'function parsePendingPickup'),
   section('function pendingOperationStorageKey', 'function pendingPickupStorageKey'),
@@ -172,7 +174,7 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
     readAccountWithDeadline: (() => { const read = createQuoteReader(2); return fn => read(fn, 50); })(),
     supabase: { from: () => Object.create(query) },
   });
-  vm.runInContext(section('function syncErrorMessage', 'function pendingOperationStorageKey') + '\n' + section('async function refreshAccount', 'async function authenticate'), ctx);
+  vm.runInContext(receiptMode + '\n' + section('function syncErrorMessage', 'function pendingOperationStorageKey') + '\n' + section('async function refreshAccount', 'async function authenticate'), ctx);
   const first = ctx.refreshAccount('A');
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(syncing, true);
