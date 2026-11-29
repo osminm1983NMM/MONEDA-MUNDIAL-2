@@ -43,8 +43,11 @@ REVOKE EXECUTE ON FUNCTION public.mwd_demo_reservation_create_v1(uuid,bigint) FR
 SET ROLE authenticated;
 DO $$ BEGIN
  IF has_function_privilege(current_user,'public.mwd_demo_reservation_create_v1(uuid,bigint)','EXECUTE') THEN RAISE EXCEPTION 'Emergency pause failed'; END IF;
- IF public.mwd_demo_reservation_cancel_v1(current_setting('fixture.hold_id')::uuid)->>'status' IS DISTINCT FROM 'cancelled'
- OR public.mwd_demo_reservation_wallet_v1()->>'available_cents' IS DISTINCT FROM '10000' THEN RAISE EXCEPTION 'Release while paused failed'; END IF;
+ IF public.mwd_demo_reservation_cancel_v1(current_setting('fixture.hold_id')::uuid)->>'status' IS DISTINCT FROM 'cancelled' THEN RAISE EXCEPTION 'Cancellation while paused failed'; END IF;
+END $;
+-- Read in a separate statement: STABLE readers use the calling statement snapshot.
+DO $ BEGIN
+ IF public.mwd_demo_reservation_wallet_v1()->>'available_cents' IS DISTINCT FROM '10000' THEN RAISE EXCEPTION 'Balance after release while paused failed'; END IF;
 END $$;
 RESET ROLE;
 
