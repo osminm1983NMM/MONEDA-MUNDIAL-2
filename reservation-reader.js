@@ -3,21 +3,23 @@
 // Do not pass the LAB client, privileged credentials or enable writes here.
 const {parseWallet,parseList}=require('./reservation-response');
 const {createQuoteReader}=require('./remittance-quote');
-function createReservationReader({client,enabled=false,isCurrentUser,timeoutMs=15000}){
- if(!client||typeof isCurrentUser!=='function')throw Error('Invalid reservation reader');
+function createReservationReader({client,enabled=false,isCurrentUser,getSessionRevision=()=>0,timeoutMs=15000}){
+ if(!client||typeof isCurrentUser!=='function'||typeof getSessionRevision!=='function')throw Error('Invalid reservation reader');
  const withDeadline=createQuoteReader(2);
  async function read(actorId,name,args,parse,signal){
   if(enabled!==true)throw Error('RESERVATIONS_DISABLED');
   if(!actorId||!isCurrentUser(actorId))throw Error('RESERVATION_SESSION_CHANGED');
+  const revision=getSessionRevision();
+  const sameSession=()=>isCurrentUser(actorId)&&getSessionRevision()===revision;
   return withDeadline(async transportSignal=>{
    const before=await client.auth.getSession();
    const session=before?.data?.session;
-   if(before?.error||session?.user?.id!==actorId||!session.access_token||!isCurrentUser(actorId)||transportSignal.aborted)
+   if(before?.error||session?.user?.id!==actorId||!session.access_token||!sameSession()||transportSignal.aborted)
     throw Error('RESERVATION_SESSION_CHANGED');
    const response=await client.rpc(name,args).abortSignal(transportSignal);
    const after=await client.auth.getSession();
    const latest=after?.data?.session;
-   if(after?.error||latest?.user?.id!==actorId||latest.access_token!==session.access_token||!isCurrentUser(actorId)||transportSignal.aborted)
+   if(after?.error||latest?.user?.id!==actorId||latest.access_token!==session.access_token||!sameSession()||transportSignal.aborted)
     throw Error('RESERVATION_SESSION_CHANGED');
    if(response?.error)throw Error('RESERVATION_READ_FAILED');
    return parse(response?.data);
