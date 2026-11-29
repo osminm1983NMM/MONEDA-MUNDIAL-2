@@ -30,10 +30,16 @@ BEGIN
  IF EXISTS (SELECT 1 FROM mwd_pickup_private.demo_mwd_reservations WHERE status='held')
  OR EXISTS (SELECT 1 FROM public.mwd_wallets WHERE reserved_cents<>0)
  THEN RAISE EXCEPTION 'ACTIVE_RESERVATIONS_OR_DISCREPANCY'; END IF;
- IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE n.nspname='public' AND p.proname IN ('mwd_demo_reservation_create_v1','mwd_demo_reservation_cancel_v1')
- AND (has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('authenticated',p.oid,'EXECUTE')))
- THEN RAISE EXCEPTION 'RESERVATION_WRITES_ENABLED'; END IF;
+ IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+ WHERE n.nspname='public' AND p.oid IN (
+ to_regprocedure('public.mwd_demo_reservation_wallet_v1()'),
+ to_regprocedure('public.mwd_demo_reservation_list_v1(integer,timestamptz,uuid)'),
+ to_regprocedure('public.mwd_demo_reservation_create_v1(uuid,bigint)'),
+ to_regprocedure('public.mwd_demo_reservation_cancel_v1(uuid)'))
+ AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+ AND has_function_privilege('authenticated',p.oid,'EXECUTE') = (p.proname IN ('mwd_demo_reservation_wallet_v1','mwd_demo_reservation_list_v1'))
+ AND p.prosrc LIKE '%has_live_reservation_session_v1%')<>4
+ THEN RAISE EXCEPTION 'RESERVATION_API_STATE_DRIFT'; END IF;
 END $pre$;
 CREATE OR REPLACE FUNCTION mwd_pickup_private.reserve_mwd_demo_v1(p_user uuid,p_request uuid,p_amount bigint)
 RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path TO '' AS $fn$
