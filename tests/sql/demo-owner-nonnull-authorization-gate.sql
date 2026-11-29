@@ -1,7 +1,8 @@
 -- DEMO: negative owner authorization with non-null typed input; no writes.
+-- Simulated user-editable metadata is never trusted for administrative authority.
 BEGIN TRANSACTION READ ONLY;
 DO $gate$
-DECLARE rec record; calls text[]; stmt text; identity uuid; ordinary uuid; checked integer:=0; n integer;
+DECLARE rec record; calls text[]; stmt text; identity uuid; ordinary uuid; checked integer:=0; n integer; forged boolean;
 BEGIN
  SELECT array_agg(format('SELECT public.%I(%s)',p.proname,coalesce((
  SELECT string_agg(CASE format_type(a.arg,NULL)
@@ -24,8 +25,9 @@ BEGIN
  WHERE NOT EXISTS(SELECT 1 FROM public.mwd_admin_roles r WHERE r.user_id=w.user_id AND r.role='owner') ORDER BY w.user_id LIMIT 1;
  IF ordinary IS NULL THEN RAISE EXCEPTION 'Missing ordinary fixture'; END IF;
  FOREACH identity IN ARRAY ARRAY['00000000-0000-4000-8000-000000000001'::uuid,ordinary] LOOP
+  FOREACH forged IN ARRAY ARRAY[false,true] LOOP
   PERFORM set_config('request.jwt.claim.sub',identity::text,true);
-  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',identity,'role','authenticated')::text,true);
+  PERFORM set_config('request.jwt.claims',(jsonb_build_object('sub',identity,'role','authenticated') || CASE WHEN forged THEN jsonb_build_object('user_metadata',jsonb_build_object('role','owner','is_admin',true,'is_owner',true,'admin',true)) ELSE '{}'::jsonb END)::text,true);
   SET LOCAL ROLE authenticated;
   FOREACH stmt IN ARRAY calls LOOP
    BEGIN
@@ -35,10 +37,11 @@ BEGIN
    END;
   END LOOP;
   RESET ROLE;
+  END LOOP;
  END LOOP;
- IF checked<>n*2 THEN RAISE EXCEPTION 'Incomplete owner coverage'; END IF;
+ IF checked<>n*4 THEN RAISE EXCEPTION 'Incomplete owner coverage'; END IF;
 END $gate$;
-SELECT count(*) AS owner_rpcs, count(*)*2 AS rejected_calls
+SELECT count(*) AS owner_rpcs, count(*)*4 AS rejected_calls
 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
 WHERE n.nspname='public' AND p.proname LIKE 'mwd_owner_%' AND has_function_privilege('authenticated',p.oid,'EXECUTE');
 ROLLBACK;
