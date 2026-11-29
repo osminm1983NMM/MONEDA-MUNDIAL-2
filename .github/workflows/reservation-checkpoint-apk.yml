@@ -18,14 +18,14 @@ jobs:
           node-version: '22'
       - name: Verify staging and hosted shared-session isolation
         run: node --test tests/financial/unified-lab-stage.test.cjs tests/financial/hosted-shared-session.test.cjs
-      - name: Verify reservation contracts and disabled activation gate
+      - name: Verify reservation contracts and read-only activation gate
         run: |
           node --test tests/android/reservation-response.test.js tests/android/reservation-reader.test.js
-          grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = false;' App.js
+          grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' App.js
       - name: Stage isolated LAB in disposable checkout
         run: node scripts/stage-unified-lab.cjs --disposable-checkout
-      - name: Verify staged reservation feature remains disabled
-        run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = false;' DemoApp.jsx
+      - name: Verify staged reservation read-only feature remains enabled
+        run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
       - name: Verify committed dependency lock
         run: echo '0ae8b0e1da1d9147ce0a04f3eb2fd757a416611fdbdcb702457a72a9cb2ffdc3  package-lock.json' | sha256sum -c -
       - run: npm ci --no-audit --no-fund --engine-strict
@@ -56,8 +56,8 @@ jobs:
           java-version: '17'
       - name: Stage independent unified LAB before dependencies
         run: node scripts/stage-unified-lab.cjs --disposable-checkout
-      - name: Verify staged reservation feature remains disabled
-        run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = false;' DemoApp.jsx
+      - name: Verify staged reservation read-only feature remains enabled
+        run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
       - name: Verify committed dependency lock
         run: echo '0ae8b0e1da1d9147ce0a04f3eb2fd757a416611fdbdcb702457a72a9cb2ffdc3  package-lock.json' | sha256sum -c -
       - run: npm ci --no-audit --no-fund --engine-strict
@@ -164,7 +164,7 @@ jobs:
       - name: Publish verified LAB APK only after emulator success
         uses: actions/upload-artifact@v4
         with:
-          name: MonedaMundial-LAB-Reserva-desactivada-verified
+          name: MonedaMundial-LAB-Reserva-consulta-verified
           path: ${{ runner.temp }}/unified-apk/
           retention-days: 7
           if-no-files-found: error
