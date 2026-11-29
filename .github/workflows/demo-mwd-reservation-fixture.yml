@@ -20,6 +20,8 @@ on:
       - 'scripts/build-demo-reservation-rehearsal.cjs'
       - 'scripts/tests/demo-reservation-install-base.sql'
       - 'scripts/tests/demo-reservation-activation-fixture.sql'
+      - 'scripts/proposals/demo-reservation-expiry-discovery.sql'
+      - 'scripts/tests/demo-reservation-expiry-discovery-fixture.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -111,3 +113,6 @@ jobs:
 
       - name: Staged activation and emergency pause
         run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-activation-fixture.sql
+
+      - name: Discover and release overdue wallet candidates
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-expiry-discovery-fixture.sql
