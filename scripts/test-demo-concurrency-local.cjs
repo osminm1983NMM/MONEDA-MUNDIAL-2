@@ -71,6 +71,70 @@ async function pair(actor, rpc, firstStatus, secondStatus, idKey) {
     for(const s of [a,b]) if(s && s.proc.exitCode===null) s.proc.kill();
   }
 }
+// Real policy-row contention, not an injected trigger delay. Reuse the exact
+// candidate already rehearsed by the historical SQL gate; restore the
+// original trigger definition even if the isolated test fails.
+async function expiryWhileLocked(actor) {
+  const {readFileSync}=require('node:fs');
+  const source=readFileSync(require('node:path').join(__dirname,'../tests/sql/demo-conversion-recovery-history-gate.sql'),'utf8');
+  const candidate=source.match(/CREATE OR REPLACE FUNCTION mwd_swap_private\.reject_paused_conversion_demo\(\)[\s\S]*?END \$candidate\$;/);
+  assert.ok(candidate,'Missing exact expiry candidate');
+  const original=admin("SELECT pg_get_functiondef('mwd_swap_private.reject_paused_conversion_demo()'::regprocedure)");
+  const snapshot=()=>admin("SELECT jsonb_build_object('balances',(SELECT jsonb_agg(to_jsonb(x) ORDER BY user_id,asset_code) FROM mwd_swap_private.demo_balances x),'pool',(SELECT jsonb_agg(to_jsonb(x) ORDER BY asset_code) FROM mwd_swap_private.demo_pool x),'conversions',(SELECT count(*) FROM mwd_swap_private.demo_conversions),'journal',(SELECT count(*) FROM mwd_swap_private.demo_journal))");
+  const quoteIds=[];
+  async function scenario(corrected){
+    const quoted=result(admin("BEGIN; "+identity(actor)+" SELECT public.mwd_conversion_quote_demo('COIN',1000000,"+uuid(randomUUID())+"); COMMIT;"));
+    const q=uuid(quoted.quoteId); quoteIds.push(q);
+    const before=snapshot(),tag='mwdexpiry_'+randomUUID().replaceAll('-','');
+    const holder=session("BEGIN; SELECT id FROM mwd_swap_private.demo_rates WHERE id='sandbox_v1' FOR UPDATE; SELECT 'POLICY_HELD'; SELECT pg_sleep(8); ROLLBACK;",tag+'_holder');
+    let waiter;
+    try {
+      for(let i=0;i<80&&!holder.output().includes('POLICY_HELD');i++){
+        if(holder.proc.exitCode!==null)throw Error('Policy lock holder ended early');
+        await delay(50);
+      }
+      assert.ok(holder.output().includes('POLICY_HELD'),'Policy lock not acquired');
+      admin("UPDATE mwd_swap_private.demo_quotes SET expires_at=clock_timestamp()+interval '4 seconds' WHERE id="+q);
+      const rpc="public.mwd_conversion_confirm_demo("+q+")";
+      const sql=corrected
+        ? "BEGIN; "+identity(actor)+" DO $test$ BEGIN BEGIN PERFORM "+rpc+"; RAISE EXCEPTION 'EXPIRED_CONVERSION_ACCEPTED'; EXCEPTION WHEN invalid_parameter_value THEN IF SQLERRM IS DISTINCT FROM 'Cotización vencida. Solicita otra.' THEN RAISE; END IF; END; END $test$; SELECT 'LATE_DENIED'; ROLLBACK;"
+        : "BEGIN; "+identity(actor)+" SELECT "+rpc+"; ROLLBACK;";
+      waiter=session(sql,tag+'_waiter');
+      // Prove the exact holder is blocking the confirmation, both before
+      // expiry and after expiry. A late start alone cannot pass this test.
+      function observed(){
+        return admin("SELECT coalesce((SELECT CASE WHEN q.expires_at>clock_timestamp() THEN 'live' ELSE 'expired' END FROM pg_stat_activity w CROSS JOIN mwd_swap_private.demo_quotes q WHERE w.application_name='"+tag+"_waiter' AND q.id="+q+" AND EXISTS(SELECT 1 FROM pg_stat_activity h WHERE h.application_name='"+tag+"_holder' AND h.pid=ANY(pg_blocking_pids(w.pid)))), 'not_blocked')");
+      }
+      let live=false,expired=false;
+      for(let i=0;i<100;i++){
+        const state=observed();
+        if(state==='live')live=true;
+        if(state==='expired'&&live){expired=true;break;}
+        if(waiter.proc.exitCode!==null||holder.proc.exitCode!==null)break;
+        await delay(80);
+      }
+      assert.ok(live&&expired,'Expected same policy lock across quote deadline');
+      const [out]=await Promise.all([waiter.completed,holder.completed]);
+      if(corrected)assert.ok(out.includes('LATE_DENIED'),'Late rejection not confirmed');
+      else assert.equal(result(out).status,'ok','Legacy late acceptance not reproduced');
+      assert.equal(snapshot(),before,'Rolled-back scenario changed financial state');
+      assert.equal(admin("SELECT status FROM mwd_swap_private.demo_quotes WHERE id="+q),'quoted');
+      console.log(corrected?'PASS candidate expiry: real policy lock across deadline, rejected without balance or journal change':'PASS diagnostic expiry: real policy lock across deadline, legacy accepted, transaction rolled back');
+    }finally{
+      for(const s of [waiter,holder])if(s&&s.proc.exitCode===null)s.proc.kill();
+      await Promise.allSettled([waiter?.completed,holder.completed].filter(Boolean));
+    }
+  }
+  try{
+    await scenario(false);
+    admin(candidate[0]);
+    await scenario(true);
+  }finally{
+    admin(original);
+    for(const q of quoteIds)admin("DELETE FROM mwd_swap_private.demo_quotes WHERE id="+q+" AND status='quoted' AND NOT EXISTS(SELECT 1 FROM mwd_swap_private.demo_conversions WHERE quote_id="+q+")");
+    assert.equal(admin("SELECT pg_get_functiondef('mwd_swap_private.reject_paused_conversion_demo()'::regprocedure)"),original,'Original trigger not restored');
+  }
+}
 function wallet(id){return BigInt(admin("SELECT balance_cents FROM public.mwd_wallets WHERE user_id="+uuid(id)));}
 function opCount(id,ref){return admin("SELECT count(*) FROM public.mwd_operations WHERE actor_id="+uuid(id)+" AND request_id="+uuid(ref));}
 async function main() {
@@ -108,5 +172,6 @@ async function main() {
   assert.equal(admin("SELECT count(*) FROM mwd_pickup_private.demo_orders WHERE sender_user_id="+uuid(sender)+" AND client_request_id="+uuid(ref)),'1');
   console.log('PASS pickup: observed lock contention, one unfunded order');
   console.log('PASS four concurrent scenarios. Discard this local database; test transactions were committed.');
+  await expiryWhileLocked(swap.user);
 }
 if(require.main===module) main().catch(e=>{console.error('FAIL: '+e.message);process.exitCode=1;});
