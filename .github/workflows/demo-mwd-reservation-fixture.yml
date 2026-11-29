@@ -19,6 +19,7 @@ on:
       - 'scripts/tests/demo-reservation-session-fixture.sql'
       - 'scripts/build-demo-reservation-rehearsal.cjs'
       - 'scripts/tests/demo-reservation-install-base.sql'
+      - 'scripts/tests/demo-reservation-activation-fixture.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -107,3 +108,6 @@ jobs:
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT balance_cents=10000 AND reserved_cents=0 FROM public.mwd_wallets")" = t
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*)=4 AND bool_and(NOT has_function_privilege('authenticated',p.oid,'EXECUTE') AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND p.prosrc LIKE '%has_live_reservation_session_v1%') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'mwd_demo_reservation_%_v1'")" = t
           if psql -X -v ON_ERROR_STOP=1 -f /tmp/reservation-install.sql; then exit 1; fi
+
+      - name: Staged activation and emergency pause
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-activation-fixture.sql
