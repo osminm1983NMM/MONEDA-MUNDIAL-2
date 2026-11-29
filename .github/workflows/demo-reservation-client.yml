@@ -5,6 +5,9 @@ on:
       - dev/lab-verified-checkpoint-20261128
     paths:
       - reservation-response.js
+      - reservation-reader.js
+      - remittance-quote.js
+      - tests/android/reservation-reader.test.js
       - tests/android/reservation-response.test.js
       - .github/workflows/demo-reservation-client.yml
   workflow_dispatch:
@@ -19,4 +22,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/android/reservation-response.test.js
+      - run: node --test tests/android/reservation-response.test.js tests/android/reservation-reader.test.js
