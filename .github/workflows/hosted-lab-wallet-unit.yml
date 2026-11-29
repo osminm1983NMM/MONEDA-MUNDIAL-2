@@ -1,0 +1,24 @@
+name: LAB wallet unit checks
+on:
+  push:
+    branches: [dev/lab-verified-checkpoint-20261128]
+    paths:
+      - 'App.js'
+      - 'wallet-availability.js'
+      - 'wallet-availability.test.js'
+      - '.github/workflows/hosted-lab-wallet-unit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wallet-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify Node.js runtime
+        run: node --version
+      - name: Run wallet unit checks
+        run: node --test wallet-availability.test.js
