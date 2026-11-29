@@ -1,0 +1,30 @@
+-- Moneda Mundial DEMO only: read-only accounting acceptance gate.
+-- Execute as a trusted database operator. Never expose this query as a client RPC.
+-- An empty dataset is not evidence of successful accounting.
+-- Opening balances must be verified independently before declaring reconciliation complete.
+WITH checks AS (
+ SELECT 'transfer_reconciliation' AS control, count(*) AS inspected,
+ count(*) FILTER (WHERE structurally_valid IS DISTINCT FROM true OR difference_cents IS DISTINCT FROM 0) AS issues
+ FROM mwd_finance_private.demo_transfer_reconciliation_v1
+ UNION ALL
+ SELECT 'ledger_balance', count(*), count(*) FILTER (WHERE total_debits IS DISTINCT FROM total_credits OR entry_count < 2)
+ FROM mwd_finance_private.ledger_balance_check
+ UNION ALL
+ SELECT 'ledger_alerts', count(*), count(*) FILTER (WHERE alert_status IS DISTINCT FROM 'ok')
+ FROM mwd_finance_private.demo_ledger_alerts_v1
+ UNION ALL
+ SELECT 'opening_balance_matches_default', count(*), count(*) FILTER (WHERE audit_status IS DISTINCT FROM 'matches_configured_default' OR difference_from_default_cents IS DISTINCT FROM 0)
+ FROM mwd_finance_private.demo_wallet_opening_audit_v1
+ UNION ALL
+ SELECT 'opening_balance_evidence', count(*), count(*) FILTER (WHERE reconciliation_status IS DISTINCT FROM 'opening_balance_independently_verified')
+ FROM mwd_finance_private.demo_wallet_reconciliation_v1
+ UNION ALL
+ SELECT 'conversion_journal', count(*), count(*) FILTER (WHERE entries <> 4 OR NOT balanced)
+ FROM (
+ SELECT c.id, count(j.conversion_id) AS entries,
+ coalesce((SELECT bool_and(s=0) FROM (SELECT sum(j2.delta_micro) AS s FROM mwd_swap_private.demo_journal j2 WHERE j2.conversion_id=c.id GROUP BY j2.asset_code) t),false) AS balanced
+ FROM mwd_swap_private.demo_conversions c LEFT JOIN mwd_swap_private.demo_journal j ON j.conversion_id=c.id GROUP BY c.id
+ ) x
+)
+SELECT control, inspected, issues, CASE WHEN inspected=0 THEN 'NO_EVIDENCE' WHEN issues>0 THEN 'REVIEW_REQUIRED' ELSE 'PASS' END AS result
+FROM checks ORDER BY control;

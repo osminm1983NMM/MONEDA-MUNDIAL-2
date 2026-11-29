@@ -2,7 +2,11 @@ name: DEMO isolated SQL runner validation
 on:
   push:
     branches: [dev/financial-http-hardening-20261128]
-    paths: ['scripts/run-demo-sql-gates.cjs', 'scripts/test-demo-sql-runner.cjs', 'tests/sql/**', 'database/replay/**', '.github/workflows/demo-isolated-runner-validation.yml']
+    paths: ['scripts/run-demo-sql-gates.cjs', 'scripts/test-demo-sql-runner.cjs', 'tests/sql/**', 'docs/rpc-privilege-inventory-gate.sql', 'docs/DEMO-CONVERSION-EXPIRY-DEPLOYMENT-20261128.md', 'database/replay/**', '.github/workflows/demo-isolated-runner-validation.yml']
+  pull_request:
+    branches: [dev/lab-acceptance-base-frozen-20261129]
+    types: [opened, synchronize, reopened]
+    paths: ['scripts/run-demo-sql-gates.cjs', 'scripts/test-demo-sql-runner.cjs', 'tests/sql/**', 'docs/rpc-privilege-inventory-gate.sql', 'docs/DEMO-CONVERSION-EXPIRY-DEPLOYMENT-20261128.md', 'database/replay/**', '.github/workflows/demo-isolated-runner-validation.yml']
 permissions:
   contents: read
 concurrency:
@@ -10,6 +14,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   isolated-postgres:
+    # PR runs are limited to the two explicit same-repository LAB acceptance branches.
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'dev/hosted-wallet-acceptance-20261128' || github.head_ref == 'dev/lab-integrated-acceptance-20261129'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
@@ -31,6 +37,11 @@ jobs:
       PGPASSWORD: disposable-local-fixture-only
       PGCONNECT_TIMEOUT: '5'
     steps:
+      - name: Verify immutable acceptance base revision
+        if: github.event_name == 'pull_request'
+        env:
+          ACCEPTANCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: test "$ACCEPTANCE_BASE_SHA" = 1ff2ee651bb480f594991d1b220f49ce21e8b9c6
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -57,6 +68,10 @@ jobs:
           fi
           grep -q 'SYNTHETIC_FIXTURES_REQUIRED' "$RUNNER_TEMP/fixture-negative.log"
           psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/prepare-disposable-concurrency-fixtures.sql
+      - name: Verify profile privacy and restricted updates
+        run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-profile-isolation-gate.sql
+      - name: Verify restricted agent scope and lifecycle
+        run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-agent-scope-gate.sql
       - name: Test offline runner contract
         run: node --test scripts/test-demo-sql-runner.cjs
       - name: Prove missing marker blocks functional execution
@@ -92,6 +107,20 @@ jobs:
           SQL
       - name: Execute three transactional functional gates
         run: node scripts/run-demo-sql-gates.cjs functional
+      - name: Reproduce known receipt attribution gap (diagnostic, not security approval)
+        run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-receipt-attribution-diagnostic.sql
+      - name: Prove candidate refuses unreconciled historical paid receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          if psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-legacy-settlement-negative.sql > "$RUNNER_TEMP/merchant-legacy-negative.log" 2>&1; then
+            echo 'Unsafe acceptance of unlinked legacy receipts'; exit 1
+          fi
+          grep -q 'ERROR:  LEGACY_MERCHANT_SETTLEMENT_RECONCILIATION_REQUIRED' "$RUNNER_TEMP/merchant-legacy-negative.log"
+          test "$(psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.mwd_payment_requests")" = 0
+          echo 'PASS legacy paid receipt blocks candidate and fixture rolled back'
+      - name: Validate exact receipt settlement candidate and roll back
+        run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-receipt-attribution-candidate.sql
       - name: Verify merchant payment and cancellation in disposable database
         run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/demo-merchant-functional-gate.sql
       - name: Execute four simultaneous retry scenarios
@@ -100,6 +129,138 @@ jobs:
         run: psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 -f tests/sql/prepare-disposable-history-fixtures.sql
       - name: Verify all 17 historical accounting and recovery gates
         run: node scripts/run-demo-sql-gates.cjs historical
+      - name: Rehearse guarded conversion deployment and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Execute the actual documented rehearsal, not a second handwritten implementation.
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+          const doc=fs.readFileSync('docs/DEMO-CONVERSION-EXPIRY-DEPLOYMENT-20261128.md','utf8');
+          const sql=doc.match(/```sql\n([\s\S]+?)\n```/);
+          assert.ok(sql,'Missing documented SQL');
+          const body=sql[1];
+          assert.match(body,/^BEGIN;\n/);
+          assert.match(body,/\nROLLBACK;$/);
+          assert.doesNotMatch(body,/\bCOMMIT\s*;/i);
+          const candidate=/CREATE OR REPLACE FUNCTION mwd_swap_private\.reject_paused_conversion_demo\(\)[\s\S]*?END \$candidate\$;/;
+          const tested=fs.readFileSync('tests/sql/demo-conversion-recovery-history-gate.sql','utf8').match(candidate);
+          assert.ok(tested&&body.match(candidate),'Missing exact tested candidate');
+          assert.equal(body.match(candidate)[0],tested[0],'Deployment body differs from tested candidate');
+          const marker='END $isolation$;';
+          assert.equal(body.split(marker).length,2);
+          const write=(name,content)=>fs.writeFileSync(path.join(process.env.RUNNER_TEMP,name),content+'\n');
+          write('expiry-rehearsal.sql',body);
+          // Introduce controlled drift only after the disposable guard, inside
+          // the same transaction. ON_ERROR_STOP disconnects and rolls it back.
+          write('expiry-acl-negative.sql',body.replace(marker,marker+'\nGRANT EXECUTE ON FUNCTION mwd_swap_private.reject_paused_conversion_demo() TO authenticated;'));
+          write('expiry-trigger-negative.sql',body.replace(marker,marker+'\nALTER TABLE mwd_swap_private.demo_conversions DISABLE TRIGGER check_demo_conversion_active;'));
+          NODE
+          sql() { psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 "$@"; }
+          fingerprint() {
+            sql -Atc "SELECT md5(pg_get_functiondef(p.oid)||p.proacl::text||p.proowner::text||p.proconfig::text||pg_get_triggerdef(t.oid)||t.tgenabled::text) FROM pg_proc p JOIN pg_trigger t ON t.tgfoid=p.oid WHERE p.oid='mwd_swap_private.reject_paused_conversion_demo()'::regprocedure AND NOT t.tgisinternal"
+          }
+          before="$(fingerprint)"
+          [[ "$before" =~ ^[a-f0-9]{32}$ ]]
+          sql -f "$RUNNER_TEMP/expiry-rehearsal.sql"
+          test "$(fingerprint)" = "$before"
+          echo 'PASS documented conversion DDL rehearsal; original catalog restored'
+          for kind in acl trigger; do
+            if sql -f "$RUNNER_TEMP/expiry-$kind-negative.sql" > "$RUNNER_TEMP/expiry-$kind-negative.log" 2>&1; then
+              echo "Unsafe acceptance of $kind drift"; exit 1
+            fi
+            if [ "$kind" = acl ]; then
+              grep -q 'ERROR:  UNEXPECTED_CONVERSION_GUARD_BASELINE' "$RUNNER_TEMP/expiry-$kind-negative.log"
+            else
+              grep -q 'ERROR:  UNEXPECTED_CONVERSION_TRIGGER' "$RUNNER_TEMP/expiry-$kind-negative.log"
+            fi
+            test "$(fingerprint)" = "$before"
+            echo "PASS $kind drift rejected; original catalog restored"
+          done
+      - name: Rehearse committed conversion change and explicit restoration (disposable only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sql() { psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 "$@"; }
+          # Fresh sessions observe a committed change and a later committed reversal.
+          # No hosted credentials, project URL, or arbitrary destination are accepted.
+          fingerprint() {
+            sql -Atc "SELECT md5(pg_get_functiondef(p.oid)||p.proacl::text||p.proowner::text||p.proconfig::text||pg_get_triggerdef(t.oid)||t.tgenabled::text) FROM pg_proc p JOIN pg_trigger t ON t.tgfoid=p.oid WHERE p.oid='mwd_swap_private.reject_paused_conversion_demo()'::regprocedure AND NOT t.tgisinternal"
+          }
+          financial_fingerprint() {
+            sql -At <<'SQL'
+          SELECT md5(jsonb_build_array(
+            (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') FROM mwd_swap_private.demo_balances t),
+            (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') FROM mwd_swap_private.demo_pool t),
+            (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') FROM mwd_swap_private.demo_quotes t),
+            (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') FROM mwd_swap_private.demo_conversions t),
+            (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') FROM mwd_swap_private.demo_journal t),
+            (SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]') FROM mwd_swap_private.demo_rates t)
+          )::text);
+          SQL
+          }
+          # Reuse the exact guarded SQL generated and verified in the preceding step.
+          # Never change the original documented ROLLBACK rehearsal.
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+          const file=path.join(process.env.RUNNER_TEMP,'expiry-rehearsal.sql');
+          const sql=fs.readFileSync(file,'utf8');
+          assert.match(sql,/^BEGIN;\n/);
+          assert.match(sql,/current_database\(\)<>'mwd_demo_isolated'/);
+          assert.match(sql,/MWD_DISPOSABLE_CONCURRENCY_TEST_ONLY/);
+          assert.match(sql,/\nROLLBACK;\n$/);
+          assert.doesNotMatch(sql,/\bCOMMIT\s*;/i);
+          const fixtureGuard=`
+          DO $fixture_guard$
+          BEGIN
+           IF (SELECT count(*) FROM auth.users)<>2 OR
+             (SELECT count(*) FROM auth.users WHERE ((id='f1a00000-0000-4000-8000-000000000001' AND email='fixture-a@example.invalid') OR (id='f1a00000-0000-4000-8000-000000000002' AND email='fixture-b@example.invalid')) AND coalesce(encrypted_password,'')='')<>2
+           THEN RAISE EXCEPTION 'SYNTHETIC_FIXTURES_REQUIRED'; END IF;
+          END $fixture_guard$;
+          `;
+          const marker='END $isolation$;';
+          assert.equal(sql.split(marker).length,2);
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'expiry-disposable-commit.sql'),sql.replace(marker,marker+'\n'+fixtureGuard).replace(/\nROLLBACK;\n$/,'\nCOMMIT;\n'));
+          NODE
+          before="$(fingerprint)"
+          financial_before="$(financial_fingerprint)"
+          [[ "$before" =~ ^[a-f0-9]{32}$ && "$financial_before" =~ ^[a-f0-9]{32}$ ]]
+          # Preserve the exact original definition from the already checked fixture.
+          sql -Atc "SELECT pg_get_functiondef('mwd_swap_private.reject_paused_conversion_demo()'::regprocedure)" > "$RUNNER_TEMP/expiry-original-definition.sql"
+          test -s "$RUNNER_TEMP/expiry-original-definition.sql"
+          sql -f "$RUNNER_TEMP/expiry-disposable-commit.sql"
+          installed="$(fingerprint)"
+          [[ "$installed" =~ ^[a-f0-9]{32}$ && "$installed" != "$before" ]]
+          test "$(sql -Atc "SELECT position('q.expires_at' in prosrc)>0 FROM pg_proc WHERE oid='mwd_swap_private.reject_paused_conversion_demo()'::regprocedure")" = t
+          test "$(financial_fingerprint)" = "$financial_before"
+          echo 'PASS committed candidate visible to independent session; financial fixtures unchanged'
+          # Separate guarded transaction for reversal. If anything fails the disposable
+          # service is destroyed; this is NOT a rollback procedure for the hosted DEMO.
+          {
+            cat <<'SQL'
+          BEGIN;
+          SET LOCAL lock_timeout='2s';
+          SET LOCAL statement_timeout='20s';
+          DO $guard$
+          BEGIN
+           IF current_database()<>'mwd_demo_isolated' OR
+             (SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname=current_database()) IS DISTINCT FROM 'MWD_DISPOSABLE_CONCURRENCY_TEST_ONLY'
+           THEN RAISE EXCEPTION 'DISPOSABLE_DATABASE_REQUIRED'; END IF;
+           IF (SELECT count(*) FROM auth.users)<>2 OR
+             (SELECT count(*) FROM auth.users WHERE ((id='f1a00000-0000-4000-8000-000000000001' AND email='fixture-a@example.invalid') OR (id='f1a00000-0000-4000-8000-000000000002' AND email='fixture-b@example.invalid')) AND coalesce(encrypted_password,'')='')<>2
+           THEN RAISE EXCEPTION 'SYNTHETIC_FIXTURES_REQUIRED'; END IF;
+           IF EXISTS(SELECT 1 FROM mwd_finance_private.demo_fee_routes WHERE real_payments_enabled IS DISTINCT FROM false)
+           THEN RAISE EXCEPTION 'REAL_PAYMENTS_MUST_BE_DISABLED'; END IF;
+          END $guard$;
+          SQL
+            cat "$RUNNER_TEMP/expiry-original-definition.sql"
+            printf '\n;\nCOMMIT;\n'
+          } > "$RUNNER_TEMP/expiry-disposable-restore.sql"
+          sql -f "$RUNNER_TEMP/expiry-disposable-restore.sql"
+          test "$(fingerprint)" = "$before"
+          test "$(financial_fingerprint)" = "$financial_before"
+          test "$(sql -Atc "SELECT count(*) FROM mwd_finance_private.demo_fee_routes WHERE real_payments_enabled IS DISTINCT FROM false")" = 0
+          echo 'PASS committed restoration preserves original catalog and all six financial fixture tables'
       - name: Verify concurrent merchant payment and post-payment reconciliation
         shell: bash
         run: |

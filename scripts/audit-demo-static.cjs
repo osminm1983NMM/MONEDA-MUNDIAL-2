@@ -162,8 +162,16 @@ assert.match(authBody, /authEventUserRef\.current = nextUser/,
   'La identidad de los eventos debe actualizarse antes de renderizar');
 assert.match(app, /recoveryActorRef\.current !== actorId \|\| authEventUserRef\.current !== actorId/,
   'No cambiar contraseñas para una identidad diferente de la recuperación');
-assert.match(app, /cents > wallet\.balance_cents && !samePending/,
-  'El reintento incierto debe poder consultar al servidor aunque el saldo local sea antiguo');
+// Reservation candidate: new debits require the verified available balance;
+ // only an exact pending request bypasses that local gate for reconciliation.
+assert.match(app, /if \(!samePending && !canStartVerifiedWalletOperation\(verifiedWalletRef\.current, userId, cents\)\)/,
+  'El reintento incierto debe conservar su excepción y toda operación nueva exige saldo disponible verificado');
+const verifiedDebitBody = app.split('async function executeOperation(')[1]?.split('function prepareOperation(')[0];
+assert.ok(verifiedDebitBody, 'Falta ejecución de operaciones');
+assert.match(verifiedDebitBody, /\} else \{\s*if \(!canStartVerifiedWalletOperation\(verifiedWalletRef\.current, actorId, cents\)\)/,
+  'La ejecución nueva debe volver a verificar saldo antes de guardar la referencia');
+assert.match(verifiedDebitBody, /verifiedWalletRef\.current = null;\s*refreshAccountVersionRef\.current \+= 1;/,
+  'Una operación incierta debe invalidar el saldo y lecturas anteriores');
 assert.match(app, /setPickupResult\(data\)/, 'Falta resultado de retiro');
 const operationBody = app.split('function prepareOperation(type) {')[1]?.split('async function logout()')[0];
 assert.ok(operationBody, 'Falta preparación de operaciones');
@@ -194,7 +202,7 @@ assert.match(swapConfirmBody, /catch \(syncError\)/,
   'Fallo de actualización posterior no debe confundirse con fallo de conversión');
 
 assert.match(authBody, /authEventReceived = true/, 'El evento de autenticación debe invalidar una respuesta inicial tardía');
-assert.match(app, /if \(active && !authEventReceived\) setSession\(data\.session\)/,
+assert.match(app, /if \(active && !authEventReceived\) \{\s*authEventUserRef\.current = data\.session\?\.user\?\.id \|\| null;\s*setSession\(data\.session\);\s*\}/,
   'La sesión inicial tardía no debe sobrescribir un inicio o cierre de sesión reciente');
 
 const refreshBody = app.split('async function refreshAccount(id = userId) {')[1]?.split('async function authenticate(action) {')[0];
@@ -202,9 +210,11 @@ assert.ok(refreshBody, 'Falta actualización de cuenta');
 assert.ok(refreshBody.includes(".or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)"),
   'El historial debe pedir solo operaciones donde la cuenta participa, además de RLS');
 assert.match(app, /currentUserRef\.current = userId/, 'Falta identidad actual para descartar respuestas antiguas');
-assert.match(refreshBody, /if \(id !== currentUserRef\.current \|\| requestVersion !== refreshAccountVersionRef\.current\) return/,
+assert.match(app, /const isCurrentUser = id => !!id && id === currentUserRef\.current && id === authEventUserRef\.current;/,
+  'La identidad activa requiere coincidencia entre el estado renderizado y el último evento Auth');
+assert.match(refreshBody, /if \(!isCurrentUser\(id\) \|\| requestVersion !== refreshAccountVersionRef\.current\) return/,
   'Una respuesta de otra cuenta o de una actualización vieja no debe reemplazar los datos');
-assert.match(refreshBody, /if \(id === currentUserRef\.current && requestVersion === refreshAccountVersionRef\.current\) \{\s*setSyncing\(false\)/,
+assert.match(refreshBody, /if \(isCurrentUser\(id\) && requestVersion === refreshAccountVersionRef\.current\) \{\s*setSyncing\(false\)/,
   'Una solicitud antigua no debe alterar la sincronización de otra cuenta ni de otra actualización');
 assert.match(app, /const requestVersion = \+\+refreshAccountVersionRef\.current/,
   'Cada actualización de cuenta debe tener una versión propia');

@@ -1,9 +1,10 @@
 'use strict';
-// This sandbox-only gate pins the root mobile sources/config/dependency lock to
-// the reviewed unified Android build ec1477d (APK and emulator gates passed;
-// initial physical opening and identity observed; functional acceptance pending).
-// A deliberate Android update requires
-// a reviewed new baseline, not silently changing these expected blob IDs.
+// Integrated LAB source checkpoint: reservation candidate 5d1b0abc (PR 142,
+// six successful workflows) plus hosted candidate 9600fd96 (PR 141).
+// App and six new root files pinned after successful integrated Android checks
+// 46296078811, 46296078748, 46296078799 and 46296078733.
+// This is NOT a verified APK baseline. Existing hosted/unified hashes are unchanged.
+// Any further mobile change requires a separately reviewed source baseline.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
@@ -12,7 +13,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const expected={
-  "App.js": "681559f72409303f28e5b1e6dc2cd14f7032f575",
+  "App.js": "906f31df372c8d92132450860ab371356ec17167",
+  "ReservationReadScreen.js": "349cf669b34576ad65a603a003fe8453e8a59f92",
+  "reservation-reader.js": "c4ebc998f568e6f1159547bb66a930021b05c700",
+  "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
+  "reservation-writer.js": "ca9d7e3773f4a43030fdaca96080078700769949",
+  "wallet-availability.js": "fb1b1e47e3e434f288e55bcd8e00c84225aabfde",
+  "wallet-availability.test.js": "910919f2c52ecc415c4e6b8a11c979f6ebff8020",
   "PartnerRegistryScreen.js": "30ced7d02450f08c26512fa06d630e0db6a070c0",
   "RemittanceQuoteScreen.js": "47b40d49567990e702886f5fe771c2e302261fb2",
   "app.json": "ca7d5498f8e7831f4553074f6a8683d57881fb9c",
@@ -37,7 +44,8 @@ const hostedArtifacts={
   "financial-sandbox/sql/mwd_lab_wallet_snapshot.sql": "9fe113158f0b22dc049892311a7a4e838928a3d9"
 };
 // Unified APK entry points, shared client contracts and build/smoke inputs.
-// These are pinned to the verified APK commit, not the evolving local server.
+// These shared inputs retain the verified APK commit hashes; the new root source
+// checkpoint still requires its own APK acceptance.
 const unifiedInputs={
  ".github/workflows/unified-hardened-apk.yml": "9d20754e1cafee4d8c73ab3d2148c244f79c909f",
  "financial-sandbox/digital-coin-portfolio-client.cjs": "46d70e661f1d253b48dfdbaa3d4cb5ff26fc10e1",
@@ -85,7 +93,7 @@ function assertMobileBoundary(tracked,read){
   assert.equal(blobSha(data),expected[p],'Mobile source/config changed: '+p);
  }
 }
-test('sandbox branch preserves the automated Android candidate root files byte-for-byte',()=>{
+test('integrated LAB preserves the reviewed Android source checkpoint byte-for-byte',()=>{
  const tracked=execFileSync('git',['ls-files','-z'],{cwd:root,encoding:'utf8'}).split('\0').filter(Boolean);
  assertMobileBoundary(tracked,p=>{
   const name=path.join(root,p);
@@ -99,6 +107,10 @@ test('boundary rejects changed source and unreviewed new root paths',()=>{
  assert.throws(()=>assertMobileBoundary([...paths,'unreviewed/index.js'],read),/Unreviewed root directory/);
  assert.throws(()=>assertMobileBoundary(paths,p=>p==='App.js'?Buffer.concat([read(p),Buffer.from(' ') ]):read(p)),/Mobile source\/config changed: App.js/);
  assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!=='package-lock.json'),read),/inventory changed/);
+ for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js']){
+  assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!==file),read),/inventory changed/);
+  assert.throws(()=>assertMobileBoundary(paths,p=>p===file?Buffer.concat([read(p),Buffer.from(' ')]):read(p)),/Mobile source\/config changed/);
+ }
  assert.throws(()=>assertMobileBoundary([...paths,'financial-hosted/index.js'],read),/Unreviewed hosted file/);
  assert.throws(()=>assertMobileBoundary([...paths,'financial-hosted/unreviewed.sql'],read),/Unreviewed hosted file/);
  assert.throws(()=>assertMobileBoundary([...paths,'financial-sandbox/sql/unreviewed.sql'],read),/Unreviewed hosted file/);

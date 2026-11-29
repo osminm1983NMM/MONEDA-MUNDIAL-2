@@ -1,0 +1,34 @@
+name: Android DEMO reservation contracts
+on:
+  pull_request:
+    branches: [dev/lab-acceptance-base-frozen-20261129]
+    paths:
+      - App.js
+      - wallet-availability.js
+      - wallet-availability.test.js
+      - tests/android/reservation-wallet-integration.test.js
+      - tests/android/transfer-session-race.test.cjs
+      - tests/android/account-refresh-deadline.test.cjs
+      - scripts/audit-demo-static.cjs
+      - reservation-response.js
+      - reservation-reader.js
+      - reservation-writer.js
+      - remittance-quote.js
+      - tests/android/reservation-reader.test.js
+      - tests/android/reservation-writer.test.js
+      - tests/android/reservation-response.test.js
+      - .github/workflows/demo-reservation-client.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/audit-demo-static.cjs
+      - run: node --test tests/android/reservation-response.test.js tests/android/reservation-reader.test.js tests/android/reservation-writer.test.js wallet-availability.test.js tests/android/reservation-wallet-integration.test.js tests/android/transfer-session-race.test.cjs tests/android/account-refresh-deadline.test.cjs

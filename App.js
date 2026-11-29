@@ -19,6 +19,12 @@ import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 import RemittanceQuoteScreen from './RemittanceQuoteScreen';
 import { createQuoteReader } from './remittance-quote';
+import ReservationReadScreen from './ReservationReadScreen';
+import { createReservationReader } from './reservation-reader';
+import { availableWalletCents, canStartVerifiedWalletOperation } from './wallet-availability';
+
+// Keep disabled until hosted DEMO RPCs and session security pass integration tests.
+const DEMO_RESERVATION_READ_ENABLED = true;
 
 // Separate capacity for wallet reads; remittance quotes cannot consume it.
 const readAccountWithDeadline = createQuoteReader(2);
@@ -180,6 +186,8 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [session, setSession] = useState(null);
   const [preparedUserId, setPreparedUserId] = useState(null);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const [preparedSessionRevision, setPreparedSessionRevision] = useState(-1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -219,30 +227,58 @@ export default function App() {
   const currentUserRef = useRef(null);
   const confirmationRef = useRef(null);
   const refreshAccountVersionRef = useRef(0);
+  const verifiedWalletRef = useRef(null);
   const swapBusyTokenRef = useRef(null);
   const swapQuoteRef = useRef(null);
   const recoveryCodeStateRef = useRef({ inFlight: new Set(), processed: new Set() });
   const recoveryActorRef = useRef(null);
   const authEventUserRef = useRef(null);
+  const reservationSessionRevisionRef = useRef(0);
   const userId = session?.user?.id;
   // Remount the scroll container only when account or screen changes.
   // This prevents the login form from inheriting a previous private screen offset.
   const scrollKey = userId ? 'account:' + userId + ':' + screen : 'login';
   // Actualizar durante render para invalidar respuestas de red de cuentas anteriores.
-  if (currentUserRef.current !== userId) confirmationRef.current = null;
+  if (currentUserRef.current !== userId) {
+    confirmationRef.current = null;
+    verifiedWalletRef.current = null;
+  }
   currentUserRef.current = userId;
-  swapQuoteRef.current = userId === preparedUserId ? swapQuote : null;
-  const isCurrentUser = id => !!id && id === currentUserRef.current;
+  swapQuoteRef.current = userId === preparedUserId && sessionRevision === preparedSessionRevision && !recoveryActorRef.current ? swapQuote : null;
+  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;
+  function invalidateFinancialSession() {
+    reservationSessionRevisionRef.current += 1;
+    refreshAccountVersionRef.current += 1;
+    confirmationRef.current = null;
+    verifiedWalletRef.current = null;
+    busyRef.current = false;
+    pickupBusyRef.current = false;
+    pickupOrdersBusyRef.current = false;
+    pickupCancelBusyRef.current = false;
+    swapBusyTokenRef.current = null;
+    swapQuoteRef.current = null;
+    setSessionRevision(reservationSessionRevisionRef.current);
+    setWallet(null);
+    setSyncing(false);
+  }
+  const reservationReaderRef = useRef(null);
+  if (reservationReaderRef.current === null) {
+    reservationReaderRef.current = createReservationReader({
+      client: supabase, enabled: DEMO_RESERVATION_READ_ENABLED,
+      isCurrentUser: id => !!id && id === currentUserRef.current && id === authEventUserRef.current,
+      getSessionRevision: () => reservationSessionRevisionRef.current,
+    });
+  }
   // Las confirmaciones nativas pueden quedar abiertas después de cambiar de sesión.
   function confirmSessionAction(title, detail, action) {
     const actorId = userId;
-    if (!isCurrentUser(actorId) || preparedUserId !== actorId || authBusyRef.current) return;
+    if (!isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
     const token = {};
     confirmationRef.current = token;
     confirmAction(title, detail, () => {
       if (confirmationRef.current !== token) return;
       confirmationRef.current = null;
-      if (!isCurrentUser(actorId) || authBusyRef.current) return;
+      if (!isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
       action();
     });
   }
@@ -309,7 +345,10 @@ export default function App() {
           codeState.processed.delete(codeState.processed.values().next().value);
         }
         if (active) {
-          recoveryActorRef.current = recoveredUser;
+          if (recoveryActorRef.current !== recoveredUser) {
+            recoveryActorRef.current = recoveredUser;
+            invalidateFinancialSession();
+          }
           setNewPassword('');
           setConfirmNewPassword('');
           setScreen('CambiarContraseña');
@@ -326,7 +365,10 @@ export default function App() {
       .then(({ data, error }) => {
         if (error) throw error;
         // Una respuesta inicial tardía no debe sobrescribir una sesión más reciente.
-        if (active && !authEventReceived) setSession(data.session);
+        if (active && !authEventReceived) {
+          authEventUserRef.current = data.session?.user?.id || null;
+          setSession(data.session);
+        }
       })
       .catch(() => { if (active) message('Sesión', 'No se pudo restaurar la sesión de forma segura. Intenta iniciar sesión nuevamente.'); })
       .finally(() => { if (active) setAuthLoading(false); });
@@ -336,7 +378,7 @@ export default function App() {
       authEventReceived = true;
       const nextUser = nextSession?.user?.id || null;
       if (authEventUserRef.current !== nextUser || event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY') {
-        confirmationRef.current = null;
+        invalidateFinancialSession();
       }
       authEventUserRef.current = nextUser;
       setSession(nextSession);
@@ -384,6 +426,7 @@ export default function App() {
     setBusy(false);
     // Invalidate in-flight refreshes and clear synchronization state on account changes.
     refreshAccountVersionRef.current += 1;
+    verifiedWalletRef.current = null;
     setSyncing(false);
     setSyncNotice('');
     swapBusyTokenRef.current = null;
@@ -411,17 +454,19 @@ export default function App() {
     setPickupPendingError('');
     // Habilitar las pantallas privadas solo tras limpiar los datos de la cuenta anterior.
     setPreparedUserId(userId || null);
-    if (!userId) {
+    setPreparedSessionRevision(sessionRevision);
+    if (!userId || recoveryActorRef.current || !isCurrentUser(userId)) {
       return;
     }
     refreshAccount(userId);
     recoverPendingOperation(userId);
     recoverPendingPickup(userId);
-  }, [userId]);
+  }, [userId, sessionRevision]);
 
   async function refreshAccount(id = userId) {
-    if (!isCurrentUser(id)) return;
+    if (!isCurrentUser(id) || recoveryActorRef.current) return;
     const requestVersion = ++refreshAccountVersionRef.current;
+    verifiedWalletRef.current = null;
     setSyncing(true);
     setSyncNotice('Actualizando...');
     try {
@@ -429,7 +474,7 @@ export default function App() {
         // Retain the transport slot until every read settles, even after a rejection.
         const settled = await Promise.allSettled([
         supabase.from('mwd_wallets')
-          .select('user_id,account_code,balance_cents')
+          .select('user_id,account_code,balance_cents,reserved_cents')
           .eq('user_id', id).abortSignal(signal).single(),
         supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
@@ -439,25 +484,32 @@ export default function App() {
         ]);
         return settled.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
       });
-      if (id !== currentUserRef.current || requestVersion !== refreshAccountVersionRef.current) return;
+      if (!isCurrentUser(id) || requestVersion !== refreshAccountVersionRef.current) return;
       if (w.error) throw w.error;
       if (h.error) throw h.error;
       if (a.error) throw a.error;
+      if (w.data?.user_id !== id || availableWalletCents(w.data) === null) {
+        setWallet(null);
+        throw new Error('No se pudo verificar el saldo disponible de tu cuenta.');
+      }
+      verifiedWalletRef.current = w.data;
       setWallet(w.data);
       setOperations(h.data || []);
       setAdminRole(a.data?.role || null);
       setSyncNotice('Saldo e historial actualizados correctamente.');
       return true;
     } catch (error) {
-      if (id === currentUserRef.current && requestVersion === refreshAccountVersionRef.current) {
-        setSyncNotice('No se pudo actualizar. Revisa el mensaje de error.');
+      if (isCurrentUser(id) && requestVersion === refreshAccountVersionRef.current) {
+        verifiedWalletRef.current = null;
+        setWallet(null);
+        setSyncNotice('Saldo no verificado. Actualiza saldo e historial antes de iniciar otra operación.');
         message('Sincronización', error?.message === 'QUOTE_TIMEOUT' || error?.message === 'QUOTE_BUSY'
           ? 'La consulta tardó demasiado. Vuelve a pulsar Actualizar saldo e historial.'
           : syncErrorMessage(error));
         return false;
       }
     } finally {
-      if (id === currentUserRef.current && requestVersion === refreshAccountVersionRef.current) {
+      if (isCurrentUser(id) && requestVersion === refreshAccountVersionRef.current) {
         setSyncing(false);
       }
     }
@@ -519,6 +571,7 @@ export default function App() {
       if (!isCurrentUser(actorId) || recoveryActorRef.current !== actorId || authEventUserRef.current !== actorId) return;
       if (error) throw error;
       recoveryActorRef.current = null;
+      invalidateFinancialSession();
       setNewPassword('');
       setConfirmNewPassword('');
       setScreen('Inicio');
@@ -612,7 +665,7 @@ export default function App() {
   async function executeOperation(type, cents, code = '') {
     if (busyRef.current) return;
     const actorId = userId;
-    if (!isCurrentUser(actorId)) return message('Sesión', 'Inicia sesión para continuar.');
+    if (!isCurrentUser(actorId) || recoveryActorRef.current) return message('Sesión', 'Inicia sesión para continuar.');
     const token = {};
     busyRef.current = token;
     const isActive = () => isCurrentUser(actorId) && busyRef.current === token;
@@ -663,6 +716,10 @@ export default function App() {
           throw new Error('El estado de la solicitud no se pudo reconocer. Conservamos la referencia.');
         }
       } else {
+        if (!canStartVerifiedWalletOperation(verifiedWalletRef.current, actorId, cents)) {
+          message('Saldo no verificado o insuficiente', 'Actualiza saldo e historial antes de enviar una nueva operación.');
+          return;
+        }
         pending = {
           userId: actorId,
           type,
@@ -679,6 +736,11 @@ export default function App() {
       }
       if (!isActive()) return;
       const requestId = pending.id;
+      // An uncertain write must not leave the last wallet snapshot spendable.
+      verifiedWalletRef.current = null;
+      refreshAccountVersionRef.current += 1;
+      setSyncing(false);
+      setWallet(null);
       const response = type === 'transfer'
         ? await supabase.rpc('mwd_transfer_demo', {
           p_recipient_code: code, p_amount_cents: cents, p_request_id: requestId,
@@ -741,7 +803,6 @@ export default function App() {
     if (cents === null) {
       return message('Cantidad inválida', 'Introduce un importe positivo, máximo 1,000,000 MWD y dos decimales.');
     }
-    if (!wallet) return message('Espera', 'Primero carga tu cuenta.');
     // Tras un error de red el saldo local puede estar desactualizado.
     // Permitir el reintento con la misma clave; el servidor verifica el saldo.
     const code = recipientCode.trim().toUpperCase();
@@ -752,14 +813,15 @@ export default function App() {
     if (existingPending && !samePending) {
       return message('Operación pendiente', 'Resuelve primero la operación anterior usando los mismos datos.');
     }
-    if (cents > wallet.balance_cents && !samePending) {
-      return message('Saldo insuficiente', 'No tienes suficientes MWD ficticios.');
+    if (!samePending && !canStartVerifiedWalletOperation(verifiedWalletRef.current, userId, cents)) {
+      if (availableWalletCents(verifiedWalletRef.current) === null || verifiedWalletRef.current?.user_id !== userId) return message('Saldo no verificado', 'Actualiza saldo e historial antes de continuar.');
+      return message('Saldo disponible insuficiente', 'Los MWD reservados no se pueden utilizar para otra operación.');
     }
     if (type === 'transfer') {
       if (!/^MWD-[A-F0-9]{16}$/.test(code)) {
         return message('Identificador', 'Introduce el código MWD- seguido de 16 caracteres.');
       }
-      if (code === wallet.account_code) return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
+      if (!samePending && code === verifiedWalletRef.current?.account_code) return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
     }
     confirmSessionAction(type === 'transfer' ? 'Transferencia de prueba' : 'Aportación de prueba',
       `${formatMWD(cents)} MWD ficticios${type === 'transfer' ? '\nDestino: ' + code : '\nFondo de demostración'}`,
@@ -1090,6 +1152,8 @@ export default function App() {
     setScreen(to);
     if (to === 'Convertir') loadSwapWallet();
     if (to === 'MisRetiros') loadPickupOrders();
+    // Reservations may change on another device; refresh when leaving their read-only screen.
+    if (to === 'Inicio' && screen === 'ReservasMWD') void refreshAccount();
     // Conservar datos y clave de una operación incierta al cambiar de pantalla.
     // Los campos se limpian tras éxito o al cambiar de cuenta.
     // Se invalida cuando el usuario cambia los datos o al cerrar sesión.
@@ -1120,7 +1184,7 @@ export default function App() {
         <Text selectable style={styles.buildIdentity}>Compilación: {BUILD_COMMIT}</Text>
         <Text style={styles.warning}>SOLO DEMOSTRACIÓN • SIN DINERO REAL</Text>
 
-        {authLoading || (session && userId !== preparedUserId) ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
+        {authLoading || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
           <View style={styles.card}>
             <Text style={styles.heading}>Accede a Moneda Mundial</Text>
             <Text style={styles.muted}>Crea una cuenta de prueba o inicia sesión.</Text>
@@ -1156,8 +1220,9 @@ export default function App() {
               <View style={styles.card}>
                 <Text style={styles.muted}>TU CUENTA PERSONAL DE PRUEBA</Text>
                 <Text style={styles.small}>{session.user.email}</Text>
-                <Text style={styles.balance}>{wallet ? formatMWD(wallet.balance_cents) : '...'} MWD</Text>
-                <Text style={styles.muted}>Saldo ficticio en Supabase</Text>
+                <Text style={styles.balance}>{availableWalletCents(wallet) !== null ? formatMWD(availableWalletCents(wallet)) : '...'} MWD</Text>
+                <Text style={styles.muted}>Saldo disponible ficticio en Supabase</Text>
+                {availableWalletCents(wallet) !== null && <Text style={styles.muted}>Total: {formatMWD(wallet.balance_cents)} MWD · Reservado: {formatMWD(wallet.reserved_cents)} MWD</Text>}
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
               {!!pendingOperationRecoveryError && <View style={styles.card}>
@@ -1182,12 +1247,13 @@ export default function App() {
                 <Btn title="Reintentar verificación" secondary
                   onPress={() => recoverPendingPickup(userId)} disabled={pickupBusy} />
               </View>}
-              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet || !!pendingOperation || !!pendingOperationRecoveryError} />
-              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet || !!pendingOperation || !!pendingOperationRecoveryError} />
+              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={syncing || availableWalletCents(wallet) === null || !!pendingOperation || !!pendingOperationRecoveryError} />
+              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={syncing || availableWalletCents(wallet) === null || !!pendingOperation || !!pendingOperationRecoveryError} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
               <Btn title="Cotizar remesa internacional (DEMO)" secondary onPress={() => navigate("CotizarRemesa")} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
               <Btn title="Mis retiros ficticios" secondary onPress={() => navigate("MisRetiros")} />
+               {DEMO_RESERVATION_READ_ENABLED && <Btn title="Reservas MWD de prueba" secondary onPress={() => navigate('ReservasMWD')} />}
               <Btn title="Coin / Digital (simulador)" secondary onPress={() => navigate('Convertir')} />
               <Btn title="Mi cuenta / recibir" secondary onPress={() => navigate('Cuenta')} />
               <Btn title={syncing ? "Actualizando..." : "Actualizar saldo e historial"} secondary onPress={() => refreshAccount()} disabled={syncing} />
@@ -1196,7 +1262,10 @@ export default function App() {
               <Btn title={authBusy ? 'Espera...' : 'Cerrar sesión'} secondary onPress={logout} disabled={authBusy} />
             </>}
 
-            {screen === 'MisRetiros' && <View style={styles.card}>
+            {DEMO_RESERVATION_READ_ENABLED && screen === 'ReservasMWD' &&
+               <ReservationReadScreen key={userId + ':' + reservationSessionRevisionRef.current} reader={reservationReaderRef.current} actorId={userId} isCurrentUser={id => isCurrentUser(id) && id === authEventUserRef.current} />}
+
+             {screen === 'MisRetiros' && <View style={styles.card}>
               <Text style={styles.heading}>Mis retiros ficticios</Text>
               <Text style={styles.muted}>Solo aparecen las órdenes de tu cuenta. No se entrega dinero real.</Text>
               <Btn title={pickupOrdersBusy ? 'Consultando...' : 'Actualizar mis órdenes'}

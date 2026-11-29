@@ -1,0 +1,161 @@
+name: DEMO MWD reservation fixture
+on:
+  pull_request:
+    branches: [dev/lab-acceptance-base-frozen-20261129]
+    paths:
+      - 'scripts/proposals/demo-mwd-reservation-core.sql'
+      - 'scripts/tests/demo-mwd-reservation-fixture.sql'
+      - 'scripts/proposals/demo-mwd-reservation-debits.sql'
+      - 'scripts/tests/demo-mwd-reservation-debits-fixture.sql'
+      - 'scripts/proposals/demo-mwd-reservation-expiry.sql'
+      - 'scripts/tests/demo-mwd-reservation-expiry-fixture.sql'
+      - 'scripts/proposals/demo-mwd-reservation-api.sql'
+      - 'scripts/tests/demo-mwd-reservation-api-fixture.sql'
+      - 'scripts/proposals/demo-mwd-reservation-create.sql'
+      - 'scripts/tests/demo-mwd-reservation-create-fixture.sql'
+      - 'scripts/proposals/demo-reservation-session-guard.sql'
+      - 'scripts/proposals/demo-reservation-session-enforcement.sql'
+      - 'scripts/tests/demo-reservation-session-fixture.sql'
+      - 'scripts/build-demo-reservation-rehearsal.cjs'
+      - 'scripts/tests/demo-reservation-install-base.sql'
+      - 'scripts/tests/demo-reservation-activation-fixture.sql'
+      - 'scripts/proposals/demo-reservation-expiry-discovery.sql'
+      - 'scripts/tests/demo-reservation-expiry-discovery-fixture.sql'
+      - 'scripts/rehearse-demo-expiry-worker.cjs'
+      - 'scripts/tests/demo-expiry-worker-rehearsal-base.sql'
+      - 'scripts/proposals/demo-reservation-original-debits.sql'
+      - 'scripts/tests/demo-reservation-rollback-rehearsal.sql'
+      - 'scripts/proposals/demo-owner-live-session-guard.sql'
+      - 'scripts/tests/demo-owner-live-session-fixture.sql'
+      - 'scripts/proposals/demo-financial-live-session-guard.sql'
+      - 'scripts/tests/demo-financial-live-session-fixture.sql'
+      - '.github/workflows/demo-mwd-reservation-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: disposable_fixture_only
+          POSTGRES_DB: mwd_fixture
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U fixture -d mwd_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: fixture
+      PGPASSWORD: disposable_fixture_only
+      PGDATABASE: mwd_fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sequential reservation lifecycle
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-fixture.sql
+      - name: Transfer contribution and merchant integration
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-debits-fixture.sql
+      - name: Bounded expiry and reconciliation
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-expiry-fixture.sql
+      - name: Owner-scoped reservation API
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-api-fixture.sql
+      - name: Authenticated synthetic hold creation
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-mwd-reservation-create-fixture.sql
+      - name: Enforce live session on reservation API
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-session-fixture.sql
+      - name: Concurrent holds cannot overspend
+        shell: bash
+        run: |
+          set +e
+          psql -X -v ON_ERROR_STOP=1 -c "select mwd_pickup_private.reserve_mwd_demo_v1('00000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000003',6000)" > /tmp/hold-a.log 2>&1 &
+          a=$!
+          psql -X -v ON_ERROR_STOP=1 -c "select mwd_pickup_private.reserve_mwd_demo_v1('00000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000003',6000)" > /tmp/hold-b.log 2>&1 &
+          b=$!
+          wait "$a"; sa=$?
+          wait "$b"; sb=$?
+          set -e
+          cat /tmp/hold-a.log /tmp/hold-b.log
+          if ! { { [ "$sa" -eq 0 ] && [ "$sb" -ne 0 ]; } || { [ "$sb" -eq 0 ] && [ "$sa" -ne 0 ]; }; }; then exit 1; fi
+          grep -q 'Insufficient available DEMO balance' /tmp/hold-a.log /tmp/hold-b.log
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "select reserved_cents=6000 and balance_cents=10000 and (select count(*) from mwd_pickup_private.demo_mwd_reservations where user_id=w.user_id and status='held')=1 from public.mwd_wallets w where user_id='00000000-0000-4000-8000-000000000003'")" = t
+      - name: Concurrent debit and hold cannot overspend
+        shell: bash
+        run: |
+          set +e
+          psql -X -v ON_ERROR_STOP=1 -c "select mwd_pickup_private.reserve_mwd_demo_v1('00000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000004',6000)" > /tmp/reserve.log 2>&1 &
+          a=$!
+          psql -X -v ON_ERROR_STOP=1 -c "update public.mwd_wallets set balance_cents=balance_cents-6000 where user_id='00000000-0000-4000-8000-000000000004'" > /tmp/debit.log 2>&1 &
+          b=$!
+          wait "$a"; sa=$?
+          wait "$b"; sb=$?
+          set -e
+          cat /tmp/reserve.log /tmp/debit.log
+          if ! { { [ "$sa" -eq 0 ] && [ "$sb" -ne 0 ]; } || { [ "$sb" -eq 0 ] && [ "$sa" -ne 0 ]; }; }; then exit 1; fi
+          grep -Eq 'Insufficient available DEMO balance|mwd_wallet_reserved_within_total' /tmp/reserve.log /tmp/debit.log
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "select balance_cents-reserved_cents=4000 and reserved_cents=coalesce((select sum(amount_cents) from mwd_pickup_private.demo_mwd_reservations r where r.user_id=w.user_id and r.status='held'),0) from public.mwd_wallets w where user_id='00000000-0000-4000-8000-000000000004'")" = t
+
+      - name: Atomic disabled installation rehearsal
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE mwd_install_fixture'
+          export PGDATABASE=mwd_install_fixture
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-install-base.sql
+          node scripts/build-demo-reservation-rehearsal.cjs > /tmp/reservation-install.sql
+          sed '/^COMMIT;$/i SELECT 1/0;' /tmp/reservation-install.sql > /tmp/reservation-fail.sql
+          if psql -X -v ON_ERROR_STOP=1 -f /tmp/reservation-fail.sql; then exit 1; fi
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT to_regclass('mwd_pickup_private.demo_mwd_reservations') IS NULL AND NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='mwd_wallets' AND column_name='reserved_cents')")" = t
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/reservation-install.sql
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT to_regprocedure('mwd_pickup_private.find_overdue_mwd_wallets_v1(integer)') IS NOT NULL AND NOT has_function_privilege('authenticated','mwd_pickup_private.find_overdue_mwd_wallets_v1(integer)','EXECUTE') AND NOT has_function_privilege('anon','mwd_pickup_private.find_overdue_mwd_wallets_v1(integer)','EXECUTE')")" = t
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT balance_cents=10000 AND reserved_cents=0 FROM public.mwd_wallets")" = t
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*)=4 AND bool_and(NOT has_function_privilege('authenticated',p.oid,'EXECUTE') AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND p.prosrc LIKE '%has_live_reservation_session_v1%') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'mwd_demo_reservation_%_v1'")" = t
+          if psql -X -v ON_ERROR_STOP=1 -f /tmp/reservation-install.sql; then exit 1; fi
+
+      - name: Staged activation and emergency pause
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-activation-fixture.sql
+
+      - name: Discover and release overdue wallet candidates
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-expiry-discovery-fixture.sql
+
+      - name: Independent expiry worker and reconciliation failure isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PGDATABASE=mwd_install_fixture
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-expiry-worker-rehearsal-base.sql
+          if node scripts/rehearse-demo-expiry-worker.cjs > /tmp/expiry-worker.json; then exit 1; fi
+          test "$(cat /tmp/expiry-worker.json)" = '{"candidates":2,"processed":1,"failed":1,"released":1}'
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(CASE WHEN account_code='TEST-1' THEN reserved_cents=1001 ELSE reserved_cents=4000 END) FROM public.mwd_wallets")" = t
+          # Repair only the deliberately injected fixture mismatch.
+          psql -X -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=1000 WHERE account_code='TEST-1' AND reserved_cents=1001"
+          test "$(node scripts/rehearse-demo-expiry-worker.cjs)" = '{"candidates":1,"processed":1,"failed":0,"released":1}'
+          test "$(node scripts/rehearse-demo-expiry-worker.cjs)" = '{"candidates":0,"processed":0,"failed":0,"released":0}'
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(reconciliation_status='OK' AND overdue_count=0 AND balance_cents=10000) FROM mwd_pickup_private.demo_mwd_reservation_reconciliation_v1")" = t
+
+      - name: Rehearse guarded restoration of original debit RPCs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PGDATABASE=mwd_install_fixture
+          if psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-rollback-rehearsal.sql > /tmp/rollback-blocked.log 2>&1; then exit 1; fi
+          grep -F 'ROLLBACK_BLOCKED_ACTIVE_HOLDS_OR_GRANTS' /tmp/rollback-blocked.log
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT reserved_cents=4000 FROM public.mwd_wallets WHERE account_code='TEST-2'")" = t
+          psql -X -v ON_ERROR_STOP=1 -c "SELECT mwd_pickup_private.release_mwd_demo_v1(user_id,id,'cancelled') FROM mwd_pickup_private.demo_mwd_reservations WHERE status='held'"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-rollback-rehearsal.sql
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT md5(pg_get_functiondef('public.mwd_contribute_demo(bigint,uuid)'::regprocedure))='62c8cc6b7a453e2c069d875eb6b85df9' AND md5(pg_get_functiondef('public.mwd_transfer_demo(text,bigint,uuid)'::regprocedure))='9ac30dd2f5613029061e29a3294bd985'")" = t
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(reserved_cents=0 AND balance_cents=10000) FROM public.mwd_wallets")" = t
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*)>0 AND count(*) FILTER (WHERE status='held')=0 FROM mwd_pickup_private.demo_mwd_reservations")" = t
+
+      - name: Verify administrative live-session enforcement
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-owner-live-session-fixture.sql
+
+      - name: Verify financial live-session enforcement
+        run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-financial-live-session-fixture.sql

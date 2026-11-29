@@ -48,3 +48,20 @@ La revisión de entrega vigente es `ec1477daf5e7afc7919a38892180c59322b77ef0`, n
 - El propietario solicita una etapa exclusivamente técnica y reserva toda intervención física para más adelante; no repetir U1 ni la identificación visible. Mantener congelada esta APK mientras no exista defecto concreto. Pendientes externos Thunes, producción y decisiones de activos permanecen sin cambios; no activar ni fusionar a main.
 
 - [Frontera Android/financiera 46154517224](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46154517224), commit `10fd762dde099a174d528c455d84760a6653dfbb`, job 141008096244: lock SHA256 OK, 2/2 pruebas de inventario e integridad de archivos aprobadas, cero fallos/omisiones. Actualización deliberada de las dos huellas de dependencias a la candidata ec1477d; los demás archivos raíz y artefactos alojados conservan las huellas anteriores verificadas en el árbol. Son dos pruebas independientes adicionales al conjunto de 524, no una nueva APK. La candidata instalada permanece congelada.
+
+
+## Aceptación física diferencial — 29 noviembre 2026, 08:24–08:33 EST
+
+Capturas sucesivas del Samsung del titular, sin conservar imágenes, correos, códigos de cuenta ni credenciales en el repositorio. La primera captura correspondía a la compilación DEMO independiente a24b14cd; se identificó la aplicación unificada correcta entre las instaladas, sin desinstalar ni borrar datos.
+
+| Caso | Evidencia observada | Estado |
+|---|---|---|
+| U1 | Selector de la aplicación unificada con dos entornos y aviso sin dinero real | Apertura y selector aprobados visualmente; instalación histórica, no repetida |
+| U2 | Inicio de sesión DEMO, revisión completa ec1477daf5e7afc7919a38892180c59322b77ef0 y billetera visible; módulo Coin/Digital abre | Aprobado visualmente |
+| U3 | Titular indica que las conversiones se probaron el día anterior; no se solicitó otra cotización hoy | Cancelación y rechazo de respuesta tardía físicos no acreditados específicamente; no repetir movimiento ordinario |
+| U4 | Tras instrucciones de cerrar y reabrir, vuelve a aparecer el selector y se abre el acceso LAB separado | Cambio de entorno aprobado visualmente; no se acreditó forzar detención desde Ajustes de Android |
+| U5 | Inicio LAB, captura contable Digital 700 unidades menores, reservado 0, historial de una conversión Digital 200 a Coin 300; aviso de snapshot no vivo y fecha UTC; cierre local, formulario visible, contraseña vacía y mensaje Sesión local cerrada | Billetera, historial y cierre local aprobados visualmente; no se consultó remesa en esta sesión ni se ejecutó revocación del token |
+
+No confundir el importe de Coin de la conversión histórica con el saldo total de Coin no visible en la captura del 29/11. Las ocho comprobaciones visuales corresponden a este recorrido, no a ocho pruebas automatizadas adicionales. La revisión visible no constituye hash binario del dispositivo. No se compararon saldos con una nueva consulta administrativa en esta sesión.
+
+La aceptación HTTPS conjunta de A/B, incluyendo continuidad B tras revocar A, queda pendiente de estación privada autorizada. La prueba de revocación histórica de la APK independiente (#139) no sustituye la prueba diferencial de la unificada. Mantener APK congelada, no repetir pruebas ordinarias ni solicitar credenciales en chat. No se realizaron movimientos ni se modificaron saldos, código móvil, Supabase, main o fondos reales. Los bloqueos de despliegue DEMO, conciliación histórica comercial, Thunes y producción permanecen independientes.

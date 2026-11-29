@@ -5,7 +5,7 @@ DECLARE
  a constant uuid:='f1a00000-0000-4000-8000-000000000001';
  b constant uuid:='f1a00000-0000-4000-8000-000000000002';
  paid_id uuid:=gen_random_uuid(); cancel_id uuid:=gen_random_uuid();
- invalid_id uuid:=gen_random_uuid(); amount constant bigint:=100;
+ invalid_id uuid:=gen_random_uuid(); unknown_id uuid:=gen_random_uuid(); probe_id uuid; amount constant bigint:=100;
  before_a bigint; before_b bigint; x jsonb; rejected boolean; affected integer;
 BEGIN
  IF current_database()<>'mwd_demo_isolated' OR
@@ -90,6 +90,7 @@ BEGIN
  END;
  IF NOT rejected THEN RAISE EXCEPTION 'Foreign merchant request inserted'; END IF;
  x:=public.mwd_get_payment_request_demo(paid_id);
+ IF (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(x) k) IS DISTINCT FROM ARRAY['amount_cents','business_name','currency_code','description','id','status']::text[] OR x->>'id' IS DISTINCT FROM paid_id::text OR x->>'business_name' IS DISTINCT FROM 'Synthetic LAB merchant' THEN RAISE EXCEPTION 'Quote disclosed unexpected fields or identity'; END IF;
  IF x->>'status' IS DISTINCT FROM 'pending' OR x->>'currency_code' IS DISTINCT FROM 'MWD'
  OR (x->>'amount_cents')::bigint IS DISTINCT FROM amount THEN RAISE EXCEPTION 'Quote mismatch'; END IF;
  rejected:=false;
@@ -104,6 +105,18 @@ BEGIN
  THEN RAISE EXCEPTION 'Payment failed'; END IF;
  IF public.mwd_pay_merchant_demo(paid_id)->>'status' IS DISTINCT FROM 'already_processed'
  THEN RAISE EXCEPTION 'Payment retry failed'; END IF;
+ -- Paid request lookup must no longer disclose merchant data to the payer;
+ -- an unknown reference must yield the same generic denial.
+ FOREACH probe_id IN ARRAY ARRAY[paid_id,unknown_id] LOOP
+  rejected:=false;
+  BEGIN
+   PERFORM public.mwd_get_payment_request_demo(probe_id);
+  EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM IS DISTINCT FROM 'Solicitud no disponible' THEN RAISE; END IF;
+   rejected:=true;
+  END;
+  IF NOT rejected THEN RAISE EXCEPTION 'Closed or unknown quote disclosed'; END IF;
+ END LOOP;
  RESET ROLE;
  IF (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=a) IS DISTINCT FROM before_a-amount OR
     (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=b) IS DISTINCT FROM before_b+amount
@@ -119,6 +132,9 @@ BEGIN
  IF public.mwd_cancel_payment_request_demo(cancel_id)->>'status' IS DISTINCT FROM 'cancelled'
  OR public.mwd_cancel_payment_request_demo(cancel_id)->>'status' IS DISTINCT FROM 'cancelled'
  THEN RAISE EXCEPTION 'Cancellation retry mismatch'; END IF;
+ IF public.mwd_get_payment_request_demo(paid_id)->>'status' IS DISTINCT FROM 'paid'
+ OR public.mwd_get_payment_request_demo(cancel_id)->>'status' IS DISTINCT FROM 'cancelled'
+ THEN RAISE EXCEPTION 'Merchant cannot inspect own closed requests'; END IF;
  rejected:=false;
  BEGIN
    PERFORM public.mwd_cancel_payment_request_demo(paid_id);
@@ -139,6 +155,14 @@ BEGIN
    rejected:=true;
  END;
  IF NOT rejected THEN RAISE EXCEPTION 'Cancelled request paid'; END IF;
+ rejected:=false;
+ BEGIN
+  PERFORM public.mwd_get_payment_request_demo(cancel_id);
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM IS DISTINCT FROM 'Solicitud no disponible' THEN RAISE; END IF;
+  rejected:=true;
+ END;
+ IF NOT rejected THEN RAISE EXCEPTION 'Cancelled quote disclosed'; END IF;
  RESET ROLE;
  IF EXISTS(SELECT 1 FROM public.mwd_operations WHERE request_id IN(cancel_id,invalid_id))
  OR (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=a) IS DISTINCT FROM before_a-amount
@@ -165,6 +189,6 @@ BEGIN
        AND la.owner_user_id=b AND la.currency_code='MWD' AND la.account_type='customer_liability'
        AND la.account_code='MWD-DEMO-USER-'||b::text)=1
  ) THEN RAISE EXCEPTION 'Merchant payment posting missing or incorrect'; END IF;
- RAISE NOTICE 'PASS merchant functional: anonymous access, RLS, direct mutation denial, currency, self-pay, ownership, payment retry, exact ledger accounts, balances and cancellation';
+ RAISE NOTICE 'PASS merchant functional: anonymous access, RLS, direct mutation denial, currency, self-pay, ownership, payment retry, exact ledger accounts, balances, cancellation and minimal quote disclosure';
 END $gate$;
 ROLLBACK;

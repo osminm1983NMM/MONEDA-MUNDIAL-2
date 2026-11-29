@@ -37,9 +37,12 @@ assert.ok(definitiveQuoteError >= 0 && uncertainQuoteError > definitiveQuoteErro
 
 const prepare = section('function prepareOperation(type) {', 'async function logout()');
 assert.match(prepare, /samePending/, 'Falta tratamiento de solicitud incierta');
-assert.match(prepare, /wallet\.balance_cents && !samePending/, 'Reintento bloqueado por saldo local');
+assert.match(prepare, /if \(!samePending && !canStartVerifiedWalletOperation\(verifiedWalletRef\.current, userId, cents\)\)/, 'Las nuevas operaciones requieren saldo disponible verificado; los reintentos conservan la referencia');
+assert.match(transfer, /if \(!canStartVerifiedWalletOperation\(verifiedWalletRef\.current, actorId, cents\)\)/, 'La ejecución debe revalidar el saldo de una operación nueva');
+assert.ok(prepare.indexOf('if (existingPending && !samePending)') < prepare.indexOf('if (!samePending && !canStartVerifiedWalletOperation'), 'Una referencia diferente no puede saltar la validación');
 const refresh = section('async function refreshAccount(id = userId) {', 'async function authenticate(action) {');
-assert.match(refresh, /id !== currentUserRef\.current/, 'Posible mezcla de cuentas');
+assert.match(refresh, /if \(!isCurrentUser\(id\) \|\| requestVersion !== refreshAccountVersionRef\.current\) return/, 'Posible mezcla de cuentas o respuesta obsoleta');
+assert.match(refresh, /w\.data\?\.user_id !== id \|\| availableWalletCents\(w\.data\) === null/, 'El saldo disponible debe pertenecer a la cuenta verificada');
 assert.match(refresh, /if \(w\.error\) throw w\.error/, 'Error de billetera ignorado');
 assert.match(refresh, /if \(h\.error\) throw h\.error/, 'Error de historial ignorado');
 const swap = section('async function confirmSwap(expectedQuoteId) {', 'async function createDemoPickup() {');
@@ -50,7 +53,7 @@ const pickup = section('async function createDemoPickup() {', 'async function lo
 assert.match(pickup, /p_request_id:\s*pending\.id/, 'Retiro no reusa la referencia persistida');
 assert.ok(sql.length > 100, 'SQL de registro de socios vacío');
 
-assert.match(app, /const isCurrentUser = id => !!id && id === currentUserRef\.current/,
+assert.match(app, /const isCurrentUser = id => !!id && id === currentUserRef\.current && id === authEventUserRef\.current/,
   'Debe existir una guarda de identidad para respuestas asíncronas');
 const recovery = section('async function recoverPendingOperation(id = userId) {', 'function changeAmount(value) {');
 const sessionGuard = 'if (!isActive()) return;';
