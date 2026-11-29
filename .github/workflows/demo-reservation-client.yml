@@ -8,6 +8,9 @@ on:
       - wallet-availability.js
       - wallet-availability.test.js
       - tests/android/reservation-wallet-integration.test.js
+      - tests/android/transfer-session-race.test.cjs
+      - tests/android/account-refresh-deadline.test.cjs
+      - scripts/audit-demo-static.cjs
       - reservation-response.js
       - reservation-reader.js
       - reservation-writer.js
@@ -28,4 +31,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/android/reservation-response.test.js tests/android/reservation-reader.test.js tests/android/reservation-writer.test.js wallet-availability.test.js tests/android/reservation-wallet-integration.test.js
+      - run: node scripts/audit-demo-static.cjs
+      - run: node --test tests/android/reservation-response.test.js tests/android/reservation-reader.test.js tests/android/reservation-writer.test.js wallet-availability.test.js tests/android/reservation-wallet-integration.test.js tests/android/transfer-session-race.test.cjs tests/android/account-refresh-deadline.test.cjs
