@@ -1,8 +1,7 @@
 name: DEMO MWD reservation fixture
 on:
-  push:
-    branches:
-      - dev/lab-verified-checkpoint-20261128
+  pull_request:
+    branches: [dev/lab-acceptance-base-frozen-20261129]
     paths:
       - 'scripts/proposals/demo-mwd-reservation-core.sql'
       - 'scripts/tests/demo-mwd-reservation-fixture.sql'
