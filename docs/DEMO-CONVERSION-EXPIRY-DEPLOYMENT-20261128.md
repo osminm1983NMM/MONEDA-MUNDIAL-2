@@ -41,8 +41,8 @@ BEGIN
  OR f.proacl::text IS DISTINCT FROM '{postgres=X/postgres}'
  OR f.prolang IS DISTINCT FROM (SELECT oid FROM pg_language WHERE lanname='plpgsql')
  OR f.prorettype IS DISTINCT FROM 'trigger'::regtype::oid
- OR regexp_replace(btrim(f.prosrc), '[[:space:]]+', ' ', 'g') IS DISTINCT FROM
-    regexp_replace(btrim($expected$
+ OR btrim(regexp_replace(f.prosrc, '[[:space:]]+', ' ', 'g')) IS DISTINCT FROM
+    btrim(regexp_replace($expected$
 declare v_active boolean;
 begin
   select r.active into v_active
@@ -54,8 +54,14 @@ begin
   end if;
   return new;
 end;
-$expected$), '[[:space:]]+', ' ', 'g')
- THEN RAISE EXCEPTION 'UNEXPECTED_CONVERSION_GUARD_BASELINE'; END IF;
+$expected$, '[[:space:]]+', ' ', 'g'))
+ THEN RAISE EXCEPTION 'UNEXPECTED_CONVERSION_GUARD_BASELINE'
+ USING DETAIL=format('owner=%s; invoker=%s; config=%s; acl=%s; language=%s; returns=%s',
+   f.proowner::regrole::text='postgres', NOT f.prosecdef,
+   f.proconfig IS NOT DISTINCT FROM ARRAY['search_path=""']::text[],
+   f.proacl::text IS NOT DISTINCT FROM '{postgres=X/postgres}',
+   f.prolang=(SELECT oid FROM pg_language WHERE lanname='plpgsql'),
+   f.prorettype='trigger'::regtype::oid); END IF;
  IF (SELECT count(*) FROM pg_trigger WHERE tgfoid=f.oid AND NOT tgisinternal)<>1
  OR NOT EXISTS(SELECT 1 FROM pg_trigger t
     WHERE t.tgfoid=f.oid AND NOT t.tgisinternal AND t.tgname='check_demo_conversion_active'
