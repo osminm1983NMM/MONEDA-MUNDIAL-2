@@ -1,0 +1,55 @@
+name: Reservation Android bundle preflight
+on:
+  push:
+    branches:
+      - dev/lab-verified-checkpoint-20261128
+    paths:
+      - App.js
+      - ReservationReadScreen.js
+      - reservation-reader.js
+      - reservation-response.js
+      - package.json
+      - package-lock.json
+      - scripts/stage-unified-lab.cjs
+      - .github/workflows/demo-reservation-bundle.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require disabled release gate and read-only screen
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const app=fs.readFileSync('App.js','utf8');
+          const screen=fs.readFileSync('ReservationReadScreen.js','utf8');
+          assert.match(app,/const DEMO_RESERVATION_READ_ENABLED = false;/);
+          assert.ok(app.includes('DEMO_RESERVATION_READ_ENABLED && screen'));
+          assert.ok(app.includes('enabled: DEMO_RESERVATION_READ_ENABLED'));
+          assert.ok(app.includes('DEMO_RESERVATION_READ_ENABLED && <Btn title="Reservas MWD de prueba"'));
+          assert.ok(!/reader\.(create|cancel)|\.rpc\(/.test(screen));
+          assert.ok(screen.includes('old?.abort()'));
+          JS
+      - name: Validate reservation contracts
+        run: node --test tests/android/reservation-response.test.js tests/android/reservation-reader.test.js
+      - name: Install locked dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          git diff --exit-code -- package.json package-lock.json
+      - name: Compile standalone DEMO Android JavaScript bundle
+        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/mwd-demo-export"
+      - name: Stage unified LAB in disposable checkout
+        run: node scripts/stage-unified-lab.cjs --disposable-checkout
+      - name: Verify disabled gate survived staging
+        run: grep -F 'const DEMO_RESERVATION_READ_ENABLED = false;' DemoApp.jsx
+      - name: Compile unified LAB Android JavaScript bundle
+        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/mwd-unified-export"
