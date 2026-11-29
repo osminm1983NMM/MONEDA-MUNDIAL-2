@@ -229,6 +229,7 @@ export default function App() {
   const recoveryCodeStateRef = useRef({ inFlight: new Set(), processed: new Set() });
   const recoveryActorRef = useRef(null);
   const authEventUserRef = useRef(null);
+  const reservationSessionRevisionRef = useRef(0);
   const userId = session?.user?.id;
   // Remount the scroll container only when account or screen changes.
   // This prevents the login form from inheriting a previous private screen offset.
@@ -242,7 +243,8 @@ export default function App() {
   if (reservationReaderRef.current === null) {
     reservationReaderRef.current = createReservationReader({
       client: supabase, enabled: DEMO_RESERVATION_READ_ENABLED,
-      isCurrentUser: id => !!id && id === currentUserRef.current,
+      isCurrentUser: id => !!id && id === currentUserRef.current && id === authEventUserRef.current,
+      getSessionRevision: () => reservationSessionRevisionRef.current,
     });
   }
   // Las confirmaciones nativas pueden quedar abiertas después de cambiar de sesión.
@@ -348,6 +350,7 @@ export default function App() {
       authEventReceived = true;
       const nextUser = nextSession?.user?.id || null;
       if (authEventUserRef.current !== nextUser || event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY') {
+        reservationSessionRevisionRef.current += 1;
         confirmationRef.current = null;
       }
       authEventUserRef.current = nextUser;
@@ -1210,7 +1213,7 @@ export default function App() {
             </>}
 
             {DEMO_RESERVATION_READ_ENABLED && screen === 'ReservasMWD' &&
-               <ReservationReadScreen key={userId} reader={reservationReaderRef.current} actorId={userId} isCurrentUser={isCurrentUser} />}
+               <ReservationReadScreen key={userId + ':' + reservationSessionRevisionRef.current} reader={reservationReaderRef.current} actorId={userId} isCurrentUser={id => isCurrentUser(id) && id === authEventUserRef.current} />}
 
              {screen === 'MisRetiros' && <View style={styles.card}>
               <Text style={styles.heading}>Mis retiros ficticios</Text>
