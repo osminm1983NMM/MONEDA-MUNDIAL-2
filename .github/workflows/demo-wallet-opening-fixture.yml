@@ -1,0 +1,40 @@
+name: DEMO wallet opening journal fixture
+on:
+  push:
+    branches:
+      - dev/lab-verified-checkpoint-20261128
+    paths:
+      - 'scripts/proposals/demo-wallet-opening-ledger.sql'
+      - 'scripts/tests/demo-wallet-opening-fixture.sql'
+      - '.github/workflows/demo-wallet-opening-fixture.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: disposable_fixture_only
+          POSTGRES_DB: mwd_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U fixture -d mwd_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolated PostgreSQL fixture
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGUSER: fixture
+          PGPASSWORD: disposable_fixture_only
+          PGDATABASE: mwd_fixture
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-wallet-opening-fixture.sql
