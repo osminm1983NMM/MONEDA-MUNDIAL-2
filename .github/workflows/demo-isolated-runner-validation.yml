@@ -1,7 +1,11 @@
 name: DEMO isolated SQL runner validation
 on:
   push:
-    branches: [dev/financial-http-hardening-20261128, dev/hosted-wallet-acceptance-20261128]
+    branches: [dev/financial-http-hardening-20261128]
+    paths: ['scripts/run-demo-sql-gates.cjs', 'scripts/test-demo-sql-runner.cjs', 'tests/sql/**', 'docs/rpc-privilege-inventory-gate.sql', 'database/replay/**', '.github/workflows/demo-isolated-runner-validation.yml']
+  pull_request:
+    branches: [dev/lab-verified-checkpoint-20261128]
+    types: [opened, synchronize, reopened]
     paths: ['scripts/run-demo-sql-gates.cjs', 'scripts/test-demo-sql-runner.cjs', 'tests/sql/**', 'docs/rpc-privilege-inventory-gate.sql', 'database/replay/**', '.github/workflows/demo-isolated-runner-validation.yml']
 permissions:
   contents: read
@@ -10,6 +14,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   isolated-postgres:
+    # PR runs are limited to the existing same-repository LAB acceptance branch.
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dev/hosted-wallet-acceptance-20261128')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     services:
