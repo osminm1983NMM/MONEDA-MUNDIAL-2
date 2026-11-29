@@ -51,3 +51,29 @@ test('double tap only sends one request',async()=>{
  while(!release)await new Promise(r=>setImmediate(r));
  release();await first;assert.equal(f.calls.length,1);
 });
+test('separate writers sharing storage cannot race to replace a pending reference',async()=>{
+ const f=fixture(),first=f.writer(),second=f.writer();let release;
+ f.hook(()=>new Promise(r=>{release=r}));
+ const pending=first.create(A,3000,R);
+ try{
+  await assert.rejects(second.create(A,3000,S),/WRITE_BUSY/);
+  while(!release)await new Promise(r=>setImmediate(r));
+  assert.equal((await second.getPending(A)).id,R);
+ }finally{if(release)release();else f.hook(()=>{});await pending.catch(()=>{});}
+ assert.deepEqual(f.calls.map(x=>x.args.p_request),[R]);
+ assert.equal(await second.getPending(A),null);
+});
+test('timeout retains shared transport capacity and original reference across instances',async()=>{
+ const f=fixture(),first=createReservationWriter({...f.options,enabled:true,timeoutMs:20}),second=f.writer();let release;
+ f.hook(()=>new Promise(r=>{release=r}));
+ try{
+  await assert.rejects(first.create(A,3000,R),/QUOTE_TIMEOUT/);
+  assert.equal(typeof release,'function');
+  assert.equal((await second.getPending(A)).id,R);
+  await assert.rejects(second.create(A,3000,S),/PENDING_OTHER/);
+  await assert.rejects(second.create(A,3000,R),/QUOTE_BUSY/);
+  assert.equal(f.calls.length,1);
+ }finally{release?.();f.hook(()=>{});await new Promise(r=>setImmediate(r));}
+ assert.equal((await second.create(A,3000,R)).id,S);
+ assert.deepEqual(f.calls.map(x=>x.args.p_request),[R,R]);
+});

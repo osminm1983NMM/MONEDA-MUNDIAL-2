@@ -6,6 +6,8 @@ const {parseCreate,parseCancel}=require('./reservation-response');
 const {createQuoteReader}=require('./remittance-quote');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const validId=x=>typeof x==='string'&&UUID.test(x);
+// Share the write lock and transport capacity across mounts using the same storage adapter.
+const storageGates=new WeakMap();
 const validAmount=x=>Number.isSafeInteger(x)&&x>=100&&x<=100000;
 function validate(p){
  if(!p||typeof p!=='object'||!validId(p.id)||
@@ -15,8 +17,9 @@ function validate(p){
 }
 function createReservationWriter({client,storage,enabled=false,isCurrentUser,getSessionRevision,timeoutMs=15000}){
  if(!client||!storage||['getItem','setItem','removeItem'].some(k=>typeof storage[k]!=='function')||typeof isCurrentUser!=='function'||typeof getSessionRevision!=='function')throw Error('Invalid reservation writer');
- const withDeadline=createQuoteReader(1);
- let busy=false;
+ let gate=storageGates.get(storage);
+ if(!gate){gate={busy:false,withDeadline:createQuoteReader(1)};storageGates.set(storage,gate);}
+ const withDeadline=gate.withDeadline;
  const key=actor=>'mwd.demo.reservation.pending.v1.'+actor;
  function requireActor(actor){
   if(enabled!==true)throw Error('RESERVATION_WRITES_DISABLED');
@@ -34,9 +37,9 @@ function createReservationWriter({client,storage,enabled=false,isCurrentUser,get
  }
  async function submit(actor,p,signal){
   requireActor(actor);p=validate(p);
-  if(busy)throw Error('RESERVATION_WRITE_BUSY');
-  busy=true;
+  if(gate.busy)throw Error('RESERVATION_WRITE_BUSY');
   const revision=getSessionRevision();
+  gate.busy=true;
   const same=()=>isCurrentUser(actor)&&getSessionRevision()===revision;
   try{
    if(signal?.aborted||!same())throw Error('RESERVATION_SESSION_CHANGED');
@@ -67,7 +70,7 @@ function createReservationWriter({client,storage,enabled=false,isCurrentUser,get
    try{await storage.removeItem(key(actor));}catch{cleanupPending=true;}
    if(!same())throw Error('RESERVATION_SESSION_CHANGED');
    return {...result,cleanupPending};
-  }finally{busy=false;}
+  }finally{gate.busy=false;}
  }
  return {getPending,create:(actor,amount,requestId,signal)=>submit(actor,{type:'create',id:requestId,amount},signal),cancel:(actor,id,signal)=>submit(actor,{type:'cancel',id,amount:null},signal)};
 }
