@@ -459,6 +459,10 @@ export default function App() {
       if (w.error) throw w.error;
       if (h.error) throw h.error;
       if (a.error) throw a.error;
+      if (w.data?.user_id !== id || availableWalletCents(w.data) === null) {
+        setWallet(null);
+        throw new Error('No se pudo verificar el saldo disponible de tu cuenta.');
+      }
       setWallet(w.data);
       setOperations(h.data || []);
       setAdminRole(a.data?.role || null);
@@ -1107,6 +1111,8 @@ export default function App() {
     setScreen(to);
     if (to === 'Convertir') loadSwapWallet();
     if (to === 'MisRetiros') loadPickupOrders();
+    // Reservations may change on another device; refresh when leaving their read-only screen.
+    if (to === 'Inicio' && screen === 'ReservasMWD') void refreshAccount();
     // Conservar datos y clave de una operación incierta al cambiar de pantalla.
     // Los campos se limpian tras éxito o al cambiar de cuenta.
     // Se invalida cuando el usuario cambia los datos o al cerrar sesión.
@@ -1200,8 +1206,8 @@ export default function App() {
                 <Btn title="Reintentar verificación" secondary
                   onPress={() => recoverPendingPickup(userId)} disabled={pickupBusy} />
               </View>}
-              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet || !!pendingOperation || !!pendingOperationRecoveryError} />
-              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet || !!pendingOperation || !!pendingOperationRecoveryError} />
+              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={syncing || availableWalletCents(wallet) === null || !!pendingOperation || !!pendingOperationRecoveryError} />
+              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={syncing || availableWalletCents(wallet) === null || !!pendingOperation || !!pendingOperationRecoveryError} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
               <Btn title="Cotizar remesa internacional (DEMO)" secondary onPress={() => navigate("CotizarRemesa")} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
