@@ -186,6 +186,8 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [session, setSession] = useState(null);
   const [preparedUserId, setPreparedUserId] = useState(null);
+  const [sessionRevision, setSessionRevision] = useState(0);
+  const [preparedSessionRevision, setPreparedSessionRevision] = useState(-1);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -242,8 +244,23 @@ export default function App() {
     verifiedWalletRef.current = null;
   }
   currentUserRef.current = userId;
-  swapQuoteRef.current = userId === preparedUserId ? swapQuote : null;
-  const isCurrentUser = id => !!id && id === currentUserRef.current;
+  swapQuoteRef.current = userId === preparedUserId && sessionRevision === preparedSessionRevision && !recoveryActorRef.current ? swapQuote : null;
+  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;
+  function invalidateFinancialSession() {
+    reservationSessionRevisionRef.current += 1;
+    refreshAccountVersionRef.current += 1;
+    confirmationRef.current = null;
+    verifiedWalletRef.current = null;
+    busyRef.current = false;
+    pickupBusyRef.current = false;
+    pickupOrdersBusyRef.current = false;
+    pickupCancelBusyRef.current = false;
+    swapBusyTokenRef.current = null;
+    swapQuoteRef.current = null;
+    setSessionRevision(reservationSessionRevisionRef.current);
+    setWallet(null);
+    setSyncing(false);
+  }
   const reservationReaderRef = useRef(null);
   if (reservationReaderRef.current === null) {
     reservationReaderRef.current = createReservationReader({
@@ -255,13 +272,13 @@ export default function App() {
   // Las confirmaciones nativas pueden quedar abiertas después de cambiar de sesión.
   function confirmSessionAction(title, detail, action) {
     const actorId = userId;
-    if (!isCurrentUser(actorId) || preparedUserId !== actorId || authBusyRef.current) return;
+    if (!isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
     const token = {};
     confirmationRef.current = token;
     confirmAction(title, detail, () => {
       if (confirmationRef.current !== token) return;
       confirmationRef.current = null;
-      if (!isCurrentUser(actorId) || authBusyRef.current) return;
+      if (!isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
       action();
     });
   }
@@ -328,7 +345,10 @@ export default function App() {
           codeState.processed.delete(codeState.processed.values().next().value);
         }
         if (active) {
-          recoveryActorRef.current = recoveredUser;
+          if (recoveryActorRef.current !== recoveredUser) {
+            recoveryActorRef.current = recoveredUser;
+            invalidateFinancialSession();
+          }
           setNewPassword('');
           setConfirmNewPassword('');
           setScreen('CambiarContraseña');
@@ -345,7 +365,10 @@ export default function App() {
       .then(({ data, error }) => {
         if (error) throw error;
         // Una respuesta inicial tardía no debe sobrescribir una sesión más reciente.
-        if (active && !authEventReceived) setSession(data.session);
+        if (active && !authEventReceived) {
+          authEventUserRef.current = data.session?.user?.id || null;
+          setSession(data.session);
+        }
       })
       .catch(() => { if (active) message('Sesión', 'No se pudo restaurar la sesión de forma segura. Intenta iniciar sesión nuevamente.'); })
       .finally(() => { if (active) setAuthLoading(false); });
@@ -355,12 +378,7 @@ export default function App() {
       authEventReceived = true;
       const nextUser = nextSession?.user?.id || null;
       if (authEventUserRef.current !== nextUser || event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY') {
-        reservationSessionRevisionRef.current += 1;
-        confirmationRef.current = null;
-        verifiedWalletRef.current = null;
-        refreshAccountVersionRef.current += 1;
-        setWallet(null);
-        setSyncing(false);
+        invalidateFinancialSession();
       }
       authEventUserRef.current = nextUser;
       setSession(nextSession);
@@ -436,16 +454,17 @@ export default function App() {
     setPickupPendingError('');
     // Habilitar las pantallas privadas solo tras limpiar los datos de la cuenta anterior.
     setPreparedUserId(userId || null);
-    if (!userId) {
+    setPreparedSessionRevision(sessionRevision);
+    if (!userId || recoveryActorRef.current || !isCurrentUser(userId)) {
       return;
     }
     refreshAccount(userId);
     recoverPendingOperation(userId);
     recoverPendingPickup(userId);
-  }, [userId]);
+  }, [userId, sessionRevision]);
 
   async function refreshAccount(id = userId) {
-    if (!isCurrentUser(id)) return;
+    if (!isCurrentUser(id) || recoveryActorRef.current) return;
     const requestVersion = ++refreshAccountVersionRef.current;
     verifiedWalletRef.current = null;
     setSyncing(true);
@@ -465,7 +484,7 @@ export default function App() {
         ]);
         return settled.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
       });
-      if (id !== currentUserRef.current || requestVersion !== refreshAccountVersionRef.current) return;
+      if (!isCurrentUser(id) || requestVersion !== refreshAccountVersionRef.current) return;
       if (w.error) throw w.error;
       if (h.error) throw h.error;
       if (a.error) throw a.error;
@@ -480,7 +499,7 @@ export default function App() {
       setSyncNotice('Saldo e historial actualizados correctamente.');
       return true;
     } catch (error) {
-      if (id === currentUserRef.current && requestVersion === refreshAccountVersionRef.current) {
+      if (isCurrentUser(id) && requestVersion === refreshAccountVersionRef.current) {
         verifiedWalletRef.current = null;
         setWallet(null);
         setSyncNotice('Saldo no verificado. Actualiza saldo e historial antes de iniciar otra operación.');
@@ -490,7 +509,7 @@ export default function App() {
         return false;
       }
     } finally {
-      if (id === currentUserRef.current && requestVersion === refreshAccountVersionRef.current) {
+      if (isCurrentUser(id) && requestVersion === refreshAccountVersionRef.current) {
         setSyncing(false);
       }
     }
@@ -552,6 +571,7 @@ export default function App() {
       if (!isCurrentUser(actorId) || recoveryActorRef.current !== actorId || authEventUserRef.current !== actorId) return;
       if (error) throw error;
       recoveryActorRef.current = null;
+      invalidateFinancialSession();
       setNewPassword('');
       setConfirmNewPassword('');
       setScreen('Inicio');
@@ -645,7 +665,7 @@ export default function App() {
   async function executeOperation(type, cents, code = '') {
     if (busyRef.current) return;
     const actorId = userId;
-    if (!isCurrentUser(actorId)) return message('Sesión', 'Inicia sesión para continuar.');
+    if (!isCurrentUser(actorId) || recoveryActorRef.current) return message('Sesión', 'Inicia sesión para continuar.');
     const token = {};
     busyRef.current = token;
     const isActive = () => isCurrentUser(actorId) && busyRef.current === token;
@@ -1164,7 +1184,7 @@ export default function App() {
         <Text selectable style={styles.buildIdentity}>Compilación: {BUILD_COMMIT}</Text>
         <Text style={styles.warning}>SOLO DEMOSTRACIÓN • SIN DINERO REAL</Text>
 
-        {authLoading || (session && userId !== preparedUserId) ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
+        {authLoading || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
           <View style={styles.card}>
             <Text style={styles.heading}>Accede a Moneda Mundial</Text>
             <Text style={styles.muted}>Crea una cuenta de prueba o inicia sesión.</Text>
