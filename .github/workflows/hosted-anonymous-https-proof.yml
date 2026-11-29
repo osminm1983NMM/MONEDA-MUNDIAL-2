@@ -1,7 +1,7 @@
 name: LAB anonymous HTTPS acceptance
 on:
   pull_request:
-    branches: [dev/lab-verified-checkpoint-20261128]
+    branches: [dev/lab-acceptance-base-frozen-20261129]
     paths: ['.github/workflows/hosted-anonymous-https-proof.yml']
 permissions:
   contents: read
@@ -11,6 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
+      - name: Verify immutable acceptance base revision
+        if: github.event_name == 'pull_request'
+        env:
+          ACCEPTANCE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: test "$ACCEPTANCE_BASE_SHA" = 1ff2ee651bb480f594991d1b220f49ce21e8b9c6
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
