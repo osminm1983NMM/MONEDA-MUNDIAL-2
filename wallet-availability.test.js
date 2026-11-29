@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {availableWalletCents, canPrepareWalletOperation} = require('./wallet-availability');
+const {availableWalletCents, canPrepareWalletOperation, canStartVerifiedWalletOperation} = require('./wallet-availability');
 test('deducts reserves from total', () => assert.equal(availableWalletCents({balance_cents:10000,reserved_cents:3000}),7000));
 test('allows exact available amount', () => assert.equal(canPrepareWalletOperation({balance_cents:10000,reserved_cents:3000},7000),true));
 test('rejects spending reserved funds', () => assert.equal(canPrepareWalletOperation({balance_cents:10000,reserved_cents:3000},7001),false));
@@ -9,3 +9,12 @@ test('all funds reserved', () => assert.equal(canPrepareWalletOperation({balance
 test('missing or invalid balances fail closed', () => { for(const w of [null,{}, {balance_cents:100}, {balance_cents:100,reserved_cents:101}, {balance_cents:100,reserved_cents:-1}, {balance_cents:100,reserved_cents:1.5}, {balance_cents:'100',reserved_cents:0}]) {assert.equal(availableWalletCents(w),null);assert.equal(canPrepareWalletOperation(w,1),false);} });
 test('permits recovery of original pending request despite low balance', () => assert.equal(canPrepareWalletOperation({balance_cents:100,reserved_cents:100},200,true),true));
 test('invalid amounts rejected even during recovery', () => { for(const n of [0,-1,0.5,NaN,Infinity,'1']) assert.equal(canPrepareWalletOperation({},n,true),false); });
+test('new spending requires a verified snapshot belonging to the actor', () => {
+  const w={user_id:'a',balance_cents:10000,reserved_cents:3000};
+  assert.equal(canStartVerifiedWalletOperation(w,'a',7000),true);
+  assert.equal(canStartVerifiedWalletOperation(w,'a',7001),false);
+  assert.equal(canStartVerifiedWalletOperation(w,'b',1),false);
+  assert.equal(canStartVerifiedWalletOperation(w,null,1),false);
+  assert.equal(canStartVerifiedWalletOperation(null,'a',1),false);
+  assert.equal(canStartVerifiedWalletOperation({...w,reserved_cents:undefined},'a',1),false);
+});
