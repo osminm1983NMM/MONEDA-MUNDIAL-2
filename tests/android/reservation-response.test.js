@@ -31,3 +31,18 @@ test('list rejects duplicates invalid dates status and pagination overflow',()=>
  for(const bad of [{currency_code:'USD'},{released_at:end},{expires_at:start},{status:'paid'},{amount_cents:0},{id:'x'},{status:'expired',released_at:null}]) assert.throws(()=>parseList({...flags,items:[{...row,...bad}]}));
  assert.equal(parseList({...flags,items:[{...row,status:'expired',released_at:end}]})[0].status,'expired');
 });
+test('timestamp rejects impossible calendar dates and times; accepts leap dates',()=>{
+ for(const value of ['2026-02-30T00:00:00Z','2026-02-29T00:00:00Z','2026-04-31T00:00:00Z','2026-11-28T24:00:00Z','0000-01-01T00:00:00Z','2026-11-28T00:00:00+24:00']) assert.throws(()=>parseCreate({...create,expires_at:value},6000));
+ assert.equal(parseCreate({...create,expires_at:'2028-02-29T00:00:00Z'},6000).expiresAt,'2028-02-29T00:00:00Z');
+});
+test('list preserves PostgreSQL microsecond chronology across offsets',()=>{
+ const after='2026-11-28T05:00:00.123457-05:00',before='2026-11-28T10:00:00.123455Z';
+ assert.equal(parseList({...flags,items:[{...row,expires_at:after}]}).length,1);
+ assert.throws(()=>parseList({...flags,items:[{...row,expires_at:before}]}));
+ assert.throws(()=>parseList({...flags,items:[{...row,status:'cancelled',released_at:before}]}));
+ assert.equal(parseList({...flags,items:[{...row,status:'cancelled',released_at:after}]}).length,1);
+});
+test('UUID case cannot conceal duplicate rows',()=>{
+ const item={...row,id:'abcdef00-0000-4000-8000-000000000001'};
+ assert.throws(()=>parseList({...flags,items:[item,{...item,id:item.id.toUpperCase()}]}));
+});
