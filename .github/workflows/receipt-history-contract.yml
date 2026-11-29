@@ -1,0 +1,62 @@
+name: Receipt history contract offline
+on:
+  pull_request:
+    branches: [dev/lab-integrated-acceptance-20261129]
+    paths: ['financial-sandbox/receipt-history-contract.cjs','tests/financial/receipt-history-contract.test.cjs','.github/workflows/receipt-history-contract.yml','database/replay/merchant-receipt-live-session-candidate.sql','scripts/tests/demo-receipt-live-session-*.sql']
+permissions:
+  contents: read
+jobs:
+  contract:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dev/receipt-history-contract-20261129' && github.event.pull_request.base.sha == '39bf131774755321129820eb5eeb9bbe72b99715'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/financial/receipt-history-contract.test.cjs
+  session-reserve:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dev/receipt-history-contract-20261129' && github.event.pull_request.base.sha == '39bf131774755321129820eb5eeb9bbe72b99715'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_fixture_only
+          POSTGRES_DB: mwd_demo_isolated
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_demo_isolated"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: disposable_fixture_only
+      PGDATABASE: mwd_demo_isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create isolated fixture and exact reviewed transfer function
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; COMMENT ON DATABASE mwd_demo_isolated IS 'MWD_DISPOSABLE_CONCURRENCY_TEST_ONLY';"
+          sed "s/current_database()<>'mwd_install_fixture'/current_database()<>'mwd_demo_isolated'/" scripts/tests/demo-reservation-install-base.sql >/tmp/base.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/base.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/proposals/demo-mwd-reservation-core.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/proposals/demo-reservation-session-guard.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-receipt-live-session-base.sql
+          sed -n '/^CREATE OR REPLACE FUNCTION public.mwd_transfer_demo(/,/^\$function\$;$/p' scripts/proposals/demo-financial-live-session-guard.sql >/tmp/transfer.sql
+          grep -q 'has_live_reservation_session_v1' /tmp/transfer.sql
+          grep -q 'v_balance - v_reserved' /tmp/transfer.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/transfer.sql
+      - name: Test reserved balance and revoked session on receipt routes
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-receipt-live-session-fixture.sql
