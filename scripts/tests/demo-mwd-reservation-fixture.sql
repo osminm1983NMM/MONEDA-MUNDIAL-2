@@ -49,6 +49,29 @@ BEGIN
   RAISE EXCEPTION 'Debit against reserved balance accepted';
  EXCEPTION WHEN check_violation THEN NULL; END;
  IF (SELECT reserved_cents FROM public.mwd_wallets WHERE user_id=u)<>6000 OR (SELECT count(*) FROM mwd_pickup_private.demo_mwd_reservations WHERE user_id=u)<>1 THEN RAISE EXCEPTION 'Failed operation changed state'; END IF;
+ -- Inject both directions of mismatch only in this disposable fixture.
+ FOR delta IN -1..1 LOOP
+  IF delta=0 THEN CONTINUE; END IF;
+  UPDATE public.mwd_wallets SET reserved_cents=6000+delta WHERE user_id=u;
+  BEGIN
+   PERFORM mwd_pickup_private.reserve_mwd_demo_v1(u,gen_random_uuid(),100);
+   RAISE EXCEPTION 'New hold accepted inconsistent accounting';
+  EXCEPTION WHEN check_violation THEN
+   IF SQLERRM<>'Reservation reconciliation required' THEN RAISE; END IF;
+  END;
+  BEGIN
+   PERFORM mwd_pickup_private.release_mwd_demo_v1(u,r,'cancelled');
+   RAISE EXCEPTION 'Cancellation accepted inconsistent accounting';
+  EXCEPTION WHEN check_violation THEN
+   IF SQLERRM<>'Reservation reconciliation required' THEN RAISE; END IF;
+  END;
+  IF (SELECT reserved_cents FROM public.mwd_wallets WHERE user_id=u)<>6000+delta
+   OR (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=u)<>10000
+   OR (SELECT status FROM mwd_pickup_private.demo_mwd_reservations WHERE id=r)<>'held'
+   OR (SELECT count(*) FROM mwd_pickup_private.demo_mwd_reservations WHERE user_id=u)<>1
+   THEN RAISE EXCEPTION 'Mismatch rejection changed state'; END IF;
+ END LOOP;
+ UPDATE public.mwd_wallets SET reserved_cents=6000 WHERE user_id=u;
  IF mwd_pickup_private.release_mwd_demo_v1(u,r,'cancelled') IS DISTINCT FROM 'cancelled' THEN RAISE EXCEPTION 'Cancel failed'; END IF;
  IF mwd_pickup_private.release_mwd_demo_v1(u,r,'cancelled') IS DISTINCT FROM 'cancelled' THEN RAISE EXCEPTION 'Repeat cancel failed'; END IF;
  IF mwd_pickup_private.reserve_mwd_demo_v1(u,req,6000) IS DISTINCT FROM r THEN RAISE EXCEPTION 'Cancelled request reused'; END IF;
