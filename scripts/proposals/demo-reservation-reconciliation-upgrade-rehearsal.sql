@@ -8,7 +8,7 @@ SET LOCAL statement_timeout='20s';
 DO $guard$
 BEGIN
  IF current_database() <> 'mwd_reservation_reconciliation_rehearsal'
- OR obj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database') IS DISTINCT FROM 'MWD_DISPOSABLE_RECONCILIATION_REHEARSAL_ONLY'
+ OR shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database') IS DISTINCT FROM 'MWD_DISPOSABLE_RECONCILIATION_REHEARSAL_ONLY'
  THEN RAISE EXCEPTION 'DISPOSABLE_REHEARSAL_REQUIRED'; END IF;
 END $guard$;
 LOCK TABLE public.mwd_wallets, mwd_pickup_private.demo_mwd_reservations IN ACCESS EXCLUSIVE MODE;

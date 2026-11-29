@@ -1,0 +1,58 @@
+name: Reservation reconciliation upgrade rehearsal
+on:
+  pull_request:
+    branches: [dev/lab-integrated-acceptance-20261129]
+    paths: ['.github/workflows/demo-reservation-reconciliation-upgrade.yml','scripts/proposals/demo-reservation-reconciliation-upgrade-rehearsal.sql','scripts/tests/demo-reservation-reconciliation-original-fixture.sql','scripts/tests/demo-reservation-reconciliation-upgrade-fixture.sql']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'dev/demo-reservation-reconciliation-rehearsal-20261129' && github.event.pull_request.base.sha == '39bf131774755321129820eb5eeb9bbe72b99715'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_rehearsal_only
+          POSTGRES_DB: mwd_reservation_reconciliation_rehearsal
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_reservation_reconciliation_rehearsal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: disposable_rehearsal_only
+      PGDATABASE: mwd_reservation_reconciliation_rehearsal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install isolated synthetic base and original functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+          psql -X -v ON_ERROR_STOP=1 -c "COMMENT ON DATABASE mwd_reservation_reconciliation_rehearsal IS 'MWD_DISPOSABLE_RECONCILIATION_REHEARSAL_ONLY'"
+          sed "s/current_database()<>'mwd_install_fixture'/current_database()<>'mwd_reservation_reconciliation_rehearsal'/" scripts/tests/demo-reservation-install-base.sql > /tmp/base.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/base.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/proposals/demo-mwd-reservation-core.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-reconciliation-original-fixture.sql
+      - name: Reject unmarked database and prove rollback on marked fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          proposal=scripts/proposals/demo-reservation-reconciliation-upgrade-rehearsal.sql
+          psql -X -v ON_ERROR_STOP=1 -c 'COMMENT ON DATABASE mwd_reservation_reconciliation_rehearsal IS NULL'
+          if psql -X -v ON_ERROR_STOP=1 -f "$proposal" >/tmp/negative.log 2>&1; then exit 1; fi
+          grep -q DISPOSABLE_REHEARSAL_REQUIRED /tmp/negative.log
+          psql -X -v ON_ERROR_STOP=1 -c "COMMENT ON DATABASE mwd_reservation_reconciliation_rehearsal IS 'MWD_DISPOSABLE_RECONCILIATION_REHEARSAL_ONLY'"
+          psql -X -v ON_ERROR_STOP=1 -f "$proposal"
+          sed '/^ROLLBACK;$/e cat scripts/tests/demo-reservation-reconciliation-upgrade-fixture.sql' "$proposal" >/tmp/functional.sql
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/functional.sql
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT md5(pg_get_functiondef('mwd_pickup_private.reserve_mwd_demo_v1(uuid,uuid,bigint)'::regprocedure))='f7bae1b71b4d72fd96dc6130399879e6' AND md5(pg_get_functiondef('mwd_pickup_private.release_mwd_demo_v1(uuid,uuid,text)'::regprocedure))='e1ac169dddac9374cff6fa85bdddd426' AND (SELECT count(*) FROM mwd_pickup_private.demo_mwd_reservations)=0 AND (SELECT bool_and(balance_cents=10000 AND reserved_cents=0) FROM public.mwd_wallets)")" = t
