@@ -1,0 +1,70 @@
+name: Reservation local Supabase Auth integration
+on:
+  push:
+    branches: [dev/lab-verified-checkpoint-20261128]
+    paths: ['.github/workflows/demo-reservation-local-auth.yml']
+permissions:
+  contents: read
+jobs:
+  local-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.79.0'
+      - name: Start disposable local Supabase
+        run: |
+          set -euo pipefail
+          supabase --version
+          supabase init --help
+          supabase init
+          test -f supabase/config.toml
+          grep -Eq '^enable_confirmations = false' supabase/config.toml
+          supabase start --help
+          supabase start
+      - name: Install synthetic wallets and disabled reservation schema locally
+        run: |
+          set -euo pipefail
+          export PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGPASSWORD=postgres PGDATABASE=postgres
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-local-auth-base.sql
+          node scripts/build-demo-reservation-rehearsal.cjs > /tmp/local-reservation-install.sql
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('/tmp/local-reservation-install.sql')
+          s=p.read_text()
+          old="current_database() <> 'mwd_install_fixture'"
+          assert s.count(old)==1
+          p.write_text(s.replace(old,"current_database() <> 'postgres' OR to_regclass('mwd_pickup_private.local_reservation_fixture_guard') IS NULL"))
+          PY
+          psql -X -v ON_ERROR_STOP=1 -f /tmp/local-reservation-install.sql
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT EXECUTE ON FUNCTION public.mwd_demo_reservation_wallet_v1() TO authenticated;
+          GRANT EXECUTE ON FUNCTION public.mwd_demo_reservation_list_v1(integer,timestamptz,uuid) TO authenticated;
+          GRANT EXECUTE ON FUNCTION public.mwd_demo_reservation_create_v1(uuid,bigint) TO authenticated;
+          GRANT EXECUTE ON FUNCTION public.mwd_demo_reservation_cancel_v1(uuid) TO authenticated;
+          NOTIFY pgrst, 'reload schema';
+          SQL
+      - name: Exercise real local Auth and PostgREST
+        run: |
+          set -euo pipefail
+          supabase status --help
+          supabase status -o env > /tmp/local-status.env
+          chmod 600 /tmp/local-status.env
+          export API_URL="$(sed -n 's/^API_URL="\(.*\)"$/\1/p' /tmp/local-status.env)"
+          export ANON_KEY="$(sed -n 's/^ANON_KEY="\(.*\)"$/\1/p' /tmp/local-status.env)"
+          test "$API_URL" = http://127.0.0.1:54321
+          test -n "$ANON_KEY"
+          echo "::add-mask::$ANON_KEY"
+          node scripts/tests/demo-reservation-local-auth.cjs
+      - name: Remove disposable services
+        if: always()
+        run: |
+          rm -f /tmp/local-status.env
+          supabase stop --no-backup || true
