@@ -300,7 +300,7 @@ BEGIN
   IF (SELECT count(*) FROM jsonb_array_elements(h) e(item)
       JOIN public.mwd_operations o ON o.id=(item->>'id')::uuid
       WHERE o.request_id=old_id AND item->'is_merchant_payment'='null'::jsonb)
-      <> CASE WHEN u=b THEN 2 ELSE 1 END
+      <> (CASE WHEN u=b THEN 2 ELSE 1 END)
   THEN RAISE EXCEPTION 'Legacy history was assigned or lost'; END IF;
   IF u<>b THEN
    rejected:=false;
