@@ -62,7 +62,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $receipt_history$
 begin
   if auth.uid() is null or not mwd_pickup_private.has_live_reservation_session_v1() then raise exception 'Sesion de prueba no vigente' using errcode='42501'; end if;
   return (select case when auth.uid() is null then
@@ -100,7 +100,7 @@ begin
     order by o.created_at desc,o.id desc
     limit 50
   ) h);
-end $;
+end $receipt_history$;
 
 
 -- Explicitly versioned read contract for a future Android revision.
