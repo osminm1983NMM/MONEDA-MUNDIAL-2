@@ -19,6 +19,11 @@ import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 import RemittanceQuoteScreen from './RemittanceQuoteScreen';
 import { createQuoteReader } from './remittance-quote';
+import ReservationReadScreen from './ReservationReadScreen';
+import { createReservationReader } from './reservation-reader';
+
+// Keep disabled until hosted DEMO RPCs and session security pass integration tests.
+const DEMO_RESERVATION_READ_ENABLED = false;
 
 // Separate capacity for wallet reads; remittance quotes cannot consume it.
 const readAccountWithDeadline = createQuoteReader(2);
@@ -233,6 +238,13 @@ export default function App() {
   currentUserRef.current = userId;
   swapQuoteRef.current = userId === preparedUserId ? swapQuote : null;
   const isCurrentUser = id => !!id && id === currentUserRef.current;
+  const reservationReaderRef = useRef(null);
+  if (reservationReaderRef.current === null) {
+    reservationReaderRef.current = createReservationReader({
+      client: supabase, enabled: DEMO_RESERVATION_READ_ENABLED,
+      isCurrentUser: id => !!id && id === currentUserRef.current,
+    });
+  }
   // Las confirmaciones nativas pueden quedar abiertas después de cambiar de sesión.
   function confirmSessionAction(title, detail, action) {
     const actorId = userId;
@@ -1188,6 +1200,7 @@ export default function App() {
               <Btn title="Cotizar remesa internacional (DEMO)" secondary onPress={() => navigate("CotizarRemesa")} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
               <Btn title="Mis retiros ficticios" secondary onPress={() => navigate("MisRetiros")} />
+               {DEMO_RESERVATION_READ_ENABLED && <Btn title="Reservas MWD de prueba" secondary onPress={() => navigate('ReservasMWD')} />}
               <Btn title="Coin / Digital (simulador)" secondary onPress={() => navigate('Convertir')} />
               <Btn title="Mi cuenta / recibir" secondary onPress={() => navigate('Cuenta')} />
               <Btn title={syncing ? "Actualizando..." : "Actualizar saldo e historial"} secondary onPress={() => refreshAccount()} disabled={syncing} />
@@ -1196,7 +1209,10 @@ export default function App() {
               <Btn title={authBusy ? 'Espera...' : 'Cerrar sesión'} secondary onPress={logout} disabled={authBusy} />
             </>}
 
-            {screen === 'MisRetiros' && <View style={styles.card}>
+            {DEMO_RESERVATION_READ_ENABLED && screen === 'ReservasMWD' &&
+               <ReservationReadScreen key={userId} reader={reservationReaderRef.current} actorId={userId} isCurrentUser={isCurrentUser} />}
+
+             {screen === 'MisRetiros' && <View style={styles.card}>
               <Text style={styles.heading}>Mis retiros ficticios</Text>
               <Text style={styles.muted}>Solo aparecen las órdenes de tu cuenta. No se entrega dinero real.</Text>
               <Btn title={pickupOrdersBusy ? 'Consultando...' : 'Actualizar mis órdenes'}
