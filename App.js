@@ -21,6 +21,7 @@ import RemittanceQuoteScreen from './RemittanceQuoteScreen';
 import { createQuoteReader } from './remittance-quote';
 import ReservationReadScreen from './ReservationReadScreen';
 import { createReservationReader } from './reservation-reader';
+import { availableWalletCents, canPrepareWalletOperation } from './wallet-availability';
 
 // Keep disabled until hosted DEMO RPCs and session security pass integration tests.
 const DEMO_RESERVATION_READ_ENABLED = true;
@@ -444,7 +445,7 @@ export default function App() {
         // Retain the transport slot until every read settles, even after a rejection.
         const settled = await Promise.allSettled([
         supabase.from('mwd_wallets')
-          .select('user_id,account_code,balance_cents')
+          .select('user_id,account_code,balance_cents,reserved_cents')
           .eq('user_id', id).abortSignal(signal).single(),
         supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
@@ -767,8 +768,9 @@ export default function App() {
     if (existingPending && !samePending) {
       return message('Operación pendiente', 'Resuelve primero la operación anterior usando los mismos datos.');
     }
-    if (cents > wallet.balance_cents && !samePending) {
-      return message('Saldo insuficiente', 'No tienes suficientes MWD ficticios.');
+    if (!canPrepareWalletOperation(wallet, cents, samePending)) {
+      if (availableWalletCents(wallet) === null) return message('Saldo no verificado', 'Actualiza saldo e historial antes de continuar.');
+      return message('Saldo disponible insuficiente', 'Los MWD reservados no se pueden utilizar para otra operación.');
     }
     if (type === 'transfer') {
       if (!/^MWD-[A-F0-9]{16}$/.test(code)) {
@@ -1171,8 +1173,9 @@ export default function App() {
               <View style={styles.card}>
                 <Text style={styles.muted}>TU CUENTA PERSONAL DE PRUEBA</Text>
                 <Text style={styles.small}>{session.user.email}</Text>
-                <Text style={styles.balance}>{wallet ? formatMWD(wallet.balance_cents) : '...'} MWD</Text>
-                <Text style={styles.muted}>Saldo ficticio en Supabase</Text>
+                <Text style={styles.balance}>{availableWalletCents(wallet) !== null ? formatMWD(availableWalletCents(wallet)) : '...'} MWD</Text>
+                <Text style={styles.muted}>Saldo disponible ficticio en Supabase</Text>
+                {availableWalletCents(wallet) !== null && <Text style={styles.muted}>Total: {formatMWD(wallet.balance_cents)} MWD · Reservado: {formatMWD(wallet.reserved_cents)} MWD</Text>}
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
               {!!pendingOperationRecoveryError && <View style={styles.card}>
