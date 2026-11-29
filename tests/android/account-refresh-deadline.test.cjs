@@ -50,7 +50,7 @@ test('receipt history uses explicit server classifications and rejects foreign, 
  a.equal(receiptHistoryLabel(rows[1],true),'Movimiento histórico sin recibo verificado');
  a.equal(receiptHistoryLabel(rows[2],true),'Transferencia enviada');
  a.equal(receiptHistoryLabel(sample({receipt_status:undefined}),true),'Movimiento enviado');
- for(const bad of [[sample({source_user_id:'B',destination_user_id:'C'})],[sample(),sample()],[sample({receipt_status:null})],[sample({amount_cents:-1})],[sample({amount_cents:1.5})],[sample({created_at:'invalid'})],[sample({kind:'contribution'})],null,Array.from({length:51},(_,i)=>sample({id:String(i)})]) {
+ for(const bad of [[sample({source_user_id:'B',destination_user_id:'C'})],[sample(),sample()],[sample({receipt_status:null})],[sample({amount_cents:-1})],[sample({amount_cents:1.5})],[sample({created_at:'invalid'})],[sample({kind:'contribution'})],null,Array.from({length:51},(_,i)=>sample({id:String(i)}))]) {
   a.throws(()=>validateReceiptHistory(bad,'A'),/Historial de recibos no disponible/);
  }
 });
