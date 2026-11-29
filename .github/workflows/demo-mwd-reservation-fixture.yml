@@ -24,6 +24,8 @@ on:
       - 'scripts/tests/demo-reservation-expiry-discovery-fixture.sql'
       - 'scripts/rehearse-demo-expiry-worker.cjs'
       - 'scripts/tests/demo-expiry-worker-rehearsal-base.sql'
+      - 'scripts/proposals/demo-reservation-original-debits.sql'
+      - 'scripts/tests/demo-reservation-rollback-rehearsal.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -134,3 +136,17 @@ jobs:
           test "$(node scripts/rehearse-demo-expiry-worker.cjs)" = '{"candidates":1,"processed":1,"failed":0,"released":1}'
           test "$(node scripts/rehearse-demo-expiry-worker.cjs)" = '{"candidates":0,"processed":0,"failed":0,"released":0}'
           test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(reconciliation_status='OK' AND overdue_count=0 AND balance_cents=10000) FROM mwd_pickup_private.demo_mwd_reservation_reconciliation_v1")" = t
+
+      - name: Rehearse guarded restoration of original debit RPCs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PGDATABASE=mwd_install_fixture
+          if psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-rollback-rehearsal.sql > /tmp/rollback-blocked.log 2>&1; then exit 1; fi
+          grep -F 'ROLLBACK_BLOCKED_ACTIVE_HOLDS_OR_GRANTS' /tmp/rollback-blocked.log
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT reserved_cents=4000 FROM public.mwd_wallets WHERE account_code='TEST-2'")" = t
+          psql -X -v ON_ERROR_STOP=1 -c "SELECT mwd_pickup_private.release_mwd_demo_v1(user_id,id,'cancelled') FROM mwd_pickup_private.demo_mwd_reservations WHERE status='held'"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-rollback-rehearsal.sql
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT md5(pg_get_functiondef('public.mwd_contribute_demo(bigint,uuid)'::regprocedure))='62c8cc6b7a453e2c069d875eb6b85df9' AND md5(pg_get_functiondef('public.mwd_transfer_demo(text,bigint,uuid)'::regprocedure))='9ac30dd2f5613029061e29a3294bd985'")" = t
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(reserved_cents=0 AND balance_cents=10000) FROM public.mwd_wallets")" = t
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT count(*)>0 AND count(*) FILTER (WHERE status='held')=0 FROM mwd_pickup_private.demo_mwd_reservations")" = t
