@@ -68,6 +68,36 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 const LIMIT_CENTS = 100000000; // 1 millón de MWD por operación ficticia
 const formatMWD = cents => (Number(cents || 0) / 100).toFixed(2);
 
+// Enable only in a future reviewed build after the versioned DEMO RPC is deployed.
+const VERIFIED_RECEIPT_HISTORY_ENABLED = false;
+function validateReceiptHistory(rows, owner) {
+  if (!Array.isArray(rows) || rows.length > 50 || typeof owner !== 'string' || !owner) {
+    throw new Error('Historial de recibos no disponible');
+  }
+  const seen = new Set();
+  for (const row of rows) {
+    if (!row || typeof row.id !== 'string' || !row.id || seen.has(row.id)
+        || (row.source_user_id !== owner && row.destination_user_id !== owner)
+        || !['transfer', 'contribution'].includes(row.kind)
+        || !['ordinary', 'merchant_verified', 'legacy_unverified'].includes(row.receipt_status)
+        || (row.kind === 'contribution' && row.receipt_status !== 'ordinary')
+        || !Number.isSafeInteger(row.amount_cents) || row.amount_cents <= 0
+        || typeof row.created_at !== 'string' || !Number.isFinite(Date.parse(row.created_at))) {
+      throw new Error('Historial de recibos no disponible');
+    }
+    seen.add(row.id);
+  }
+  return rows;
+}
+function receiptHistoryLabel(op, sent) {
+  if (op.kind === 'contribution') return 'Aportación ficticia';
+  if (op.receipt_status === 'merchant_verified') return sent ? 'Pago comercial verificado' : 'Cobro comercial verificado';
+  if (op.receipt_status === 'legacy_unverified') return 'Movimiento histórico sin recibo verificado';
+  if (op.receipt_status === 'ordinary') return sent ? 'Transferencia enviada' : 'Transferencia recibida';
+  // The old direct history does not establish receipt attribution.
+  return sent ? 'Movimiento enviado' : 'Movimiento recibido';
+}
+
 function pickupStatusLabel(status) {
   switch (status) {
     case 'pending': return 'Pendiente';
@@ -431,10 +461,12 @@ export default function App() {
         supabase.from('mwd_wallets')
           .select('user_id,account_code,balance_cents')
           .eq('user_id', id).abortSignal(signal).single(),
-        supabase.from('mwd_operations')
-          .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
-          .or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)
-          .order('created_at', { ascending: false }).limit(50).abortSignal(signal),
+        VERIFIED_RECEIPT_HISTORY_ENABLED
+          ? supabase.rpc('mwd_history_receipts_v2_demo').abortSignal(signal)
+          : supabase.from('mwd_operations')
+            .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
+            .or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)
+            .order('created_at', { ascending: false }).limit(50).abortSignal(signal),
         supabase.from('mwd_admin_roles').select('role').eq('user_id', id).abortSignal(signal).maybeSingle(),
         ]);
         return settled.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
@@ -443,8 +475,12 @@ export default function App() {
       if (w.error) throw w.error;
       if (h.error) throw h.error;
       if (a.error) throw a.error;
+      // Validate before updating either wallet or history. No fallback on a v2 error.
+      const nextHistory = VERIFIED_RECEIPT_HISTORY_ENABLED
+        ? validateReceiptHistory(h.data, id)
+        : (h.data || []);
       setWallet(w.data);
-      setOperations(h.data || []);
+      setOperations(nextHistory);
       setAdminRole(a.data?.role || null);
       setSyncNotice('Saldo e historial actualizados correctamente.');
       return true;
@@ -1274,8 +1310,7 @@ export default function App() {
               {operations.length === 0 && <Text style={styles.muted}>Todavía no hay movimientos en línea.</Text>}
               {operations.map(op => {
                 const sent = op.kind === 'contribution' || op.source_user_id === userId;
-                const label = op.kind === 'contribution' ? 'Aportación ficticia' :
-                  sent ? 'Transferencia enviada' : 'Transferencia recibida';
+                const label = receiptHistoryLabel(op, sent);
                 return (
                   <View style={styles.entry} key={op.id}>
                     <Text style={styles.itemHeading}>{label}</Text>
