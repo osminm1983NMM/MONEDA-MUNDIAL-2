@@ -277,12 +277,29 @@ as $$
 $$;
 
 
+-- Explicitly versioned read contract for a future Android revision.
+-- Never make a client infer historical classification from a boolean.
+CREATE FUNCTION public.mwd_history_receipts_v2_demo()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $receipt_v2$
+ SELECT coalesce(jsonb_agg(
+  (e.item-'is_merchant_payment') || jsonb_build_object('receipt_status',
+   CASE e.item->'is_merchant_payment'
+    WHEN 'true'::jsonb THEN 'merchant_verified'
+    WHEN 'false'::jsonb THEN 'ordinary'
+    ELSE 'legacy_unverified' END)
+  ORDER BY e.ordinality),'[]'::jsonb)
+ FROM jsonb_array_elements(public.mwd_history_demo()) WITH ORDINALITY AS e(item,ordinality)
+ WHERE auth.uid() IS NOT NULL
+$receipt_v2$;
+REVOKE ALL ON FUNCTION public.mwd_history_receipts_v2_demo() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.mwd_history_receipts_v2_demo() TO authenticated;
+
 DO $legacy_alternative$
 DECLARE a constant uuid:='f1a00000-0000-4000-8000-000000000001';
  b constant uuid:='f1a00000-0000-4000-8000-000000000002';
  c constant uuid:='f1a00000-0000-4000-8000-000000000003';
  old_id constant uuid:='f1a00000-0000-4000-8000-000000000011';
- fresh_id uuid:=gen_random_uuid(); u uuid; h jsonb; r jsonb; rejected boolean; before_a bigint; before_b bigint; before_c bigint; new_operation uuid;
+ fresh_id uuid:=gen_random_uuid(); u uuid; h jsonb; v2 jsonb; r jsonb; rejected boolean; before_a bigint; before_b bigint; before_c bigint; new_operation uuid;
 BEGIN
  IF (SELECT count(*) FROM mwd_finance_private.demo_merchant_legacy_unverified WHERE payment_id=old_id)<>1
  OR EXISTS(SELECT 1 FROM mwd_finance_private.demo_merchant_settlements)
@@ -296,12 +313,23 @@ BEGIN
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
   SET LOCAL ROLE authenticated;
   h:=public.mwd_history_demo();
+  v2:=public.mwd_history_receipts_v2_demo();
   RESET ROLE;
   IF (SELECT count(*) FROM jsonb_array_elements(h) e(item)
       JOIN public.mwd_operations o ON o.id=(item->>'id')::uuid
       WHERE o.request_id=old_id AND item->'is_merchant_payment'='null'::jsonb)
       <> (CASE WHEN u=b THEN 2 ELSE 1 END)
   THEN RAISE EXCEPTION 'Legacy history was assigned or lost'; END IF;
+  IF jsonb_array_length(v2)<>jsonb_array_length(h)
+  OR (SELECT count(*) FROM jsonb_array_elements(v2) e(item)
+      JOIN public.mwd_operations o ON o.id=(item->>'id')::uuid
+      WHERE o.request_id=old_id AND item->>'receipt_status'='legacy_unverified')
+     <> (CASE WHEN u=b THEN 2 ELSE 1 END)
+  OR EXISTS(SELECT 1 FROM jsonb_array_elements(v2) e(item)
+     WHERE item ? 'is_merchant_payment' OR item->>'receipt_status' NOT IN ('merchant_verified','ordinary','legacy_unverified')
+       OR item->>'receipt_status' IS NULL
+       OR NOT EXISTS(SELECT 1 FROM public.mwd_operations o WHERE o.id=(item->>'id')::uuid AND (o.source_user_id=u OR o.destination_user_id=u)))
+  THEN RAISE EXCEPTION 'Versioned history lost classification or ownership'; END IF;
   IF u<>b THEN
    rejected:=false;
    SET LOCAL ROLE authenticated;
@@ -330,6 +358,7 @@ BEGIN
  IF public.mwd_pay_merchant_demo(fresh_id)->>'status' IS DISTINCT FROM 'already_processed'
  THEN RAISE EXCEPTION 'New payment retry failed'; END IF;
  h:=public.mwd_history_demo();
+ v2:=public.mwd_history_receipts_v2_demo();
  RESET ROLE;
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(h) e(item) WHERE item->>'id'=new_operation::text AND item->'is_merchant_payment'='true'::jsonb)
  OR (SELECT operation_id FROM mwd_finance_private.demo_merchant_settlements WHERE payment_id=fresh_id) IS DISTINCT FROM new_operation
@@ -340,10 +369,20 @@ BEGIN
  OR (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=c) IS DISTINCT FROM before_c
  OR (SELECT count(*) FROM public.mwd_operations WHERE request_id=fresh_id)<>1
  THEN RAISE EXCEPTION 'New receipt failed or changed historical state'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v2) e(item)
+   WHERE item->>'id'=new_operation::text AND item->>'receipt_status'='merchant_verified')
+ OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v2) e(item)
+   JOIN public.mwd_operations o ON o.id=(item->>'id')::uuid
+   WHERE o.request_id=old_id AND item->>'receipt_status'='legacy_unverified')
+ OR has_function_privilege('anon','public.mwd_history_receipts_v2_demo()','EXECUTE')
+ OR has_function_privilege('service_role','public.mwd_history_receipts_v2_demo()','EXECUTE')
+ OR NOT has_function_privilege('authenticated','public.mwd_history_receipts_v2_demo()','EXECUTE')
+ THEN RAISE EXCEPTION 'Versioned history receipt or privileges mismatch'; END IF;
  IF has_table_privilege('anon','mwd_finance_private.demo_merchant_legacy_unverified','SELECT,INSERT,UPDATE,DELETE')
  OR has_table_privilege('authenticated','mwd_finance_private.demo_merchant_legacy_unverified','SELECT,INSERT,UPDATE,DELETE')
  OR has_table_privilege('service_role','mwd_finance_private.demo_merchant_legacy_unverified','SELECT,INSERT,UPDATE,DELETE')
  THEN RAISE EXCEPTION 'Legacy quarantine permissions exposed'; END IF;
+ RAISE NOTICE 'PASS versioned history: explicit classifications, ownership and restricted RPC';
  RAISE NOTICE 'PASS alternative: legacy ambiguity preserved without assigning receipts, no replay debit, new payment exact and idempotent';
 END $legacy_alternative$;
 ROLLBACK;
