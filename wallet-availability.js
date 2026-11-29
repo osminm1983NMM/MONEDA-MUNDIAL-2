@@ -13,4 +13,9 @@ function canPrepareWalletOperation(wallet, cents, samePending = false) {
   const available = availableWalletCents(wallet);
   return available !== null && cents <= available;
 }
-module.exports = { availableWalletCents, canPrepareWalletOperation };
+// Only an explicitly verified snapshot for the same actor can authorize new spending locally.
+function canStartVerifiedWalletOperation(wallet, actorId, cents) {
+  return typeof actorId === 'string' && actorId.length > 0 &&
+    wallet?.user_id === actorId && canPrepareWalletOperation(wallet, cents);
+}
+module.exports = { availableWalletCents, canPrepareWalletOperation, canStartVerifiedWalletOperation };
