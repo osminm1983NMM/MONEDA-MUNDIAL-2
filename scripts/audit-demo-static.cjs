@@ -202,7 +202,7 @@ assert.match(swapConfirmBody, /catch \(syncError\)/,
   'Fallo de actualización posterior no debe confundirse con fallo de conversión');
 
 assert.match(authBody, /authEventReceived = true/, 'El evento de autenticación debe invalidar una respuesta inicial tardía');
-assert.match(app, /if \(active && !authEventReceived\) setSession\(data\.session\)/,
+assert.match(app, /if \(active && !authEventReceived\) \{\s*authEventUserRef\.current = data\.session\?\.user\?\.id \|\| null;\s*setSession\(data\.session\);\s*\}/,
   'La sesión inicial tardía no debe sobrescribir un inicio o cierre de sesión reciente');
 
 const refreshBody = app.split('async function refreshAccount(id = userId) {')[1]?.split('async function authenticate(action) {')[0];
@@ -210,9 +210,11 @@ assert.ok(refreshBody, 'Falta actualización de cuenta');
 assert.ok(refreshBody.includes(".or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)"),
   'El historial debe pedir solo operaciones donde la cuenta participa, además de RLS');
 assert.match(app, /currentUserRef\.current = userId/, 'Falta identidad actual para descartar respuestas antiguas');
-assert.match(refreshBody, /if \(id !== currentUserRef\.current \|\| requestVersion !== refreshAccountVersionRef\.current\) return/,
+assert.match(app, /const isCurrentUser = id => !!id && id === currentUserRef\.current && id === authEventUserRef\.current;/,
+  'La identidad activa requiere coincidencia entre el estado renderizado y el último evento Auth');
+assert.match(refreshBody, /if \(!isCurrentUser\(id\) \|\| requestVersion !== refreshAccountVersionRef\.current\) return/,
   'Una respuesta de otra cuenta o de una actualización vieja no debe reemplazar los datos');
-assert.match(refreshBody, /if \(id === currentUserRef\.current && requestVersion === refreshAccountVersionRef\.current\) \{\s*setSyncing\(false\)/,
+assert.match(refreshBody, /if \(isCurrentUser\(id\) && requestVersion === refreshAccountVersionRef\.current\) \{\s*setSyncing\(false\)/,
   'Una solicitud antigua no debe alterar la sincronización de otra cuenta ni de otra actualización');
 assert.match(app, /const requestVersion = \+\+refreshAccountVersionRef\.current/,
   'Cada actualización de cuenta debe tener una versión propia');
