@@ -162,8 +162,16 @@ assert.match(authBody, /authEventUserRef\.current = nextUser/,
   'La identidad de los eventos debe actualizarse antes de renderizar');
 assert.match(app, /recoveryActorRef\.current !== actorId \|\| authEventUserRef\.current !== actorId/,
   'No cambiar contraseñas para una identidad diferente de la recuperación');
-assert.match(app, /cents > wallet\.balance_cents && !samePending/,
-  'El reintento incierto debe poder consultar al servidor aunque el saldo local sea antiguo');
+// Reservation candidate: new debits require the verified available balance;
+ // only an exact pending request bypasses that local gate for reconciliation.
+assert.match(app, /if \(!samePending && !canStartVerifiedWalletOperation\(verifiedWalletRef\.current, userId, cents\)\)/,
+  'El reintento incierto debe conservar su excepción y toda operación nueva exige saldo disponible verificado');
+const verifiedDebitBody = app.split('async function executeOperation(')[1]?.split('function prepareOperation(')[0];
+assert.ok(verifiedDebitBody, 'Falta ejecución de operaciones');
+assert.match(verifiedDebitBody, /\} else \{\s*if \(!canStartVerifiedWalletOperation\(verifiedWalletRef\.current, actorId, cents\)\)/,
+  'La ejecución nueva debe volver a verificar saldo antes de guardar la referencia');
+assert.match(verifiedDebitBody, /verifiedWalletRef\.current = null;\s*refreshAccountVersionRef\.current \+= 1;/,
+  'Una operación incierta debe invalidar el saldo y lecturas anteriores');
 assert.match(app, /setPickupResult\(data\)/, 'Falta resultado de retiro');
 const operationBody = app.split('function prepareOperation(type) {')[1]?.split('async function logout()')[0];
 assert.ok(operationBody, 'Falta preparación de operaciones');
