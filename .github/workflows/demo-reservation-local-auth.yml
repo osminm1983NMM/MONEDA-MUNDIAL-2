@@ -2,7 +2,15 @@ name: Reservation local Supabase Auth integration
 on:
   push:
     branches: [dev/lab-verified-checkpoint-20261128]
-    paths: ['.github/workflows/demo-reservation-local-auth.yml']
+    paths:
+      - '.github/workflows/demo-reservation-local-auth.yml'
+      - 'scripts/build-demo-reservation-rehearsal.cjs'
+      - 'scripts/proposals/demo-mwd-reservation-*.sql'
+      - 'scripts/proposals/demo-reservation-expiry-discovery.sql'
+      - 'scripts/proposals/demo-reservation-session-*.sql'
+      - 'scripts/tests/demo-reservation-local-auth-base.sql'
+      - 'scripts/tests/demo-reservation-local-auth.cjs'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

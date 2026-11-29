@@ -8,6 +8,10 @@ on:
       - ReservationReadScreen.js
       - reservation-reader.js
       - reservation-response.js
+      - remittance-quote.js
+      - wallet-availability.js
+      - tests/android/reservation-reader.test.js
+      - tests/android/reservation-response.test.js
       - package.json
       - package-lock.json
       - scripts/stage-unified-lab.cjs
@@ -26,17 +30,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Require disabled release gate and read-only screen
+      - name: Require read-only checkpoint gate and no reservation writes
         run: |
           node <<'JS'
           const fs=require('node:fs'),assert=require('node:assert/strict');
           const app=fs.readFileSync('App.js','utf8');
           const screen=fs.readFileSync('ReservationReadScreen.js','utf8');
-          assert.match(app,/const DEMO_RESERVATION_READ_ENABLED = false;/);
+          assert.match(app,/const DEMO_RESERVATION_READ_ENABLED = true;/);
+          assert.doesNotMatch(app,/createReservationWriter|reservation-writer|mwd_demo_reservation_(create|cancel)_v1/);
           assert.ok(app.includes('DEMO_RESERVATION_READ_ENABLED && screen'));
           assert.ok(app.includes('enabled: DEMO_RESERVATION_READ_ENABLED'));
           assert.ok(app.includes('DEMO_RESERVATION_READ_ENABLED && <Btn title="Reservas MWD de prueba"'));
-          assert.ok(!/reader\.(create|cancel)|\.rpc\(/.test(screen));
+          assert.ok(!/reader\.(create|cancel)|\.rpc\(|reservation-writer|createReservationWriter/.test(screen));
+          assert.ok(screen.includes('Solo consulta. No es dinero real'));
+          const reader=fs.readFileSync('reservation-reader.js','utf8');
+          assert.doesNotMatch(reader,/mwd_demo_reservation_(create|cancel)_v1/);
           assert.ok(screen.includes('old?.abort()'));
           JS
       - name: Validate reservation contracts
@@ -64,8 +72,10 @@ jobs:
           test -z "$(git status --porcelain)"
       - name: Stage unified LAB before installing dependencies
         run: node scripts/stage-unified-lab.cjs --disposable-checkout
-      - name: Verify disabled gate survived staging
-        run: grep -F 'const DEMO_RESERVATION_READ_ENABLED = false;' DemoApp.jsx
+      - name: Verify read-only checkpoint gate survived staging
+        run: |
+          grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
+          if grep -Eq 'createReservationWriter|reservation-writer|mwd_demo_reservation_(create|cancel)_v1' DemoApp.jsx; then exit 1; fi
       - name: Install locked dependencies
         run: |
           npm ci --no-audit --no-fund
