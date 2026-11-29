@@ -21,7 +21,7 @@ import RemittanceQuoteScreen from './RemittanceQuoteScreen';
 import { createQuoteReader } from './remittance-quote';
 import ReservationReadScreen from './ReservationReadScreen';
 import { createReservationReader } from './reservation-reader';
-import { availableWalletCents, canPrepareWalletOperation } from './wallet-availability';
+import { availableWalletCents, canStartVerifiedWalletOperation } from './wallet-availability';
 
 // Keep disabled until hosted DEMO RPCs and session security pass integration tests.
 const DEMO_RESERVATION_READ_ENABLED = true;
@@ -225,6 +225,7 @@ export default function App() {
   const currentUserRef = useRef(null);
   const confirmationRef = useRef(null);
   const refreshAccountVersionRef = useRef(0);
+  const verifiedWalletRef = useRef(null);
   const swapBusyTokenRef = useRef(null);
   const swapQuoteRef = useRef(null);
   const recoveryCodeStateRef = useRef({ inFlight: new Set(), processed: new Set() });
@@ -236,7 +237,10 @@ export default function App() {
   // This prevents the login form from inheriting a previous private screen offset.
   const scrollKey = userId ? 'account:' + userId + ':' + screen : 'login';
   // Actualizar durante render para invalidar respuestas de red de cuentas anteriores.
-  if (currentUserRef.current !== userId) confirmationRef.current = null;
+  if (currentUserRef.current !== userId) {
+    confirmationRef.current = null;
+    verifiedWalletRef.current = null;
+  }
   currentUserRef.current = userId;
   swapQuoteRef.current = userId === preparedUserId ? swapQuote : null;
   const isCurrentUser = id => !!id && id === currentUserRef.current;
@@ -353,6 +357,10 @@ export default function App() {
       if (authEventUserRef.current !== nextUser || event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY') {
         reservationSessionRevisionRef.current += 1;
         confirmationRef.current = null;
+        verifiedWalletRef.current = null;
+        refreshAccountVersionRef.current += 1;
+        setWallet(null);
+        setSyncing(false);
       }
       authEventUserRef.current = nextUser;
       setSession(nextSession);
@@ -400,6 +408,7 @@ export default function App() {
     setBusy(false);
     // Invalidate in-flight refreshes and clear synchronization state on account changes.
     refreshAccountVersionRef.current += 1;
+    verifiedWalletRef.current = null;
     setSyncing(false);
     setSyncNotice('');
     swapBusyTokenRef.current = null;
@@ -438,6 +447,7 @@ export default function App() {
   async function refreshAccount(id = userId) {
     if (!isCurrentUser(id)) return;
     const requestVersion = ++refreshAccountVersionRef.current;
+    verifiedWalletRef.current = null;
     setSyncing(true);
     setSyncNotice('Actualizando...');
     try {
@@ -463,6 +473,7 @@ export default function App() {
         setWallet(null);
         throw new Error('No se pudo verificar el saldo disponible de tu cuenta.');
       }
+      verifiedWalletRef.current = w.data;
       setWallet(w.data);
       setOperations(h.data || []);
       setAdminRole(a.data?.role || null);
@@ -470,7 +481,9 @@ export default function App() {
       return true;
     } catch (error) {
       if (id === currentUserRef.current && requestVersion === refreshAccountVersionRef.current) {
-        setSyncNotice('No se pudo actualizar. Revisa el mensaje de error.');
+        verifiedWalletRef.current = null;
+        setWallet(null);
+        setSyncNotice('Saldo no verificado. Actualiza saldo e historial antes de iniciar otra operación.');
         message('Sincronización', error?.message === 'QUOTE_TIMEOUT' || error?.message === 'QUOTE_BUSY'
           ? 'La consulta tardó demasiado. Vuelve a pulsar Actualizar saldo e historial.'
           : syncErrorMessage(error));
@@ -683,6 +696,10 @@ export default function App() {
           throw new Error('El estado de la solicitud no se pudo reconocer. Conservamos la referencia.');
         }
       } else {
+        if (!canStartVerifiedWalletOperation(verifiedWalletRef.current, actorId, cents)) {
+          message('Saldo no verificado o insuficiente', 'Actualiza saldo e historial antes de enviar una nueva operación.');
+          return;
+        }
         pending = {
           userId: actorId,
           type,
@@ -699,6 +716,11 @@ export default function App() {
       }
       if (!isActive()) return;
       const requestId = pending.id;
+      // An uncertain write must not leave the last wallet snapshot spendable.
+      verifiedWalletRef.current = null;
+      refreshAccountVersionRef.current += 1;
+      setSyncing(false);
+      setWallet(null);
       const response = type === 'transfer'
         ? await supabase.rpc('mwd_transfer_demo', {
           p_recipient_code: code, p_amount_cents: cents, p_request_id: requestId,
@@ -761,7 +783,6 @@ export default function App() {
     if (cents === null) {
       return message('Cantidad inválida', 'Introduce un importe positivo, máximo 1,000,000 MWD y dos decimales.');
     }
-    if (!wallet) return message('Espera', 'Primero carga tu cuenta.');
     // Tras un error de red el saldo local puede estar desactualizado.
     // Permitir el reintento con la misma clave; el servidor verifica el saldo.
     const code = recipientCode.trim().toUpperCase();
@@ -772,15 +793,15 @@ export default function App() {
     if (existingPending && !samePending) {
       return message('Operación pendiente', 'Resuelve primero la operación anterior usando los mismos datos.');
     }
-    if (!canPrepareWalletOperation(wallet, cents, samePending)) {
-      if (availableWalletCents(wallet) === null) return message('Saldo no verificado', 'Actualiza saldo e historial antes de continuar.');
+    if (!samePending && !canStartVerifiedWalletOperation(verifiedWalletRef.current, userId, cents)) {
+      if (availableWalletCents(verifiedWalletRef.current) === null || verifiedWalletRef.current?.user_id !== userId) return message('Saldo no verificado', 'Actualiza saldo e historial antes de continuar.');
       return message('Saldo disponible insuficiente', 'Los MWD reservados no se pueden utilizar para otra operación.');
     }
     if (type === 'transfer') {
       if (!/^MWD-[A-F0-9]{16}$/.test(code)) {
         return message('Identificador', 'Introduce el código MWD- seguido de 16 caracteres.');
       }
-      if (code === wallet.account_code) return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
+      if (!samePending && code === verifiedWalletRef.current?.account_code) return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
     }
     confirmSessionAction(type === 'transfer' ? 'Transferencia de prueba' : 'Aportación de prueba',
       `${formatMWD(cents)} MWD ficticios${type === 'transfer' ? '\nDestino: ' + code : '\nFondo de demostración'}`,
