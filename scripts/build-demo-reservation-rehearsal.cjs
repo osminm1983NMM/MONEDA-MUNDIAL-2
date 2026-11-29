@@ -5,6 +5,7 @@ const proposals=[
  'demo-mwd-reservation-core.sql',
  'demo-mwd-reservation-debits.sql',
  'demo-mwd-reservation-expiry.sql',
+ 'demo-reservation-expiry-discovery.sql',
  'demo-mwd-reservation-api.sql',
  'demo-mwd-reservation-create.sql',
  'demo-reservation-session-guard.sql',
