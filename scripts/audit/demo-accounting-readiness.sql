@@ -13,7 +13,10 @@ WITH checks AS (
  SELECT 'ledger_alerts', count(*), count(*) FILTER (WHERE alert_status IS DISTINCT FROM 'ok')
  FROM mwd_finance_private.demo_ledger_alerts_v1
  UNION ALL
- SELECT 'opening_balance_evidence', count(*), count(*) FILTER (WHERE reconciliation_status = 'opening_balance_not_independently_verified' OR reconciliation_status IS NULL)
+ SELECT 'opening_balance_matches_default', count(*), count(*) FILTER (WHERE audit_status IS DISTINCT FROM 'matches_configured_default' OR difference_from_default_cents IS DISTINCT FROM 0)
+ FROM mwd_finance_private.demo_wallet_opening_audit_v1
+ UNION ALL
+ SELECT 'opening_balance_evidence', count(*), count(*) FILTER (WHERE reconciliation_status IS DISTINCT FROM 'opening_balance_independently_verified')
  FROM mwd_finance_private.demo_wallet_reconciliation_v1
  UNION ALL
  SELECT 'conversion_journal', count(*), count(*) FILTER (WHERE entries <> 4 OR NOT balanced)
