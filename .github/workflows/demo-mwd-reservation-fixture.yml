@@ -22,6 +22,8 @@ on:
       - 'scripts/tests/demo-reservation-activation-fixture.sql'
       - 'scripts/proposals/demo-reservation-expiry-discovery.sql'
       - 'scripts/tests/demo-reservation-expiry-discovery-fixture.sql'
+      - 'scripts/rehearse-demo-expiry-worker.cjs'
+      - 'scripts/tests/demo-expiry-worker-rehearsal-base.sql'
       - '.github/workflows/demo-mwd-reservation-fixture.yml'
   workflow_dispatch:
 permissions:
@@ -116,3 +118,18 @@ jobs:
 
       - name: Discover and release overdue wallet candidates
         run: PGDATABASE=mwd_install_fixture psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-reservation-expiry-discovery-fixture.sql
+
+      - name: Independent expiry worker and reconciliation failure isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PGDATABASE=mwd_install_fixture
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-expiry-worker-rehearsal-base.sql
+          if node scripts/rehearse-demo-expiry-worker.cjs > /tmp/expiry-worker.json; then exit 1; fi
+          test "$(cat /tmp/expiry-worker.json)" = '{"candidates":2,"processed":1,"failed":1,"released":1}'
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(CASE WHEN account_code='TEST-1' THEN reserved_cents=1001 ELSE reserved_cents=4000 END) FROM public.mwd_wallets")" = t
+          # Repair only the deliberately injected fixture mismatch.
+          psql -X -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=1000 WHERE account_code='TEST-1' AND reserved_cents=1001"
+          test "$(node scripts/rehearse-demo-expiry-worker.cjs)" = '{"candidates":1,"processed":1,"failed":0,"released":1}'
+          test "$(node scripts/rehearse-demo-expiry-worker.cjs)" = '{"candidates":0,"processed":0,"failed":0,"released":0}'
+          test "$(psql -XAt -v ON_ERROR_STOP=1 -c "SELECT bool_and(reconciliation_status='OK' AND overdue_count=0 AND balance_cents=10000) FROM mwd_pickup_private.demo_mwd_reservation_reconciliation_v1")" = t
