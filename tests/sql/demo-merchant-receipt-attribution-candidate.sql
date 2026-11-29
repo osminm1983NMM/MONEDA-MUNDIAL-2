@@ -9,6 +9,7 @@ DECLARE a constant uuid:='f1a00000-0000-4000-8000-000000000001';
  c constant uuid:='f1a00000-0000-4000-8000-000000000003';
  v_request uuid:=gen_random_uuid(); merchant_code text; payment jsonb; ordinary jsonb;
  retry jsonb; history jsonb; ordinary_id uuid; paid_operation uuid; misclassified boolean; rejected boolean:=false; prior_request uuid:=gen_random_uuid();
+ before_a bigint; before_b bigint; before_c bigint; checked_operations bigint;
 BEGIN
  IF current_database()<>'mwd_demo_isolated' OR
  (SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname=current_database()) IS DISTINCT FROM 'MWD_DISPOSABLE_CONCURRENCY_TEST_ONLY'
@@ -22,6 +23,9 @@ BEGIN
  INSERT INTO auth.users(id,aud,role,email,created_at,updated_at)
  VALUES(c,'authenticated','authenticated','fixture-c@example.invalid',now(),now());
  SELECT account_code INTO STRICT merchant_code FROM public.mwd_wallets WHERE user_id=b;
+ SELECT balance_cents INTO STRICT before_a FROM public.mwd_wallets WHERE user_id=a;
+ SELECT balance_cents INTO STRICT before_b FROM public.mwd_wallets WHERE user_id=b;
+ SELECT balance_cents INTO STRICT before_c FROM public.mwd_wallets WHERE user_id=c;
  INSERT INTO public.mwd_merchants(owner_user_id,business_name,country_code) VALUES(b,'Synthetic receipt probe','HN');
  INSERT INTO public.mwd_payment_requests(id,merchant_user_id,amount_cents) VALUES(v_request,b,100);
  PERFORM set_config('request.jwt.claim.sub',a::text,true);
@@ -95,6 +99,35 @@ BEGIN
  OR EXISTS(SELECT 1 FROM mwd_finance_private.demo_merchant_settlements WHERE payment_id=prior_request)
  OR (SELECT count(*) FROM public.mwd_operations WHERE request_id=prior_request)<>1
  THEN RAISE EXCEPTION 'Prior transfer rejection changed settlement'; END IF;
- RAISE NOTICE 'PASS candidate: unique merchant receipt, true payer retry, unrelated transfer excluded and prior transfer cannot settle request';
+ -- Validate the three actual movements inside this transaction, before rollback.
+ -- A paid once and made one ordinary transfer; C made one ordinary transfer.
+ IF (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=a) IS DISTINCT FROM before_a-200
+ OR (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=b) IS DISTINCT FROM before_b+300
+ OR (SELECT balance_cents FROM public.mwd_wallets WHERE user_id=c) IS DISTINCT FROM before_c-100
+ THEN RAISE EXCEPTION 'Candidate wallet conservation failed'; END IF;
+ SELECT count(*) INTO checked_operations FROM (
+   SELECT o.id
+   FROM public.mwd_operations o
+   LEFT JOIN mwd_finance_private.ledger_transactions t
+     ON t.external_reference='mwd-demo-transfer:'||o.id::text
+   LEFT JOIN mwd_finance_private.ledger_entries e ON e.transaction_id=t.id
+   LEFT JOIN mwd_finance_private.ledger_accounts la ON la.id=e.account_id
+   WHERE o.request_id IN(v_request,prior_request)
+     AND o.actor_id IN(a,c) AND o.source_user_id=o.actor_id
+     AND o.destination_user_id=b AND o.kind='transfer' AND o.amount_cents=100
+   GROUP BY o.id,o.actor_id
+   HAVING count(DISTINCT t.id)=1 AND count(e.id)=2
+     AND bool_and(t.status='posted' AND t.currency_code='MWD' AND t.transaction_kind='wallet_transfer')
+     AND count(*) FILTER (WHERE e.entry_side='debit' AND e.amount_minor=100
+       AND la.owner_user_id=o.actor_id AND la.currency_code='MWD' AND la.account_type='customer_liability'
+       AND la.account_code='MWD-DEMO-USER-'||o.actor_id::text)=1
+     AND count(*) FILTER (WHERE e.entry_side='credit' AND e.amount_minor=100
+       AND la.owner_user_id=b AND la.currency_code='MWD' AND la.account_type='customer_liability'
+       AND la.account_code='MWD-DEMO-USER-'||b::text)=1
+ ) verified;
+ IF checked_operations<>3 OR (SELECT count(*) FROM public.mwd_operations WHERE request_id IN(v_request,prior_request))<>3
+ OR (SELECT count(*) FROM mwd_finance_private.demo_merchant_settlements)<>1
+ THEN RAISE EXCEPTION 'Candidate ledger attribution or duplicate posting mismatch'; END IF;
+ RAISE NOTICE 'PASS candidate: unique merchant receipt, true payer retry, unrelated transfer excluded, prior transfer cannot settle request, exact wallet deltas and three balanced postings';
 END $probe$;
 ROLLBACK;
