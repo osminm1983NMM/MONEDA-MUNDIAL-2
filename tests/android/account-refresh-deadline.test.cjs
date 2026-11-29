@@ -1,6 +1,7 @@
 'use strict';
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs');
 const {createQuoteReader}=require('../../remittance-quote');
+const {availableWalletCents}=require('../../wallet-availability');
 const source=fs.readFileSync('App.js','utf8');
 const start=source.indexOf('  async function refreshAccount('),end=source.indexOf('  async function authenticate(',start);
 a.ok(start>=0&&end>start);
@@ -11,18 +12,24 @@ function fixture(){
   return q;
  }};
  const read=createQuoteReader(1);
- const refresh=new Function('userId','isCurrentUser','currentUserRef','refreshAccountVersionRef','setSyncing','setSyncNotice','supabase','setWallet','setOperations','setAdminRole','message','syncErrorMessage','readAccountWithDeadline',source.slice(start,end)+'return refreshAccount;')('A',id=>id===current.current,current,version,v=>sync.push(v),v=>notices.push(v),supabase,v=>updates.push(['wallet',v]),v=>updates.push(['operations',v]),v=>updates.push(['role',v]),(...v)=>messages.push(v),e=>e?.message,(fn)=>read(fn,25));
- const complete=offset=>{calls[offset].resolve({data:{balance_cents:100}});calls[offset+1].resolve({data:[]});calls[offset+2].resolve({data:{role:null}});};
- return {refresh,calls,updates,notices,messages,sync,version,current,complete};
+ const verified={current:{user_id:'A',balance_cents:100,reserved_cents:20}},auth={current:'A'};
+ const values={userId:'A',isCurrentUser:id=>id===current.current&&id===auth.current,currentUserRef:current,
+  recoveryActorRef:{current:null},verifiedWalletRef:verified,refreshAccountVersionRef:version,availableWalletCents,
+  setSyncing:v=>sync.push(v),setSyncNotice:v=>notices.push(v),supabase,
+  setWallet:v=>updates.push(['wallet',v]),setOperations:v=>updates.push(['operations',v]),setAdminRole:v=>updates.push(['role',v]),
+  message:(...v)=>messages.push(v),syncErrorMessage:e=>e?.message,readAccountWithDeadline:fn=>read(fn,25)};
+ const refresh=new Function(...Object.keys(values),source.slice(start,end)+'return refreshAccount;')(...Object.values(values));
+ const complete=(offset,w={user_id:'A',balance_cents:100,reserved_cents:20})=>{calls[offset].resolve({data:w});calls[offset+1].resolve({data:[]});calls[offset+2].resolve({data:{role:null}});};
+ return {refresh,calls,updates,notices,messages,sync,version,current,auth,verified,complete};
 }
 test('wallet read times out even when transport ignores abort, and permits recovery after settlement',{timeout:2000},async()=>{
  const f=fixture();
  a.equal(await f.refresh(),false);a.equal(f.calls.length,3);a.ok(f.calls.every(x=>x.signal.aborted));
- a.equal(f.sync.at(-1),false);a.equal(f.updates.length,0);
+ a.equal(f.sync.at(-1),false);a.equal(f.verified.current,null);a.deepEqual(f.updates,[['wallet',null]]);
  a.equal(await f.refresh(),false);a.equal(f.calls.length,3);
  f.complete(0);await new Promise(resolve=>setImmediate(resolve));
  const next=f.refresh();await new Promise(resolve=>setImmediate(resolve));f.complete(3);
- a.equal(await next,true);a.equal(f.updates.length,3);a.equal(f.sync.at(-1),false);
+ a.equal(await next,true);a.deepEqual(f.verified.current,{user_id:'A',balance_cents:100,reserved_cents:20});a.deepEqual(f.updates.slice(-3),[['wallet',f.verified.current],['operations',[]],['role',null]]);a.equal(f.sync.at(-1),false);
 });
 test('wallet read rejection does not release capacity while sibling reads remain pending',{timeout:2000},async()=>{
  const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));
@@ -30,10 +37,21 @@ test('wallet read rejection does not release capacity while sibling reads remain
  a.equal(await f.refresh(),false);a.equal(f.calls.length,3);
  f.calls[1].resolve({data:[]});f.calls[2].resolve({data:null});
  await new Promise(resolve=>setImmediate(resolve));
- a.equal(f.updates.length,0);
+ a.equal(f.verified.current,null);a.ok(f.updates.every(([kind,value])=>kind==='wallet'&&value===null));
 });
 test('superseded wallet response cannot update a different account',{timeout:2000},async()=>{
  const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));
  f.current.current='B';f.version.current++;f.complete(0);
  a.equal(await p,undefined);a.equal(f.updates.length,0);
+});
+
+test('wallet from another actor or missing reserves is never verified',{timeout:2000},async()=>{
+ for(const wallet of [{user_id:'B',balance_cents:100,reserved_cents:20},{user_id:'A',balance_cents:100}]){
+  const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));f.complete(0,wallet);
+  a.equal(await p,false);a.equal(f.verified.current,null);a.ok(f.updates.every(([kind,value])=>kind==='wallet'&&value===null));
+ }
+});
+test('auth event invalidates a wallet read even before the next render',{timeout:2000},async()=>{
+ const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));f.auth.current='B';f.complete(0);
+ a.equal(await p,undefined);a.equal(f.verified.current,null);a.equal(f.updates.length,0);
 });

@@ -1,0 +1,50 @@
+name: LAB concurrency (isolated PostgreSQL)
+on:
+  push:
+    branches: [dev/lab-verified-checkpoint-20261128]
+    paths:
+      - '.github/workflows/hosted-lab-concurrency.yml'
+      - 'scripts/audit/hosted-lab-disposable-schema.sql'
+      - 'scripts/audit/hosted-lab-concurrency-disposable.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mwd_fixture
+          POSTGRES_PASSWORD: disposable-only
+          POSTGRES_DB: mwd_disposable_concurrency
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U mwd_fixture -d mwd_disposable_concurrency"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: ${{ job.services.postgres.ports[5432] }}
+      PGUSER: mwd_fixture
+      PGPASSWORD: disposable-only
+      PGDATABASE: mwd_disposable_concurrency
+      MWD_DISPOSABLE_DB: 'YES'
+      PGCONNECT_TIMEOUT: '5'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate local-only target
+        run: |
+          test "$PGHOST" = "127.0.0.1"
+          test "$PGDATABASE" = "mwd_disposable_concurrency"
+          command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Load isolated schema
+        run: psql -X -v ON_ERROR_STOP=1 -f scripts/audit/hosted-lab-disposable-schema.sql
+      - name: Verify real lock contention and single posting
+        run: timeout 90s python3 scripts/audit/hosted-lab-concurrency-disposable.py

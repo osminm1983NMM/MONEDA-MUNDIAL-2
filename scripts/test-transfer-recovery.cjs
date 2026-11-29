@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const test = require('node:test');
 const { createQuoteReader } = require('../remittance-quote');
+const { availableWalletCents, canStartVerifiedWalletOperation } = require('../wallet-availability');
 
 const app = fs.readFileSync(require.resolve('../App.js'), 'utf8');
 function section(start, end) {
@@ -28,6 +29,8 @@ function device(storage, rpc) {
     LIMIT_CENTS: 100000000, AbortController, setTimeout, clearTimeout,
     userId: 'sender', currentUserRef: { current: 'sender' }, busyRef: { current: false },
     pendingRef: { current: null }, isCurrentUser: id => id === 'sender',
+    recoveryActorRef: { current: null }, verifiedWalletRef: { current: { user_id:'sender', balance_cents:10000, reserved_cents:0 } },
+    refreshAccountVersionRef: { current: 0 }, availableWalletCents, canStartVerifiedWalletOperation,
     AsyncStorage: {
       getItem: async key => storage.get(key),
       setItem: async (key, value) => storage.set(key, value),
@@ -35,7 +38,7 @@ function device(storage, rpc) {
     },
     supabase: { rpc }, uniqueRequestId: () => requestId, refreshAccount: noop,
     setBusy: noop, setPendingOperation: noop, setPendingOperationRecoveryError: noop,
-    setSyncNotice: noop, setAmount: noop, setRecipientCode: noop, setScreen: noop, message: noop,
+    setSyncNotice: noop, setWallet: noop, setSyncing: noop, setAmount: noop, setRecipientCode: noop, setScreen: noop, message: noop,
   });
   vm.runInContext(handlers, ctx);
   return ctx;
@@ -160,12 +163,13 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
     abortSignal(signal) { signals.push(signal); this.signal = signal; return this; },
     then(resolve) {
       if (hanging) this.signal.addEventListener('abort', () => resolve({ error: Error('Abort') }));
-      else resolve({ data: { user_id: 'B' } });
+      else resolve({ data: { user_id: 'B', balance_cents:10000, reserved_cents:0 } });
     },
   };
   const noop = () => {};
   const ctx = vm.createContext({
     AbortController, currentUserRef: { current: 'A' }, refreshAccountVersionRef: { current: 0 },
+    recoveryActorRef: { current:null }, verifiedWalletRef: { current:null }, availableWalletCents,
     isCurrentUser: id => id === ctx.currentUserRef.current,
     setSyncing: value => { syncing = value; }, setWallet: value => { wallet = value; },
     setSyncNotice: noop, setOperations: noop, setAdminRole: noop, message: noop,
@@ -180,7 +184,7 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
   assert.equal(syncing, false);
   assert.equal(signals.length, 3);
   assert.ok(signals.every(signal => signal.aborted));
-  assert.equal(wallet, undefined);
+  assert.equal(wallet, null);
   hanging = false;
   ctx.currentUserRef.current = 'B';
   assert.equal(await ctx.refreshAccount('B'), true);
