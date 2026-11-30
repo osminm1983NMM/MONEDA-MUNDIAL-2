@@ -1,0 +1,26 @@
+name: DEMO composed security package
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-composed-security.yml'
+      - 'scripts/proposals/prepare-demo-composed-security.cjs'
+      - 'scripts/proposals/demo-composed-security-preflight.sql'
+      - 'scripts/proposals/demo-session-install-table-preflight.sql'
+      - 'scripts/tests/demo-composed-security.test.cjs'
+permissions:
+  contents: read
+jobs:
+  composition:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate exact package composition
+        run: node --test scripts/tests/demo-composed-security.test.cjs
