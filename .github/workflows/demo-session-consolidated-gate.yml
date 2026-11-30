@@ -1,0 +1,58 @@
+name: DEMO consolidated session release gate
+on:
+  pull_request:
+    branches: [fix/demo-final-session-reads-20261130]
+    paths: ['.github/workflows/demo-session-consolidated-gate.yml','scripts/tests/demo-session-consolidated-inventory.cjs','scripts/tests/demo-*-session*-fixture.sql','scripts/proposals/demo-*-session*-rehearsal.sql']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-session-consolidated-gate-20261130' && github.event.pull_request.base.sha == '3904fc6afa4e24da866007ebd747e5bab0b465d5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/tests/demo-session-consolidated-inventory.cjs
+  rehearsal:
+    needs: inventory
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: merchant
+            database: mwd_cancel_fixture
+            fixture: demo-merchant-cancel-session-fixture.sql
+          - group: recovery
+            database: mwd_recovery_fixture
+            fixture: demo-recovery-session-fixture.sql
+          - group: pickup
+            database: mwd_pickup_fixture
+            fixture: demo-pickup-live-session-fixture.sql
+          - group: reads
+            database: mwd_reads_fixture
+            fixture: demo-final-session-reads-fixture.sql
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: ${{ matrix.database }}
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run pinned fixture in fresh independent cluster
+        env:
+          PGPASSWORD: fixture-only
+          DB: ${{ matrix.database }}
+          FIXTURE: ${{ matrix.fixture }}
+        run: psql -X -h 127.0.0.1 -U postgres -d "$DB" -v ON_ERROR_STOP=1 -f "scripts/tests/$FIXTURE"
