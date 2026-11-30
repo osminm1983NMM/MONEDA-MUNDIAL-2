@@ -106,3 +106,16 @@ Asignaciones de agente únicas por usuario/socio; remesas únicas por creador/re
 
 ### Cierre del inventario
 58/58 cuerpos públicos inspeccionados individualmente en las cuatro etapas. No equivale a auditoría independiente, certificación de autorización real ni cierre de todas las incidencias. Priorizar el nuevo hallazgo de vencimiento bajo bloqueo de códigos DEMO (no confundir con el defecto de conversión ya reproducido), después consistencia concurrente de socios/agentes y 13 guardias pendientes ya preparadas. Mantener sin cambios APK congelada, main y bases alojadas. No se efectuaron pruebas de negocio ni DDL.
+
+## Corrección candidata de vencimiento de códigos — 30/11/2026
+
+Archivo [demo-pickup-expiry-clock-rehearsal.sql](../scripts/proposals/demo-pickup-expiry-clock-rehearsal.sql), commit 680285a599022d9a75bfd10fa75d9f2f6cce91bf. Se extrajeron los cuatro cuerpos actuales, sus huellas MD5 y metadatos del catálogo. Se sustituyeron exclusivamente once llamadas now() por clock_timestamp() en emisión (1), cancelación (3), identidad simulada (3) y consumo (4). La comparación reversible de los textos confirma que no hubo otros cambios en los cuerpos. Se verificó lectura del blob de GitHub; no se ejecutó PostgreSQL local (no disponible) ni se aplicó DDL alojado. El cambio conserva firmas, roles, permisos y máquina de estados, sujeto a las comprobaciones de catálogo al ensayar. El guard exige nombre y marcador de base desechable específicos; no autoriza despliegue.
+
+Motivo: now() fija la hora al inicio de la transacción; clock_timestamp() devuelve la hora efectiva, incluida la espera de bloqueo. Referencia: https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT .
+
+### Validación diferencial imprescindible antes de promover
+1. Provisionar PostgreSQL desechable con definiciones originales exactas, ACL equivalentes, propietario y cuentas exclusivamente sintéticas; no copiar datos personales ni usar la base alojada. Verificar el guard y las huellas.
+2. Preparar código activo con caducidad próxima e identidad simulada; conexión A mantiene bloqueo de la muestra; conexión B empieza intento antes del vencimiento y espera. Observar bloqueo de B y liberar A después de la caducidad. Con cuerpo original, confirmar o refutar la aceptación tardía; con candidato exigir expired, accepted=false, cero consumo y un evento de vencimiento. Si no se observa espera, la prueba es inconclusa.
+3. Repetir únicamente el caso afectado para verificación de identidad y cancelación; exigir que no se marque identidad nueva ni cancelación activa después de vencer. Verificar que emisión después de espera concede 30 minutos desde reloj efectivo, sin reemitir secretos al reintentar.
+4. Controles mínimos de regresión: código válido antes de vencer, código incorrecto, límite de intentos, reintento de referencia ya procesada con mismos datos, rechazo de referencia con otros datos; autorización de owner y bloqueo de roles no autorizados. No cambiar política de reintentos: respuesta histórica no crea un consumo nuevo.
+5. Si los casos pasan, preparar instalación y reversión separadas con respaldo verificado, revisión de línea base y autorización. Mantener dinero real deshabilitado. No distribuir APK nueva por este cambio SQL. No certificar corrección instalada ni cerrar hallazgo antes de evidencia dinámica.
