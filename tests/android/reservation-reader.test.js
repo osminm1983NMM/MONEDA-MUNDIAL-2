@@ -49,3 +49,26 @@ test('same user and token cannot revive a response from a previous session gener
  f.onReturn(()=>{});
  assert.equal((await r.wallet('A')).available,7000);
 });
+
+const flags={demoOnly:true,realPaymentsEnabled:false};
+const rows=(count,status='held')=>Array.from({length:count},(_,i)=>({id:'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'),currency_code:'MWD',amount_cents:100,status,created_at:'2026-11-28T10:00:00Z',expires_at:'2026-11-29T10:00:00Z',released_at:status==='held'?null:'2026-11-29T10:00:00Z'}));
+function snapshotFixture(reserved,items){
+ let rev=0;const calls=[];
+ const client={auth:{getSession:async()=>({data:{session:{user:{id:'A'},access_token:'token'}}})},rpc(name){calls.push(name);return {async abortSignal(){return {data:name.endsWith('wallet_v1')?{...wallet,reserved_cents:reserved,available_cents:10000-reserved}:{...flags,items}};}};}};
+ return {calls,change:()=>rev++,reader:createReservationReader({client,enabled:true,isCurrentUser:id=>id==='A',getSessionRevision:()=>rev,timeoutMs:200})};
+}
+test('active reservations reconcile; cancelled and expired entries do not count',async()=>{
+ const items=[...rows(2),{...rows(1,'cancelled')[0],id:'00000000-0000-4000-8000-000000000003'},{...rows(1,'expired')[0],id:'00000000-0000-4000-8000-000000000004'}];
+ const f=snapshotFixture(200,items),result=await f.reader.snapshot('A');assert.equal(result.wallet.available,9800);assert.equal(result.items.length,4);assert.equal(f.calls.length,2);
+});
+test('short pages with missing or excessive held amounts fail closed',async()=>{
+ for(const [reserved,items] of [[0,rows(1)],[200,rows(1)],[100,[]]])await assert.rejects(snapshotFixture(reserved,items).reader.snapshot('A'),/READ_CONFLICT/);
+});
+test('full page permits unlisted older holds but not excess visible holds',async()=>{
+ assert.equal((await snapshotFixture(6000,rows(50)).reader.snapshot('A')).items.length,50);
+ await assert.rejects(snapshotFixture(4900,rows(50)).reader.snapshot('A'),/READ_CONFLICT/);
+});
+test('empty consistent snapshot and cancellation',async()=>{
+ const f=snapshotFixture(0,[]);assert.deepEqual((await f.reader.snapshot('A')).items,[]);
+ const c=new AbortController();c.abort();await assert.rejects(f.reader.snapshot('A',c.signal),/CANCELLED|SESSION_CHANGED/);
+});

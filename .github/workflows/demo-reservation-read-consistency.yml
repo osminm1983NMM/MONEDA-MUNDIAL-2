@@ -1,0 +1,20 @@
+name: DEMO reservation read consistency
+on:
+  pull_request:
+    branches: [fix/lab-remittance-selection-feedback-20261130]
+    paths: ['ReservationReadScreen.js', 'reservation-reader.js', 'tests/android/**', 'tests/financial/**', '.github/workflows/demo-reservation-read-consistency.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-reservation-read-consistency-20261130' && github.event.pull_request.base.sha == 'd3239fa09e4113edac71b8e8ee840cbc3fce1c57'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/android/reservation-reader.test.js tests/android/reservation-response.test.js tests/android/reservation-writer.test.js wallet-availability.test.js tests/android/reservation-wallet-integration.test.js tests/financial/android-boundary.test.cjs tests/financial/hosted-shared-session.test.cjs
