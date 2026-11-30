@@ -1,0 +1,55 @@
+name: DEMO composed catalog rollback rehearsal
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-composed-catalog-rehearsal.yml'
+      - 'scripts/tests/build-composed-release-fixture.cjs'
+      - 'scripts/proposals/demo-composed-*.sql'
+      - 'scripts/proposals/demo-composed-*.json'
+      - 'scripts/proposals/prepare-demo-composed-security.cjs'
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: mwd_composed_release_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_composed_release_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise exact baseline gates and atomic rollback
+        env:
+          MWD_DISPOSABLE_PG_CONTAINER: ${{ job.services.pg.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MWD_DISPOSABLE_PG_CONTAINER" =~ ^[a-f0-9]{12,64}$ ]]
+          db() { docker exec -i "$MWD_DISPOSABLE_PG_CONTAINER" psql -X -U postgres -d mwd_composed_release_fixture -v ON_ERROR_STOP=1 "$@"; }
+          db -c "COMMENT ON DATABASE mwd_composed_release_fixture IS 'MWD_DISPOSABLE_COMPOSED_RELEASE_20261130';"
+          node scripts/tests/build-composed-release-fixture.cjs > "$RUNNER_TEMP/baseline.sql"
+          node scripts/proposals/prepare-demo-composed-security.cjs > "$RUNNER_TEMP/composed.sql"
+          db < "$RUNNER_TEMP/baseline.sql"
+          db < "$RUNNER_TEMP/composed.sql"
+          for file in demo-composed-security-preflight.sql demo-session-install-table-preflight.sql; do
+            db -At < "scripts/proposals/$file" | tee "$RUNNER_TEMP/$file.out"
+            if grep -qv '|t$' "$RUNNER_TEMP/$file.out"; then exit 1; fi
+          done
+          test "$(wc -l < "$RUNNER_TEMP/demo-composed-security-preflight.sql.out")" -eq 25
+          test "$(wc -l < "$RUNNER_TEMP/demo-session-install-table-preflight.sql.out")" -eq 6
+          test "$(db -At -c "SELECT to_regprocedure('public.mwd_history_receipts_v2_demo()') IS NULL AND to_regclass('mwd_finance_private.demo_merchant_settlements') IS NULL AND to_regclass('mwd_finance_private.demo_merchant_legacy_unverified') IS NULL AND (SELECT count(*) FROM public.mwd_payment_requests WHERE status='paid')=1 AND (SELECT count(*) FROM pg_policies WHERE policyname='mwd_require_live_session')=0")" = t
+          echo 'PASS: exact catalog gates, composed transaction, restored 25 RPCs and six tables, no remaining receipt objects'
