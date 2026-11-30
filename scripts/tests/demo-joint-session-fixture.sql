@@ -466,10 +466,10 @@ SELECT set_config('mwd.disposable_fixture','joint-session-20261130',false);
 BEGIN;
 \ir ../proposals/demo-joint-session-ddl.sql
 ROLLBACK;
-DO $$ BEGIN IF (SELECT count(*) FROM before_joint b JOIN pg_proc p USING(oid) WHERE b.hash=md5(pg_get_functiondef(p.oid)))<>13 THEN RAISE EXCEPTION 'rollback failed'; END IF; END $$;
+DO $$ BEGIN IF (SELECT count(*) FROM before_joint b JOIN pg_proc p USING(oid) WHERE b.hash=CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) ELSE NULL END)<>13 THEN RAISE EXCEPTION 'rollback failed'; END IF; END $$;
 BEGIN;
 \ir ../proposals/demo-joint-session-ddl.sql
-DO $$ BEGIN IF (SELECT count(*) FROM before_joint b JOIN pg_proc p USING(oid) WHERE b.proacl IS NOT DISTINCT FROM p.proacl AND b.proowner=p.proowner AND b.provolatile=p.provolatile AND b.hash<>md5(pg_get_functiondef(p.oid)) AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND has_function_privilege('authenticated',p.oid,'EXECUTE'))<>13 THEN RAISE EXCEPTION 'joint ACL or identity change'; END IF; END $$;
+DO $$ BEGIN IF (SELECT count(*) FROM before_joint b JOIN pg_proc p USING(oid) WHERE b.proacl IS NOT DISTINCT FROM p.proacl AND b.proowner=p.proowner AND b.provolatile=p.provolatile AND b.hash<>CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) ELSE NULL END AND NOT has_function_privilege('anon',p.oid,'EXECUTE') AND has_function_privilege('authenticated',p.oid,'EXECUTE'))<>13 THEN RAISE EXCEPTION 'joint ACL or identity change'; END IF; END $$;
 COMMIT;
 INSERT INTO auth.users(id) VALUES ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
 INSERT INTO auth.sessions(id,user_id) VALUES ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002');
