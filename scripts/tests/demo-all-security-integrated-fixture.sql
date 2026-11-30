@@ -1,6 +1,6 @@
 -- Composite synthetic fixture; source pins recorded in manifest; no hosted use.
 \set ON_ERROR_STOP on
-DO $ BEGIN IF current_database()<>'mwd_joint_session_fixture' OR (SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname=current_database()) IS DISTINCT FROM 'MWD_DISPOSABLE_ALL_SECURITY_20261130' THEN RAISE EXCEPTION 'wrong database'; END IF; END $$;
+DO $$ BEGIN IF current_database()<>'mwd_joint_session_fixture' OR (SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname=current_database()) IS DISTINCT FROM 'MWD_DISPOSABLE_ALL_SECURITY_20261130' THEN RAISE EXCEPTION 'wrong database'; END IF; END $$;
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN;
