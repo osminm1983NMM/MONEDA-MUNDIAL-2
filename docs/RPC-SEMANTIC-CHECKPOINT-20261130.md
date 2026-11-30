@@ -65,3 +65,44 @@ Las seis funciones de cliente sin guard de sesión vigente tienen propuesta exis
 - Catálogo actual: 19 rutas, 0 con dinero real habilitado; 3 solicitudes comerciales históricas pagadas. El candidato de vínculo comercial exige cero solicitudes pagadas y por diseño no debe instalarse en este estado. No inferir identidad ni modificar registros históricos. Antes de cualquier integración combinar guard de sesión vigente con vínculo inequívoco y política de conciliación autorizada.
 - Las restricciones de demo_quotes confirman los dos estados quoted/executed, activos COIN/STABLE distintos, monto de salida positivo, salida = bruto - comisión, y unicidad por usuario y referencia. Esto aclara por qué el confirmador no necesita manejar otros estados persistidos hoy. El vencimiento posterior a espera sigue pendiente; no duplicar su ensayo ya aprobado.
 - Se examinaron exclusivamente definiciones, restricciones y conteos agregados; no se hicieron movimientos, cambios de esquema, nueva compilación ni pruebas físicas. 28 cuerpos públicos aún pendientes de revisión individual. El recuento es cobertura de revisión, no certificación de seguridad.
+
+## Cuarta revisión: 28 RPC administrativas adicionales (58/58 acumuladas)
+
+Todos los cuerpos de este bloque invocan antes de acceder a datos uno de los dos assert_owner privados ya revisados, que comprueba sesión vigente y rol owner. No se invocaron operaciones de negocio.
+
+| RPC | Observación de código | Pendiente específico |
+|---|---|---|
+| mwd_owner_agent_access_demo | acciones limitadas, caducidad 1–30 días, razón obligatoria, auditoría, permisos ficticios de lectura | alta concurrente: unicidad evita duplicado, segundo INSERT puede fallar; revisar bloqueo de socio frente a archivo concurrente |
+| mwd_owner_agent_audit_demo | últimos 50 eventos, orden estable | no incluir datos sensibles en razones |
+| mwd_owner_agent_list_demo | máximo 100, acceso calculado por estado, caducidad y socio | paginación futura |
+| mwd_owner_partner_audit_demo | proyección limitada, filtro de socio y entidades dependientes, máximo 100 | revisar alcance si aparecen nuevas entidades |
+| mwd_owner_partner_due_diligence_demo | valida socio y proyecta diez requisitos fijos | revisión interna no es verificación regulatoria externa |
+| mwd_owner_partner_due_diligence_save_demo | lista cerrada de estados/requisitos, bloqueo de socio no archivado, upsert y flags ficticios | distinguir revisión documental de autorización real |
+| mwd_owner_partner_engagement_demo | valida socio; estado por defecto sin contacto | no asumir respuesta externa |
+| mwd_owner_partner_engagement_save_demo | valida etapa/fecha, bloquea socio, upsert; no firma contratos | no acreditar contacto real |
+| mwd_owner_partner_expiry_dashboard_demo | ventana 30–365, fechas críticas, máximo 600 y prioridad | revisar paginación si crece catálogo |
+| mwd_owner_partner_locations_demo | filtro por socio y máximo 200 | desempate por ID para paginación futura |
+| mwd_owner_partner_readiness_overview_demo | diez requisitos, conteo separado de fechas críticas faltantes, máximo 1000, real false | requisito crítico sin fecha puede contarse internamente revisado; panel debe mostrar ambos indicadores, no declarar habilitación |
+| mwd_owner_partner_save_demo | valida tipo/nombre/país, solo edita draft/needs_changes y retorna a draft | evaluar invalidación de documentación previa al cambiar identidad/país |
+| mwd_owner_partner_set_status_demo | bloqueo de socio y transiciones restringidas | p_new_status NULL no se rechaza explícitamente antes de evaluar expresión ternaria; comprobar restricción NOT NULL y preparar rechazo claro si procede |
+| mwd_owner_partners_demo | listado limitado y orden estable | no implica aprobación de socio |
+| mwd_owner_assign_payout_design_demo | bloquea orden, dedupe, país y socio documentado, sucursal del socio, flags false | socio/sucursal se leen sin bloqueo; revisar consistencia con archivo concurrente en fixture |
+| mwd_owner_cancel_pickup_code_demo | bloquea código, transición y evento, reintento de cancelación | utiliza now() tras bloqueo; revisar semántica temporal |
+| mwd_owner_issue_pickup_code_demo | bloqueos orden/asignación/muestra, hash, secreto una sola vez, caducidad, no canjeable | now() anclado al inicio de transacción; revisar tiempo efectivo tras bloqueo |
+| mwd_owner_mock_beneficiary_check_demo | bloqueo de muestra, referencia de reintento, marca estrictamente simulada | utiliza now() tras espera; no equivale a KYC |
+| mwd_owner_payout_design_summary_demo | proyección de socio/sucursal y eventos, sin fondos | no certificar proveedor |
+| mwd_owner_pickup_code_summary_demo | estado efectivo, intentos, no expone código/hash | informativo, no prueba de entrega |
+| mwd_owner_pickup_orders_demo | últimos 50, sin secreto, estado vencido calculado | desempate por ID futuro |
+| mwd_owner_pickup_simulate_demo | bloqueo de orden, clock_timestamp, limitación de intentos, hash, registro de resultado sin código | no equivale a entrega física |
+| mwd_owner_remittance_create_demo | límites, dedupe por creador y referencia, evento atómico | país validado sintácticamente, no evidencia de corredor |
+| mwd_owner_remittance_events_demo | verifica orden, proyección y máximo 100 | paginación si se amplía máquina de estados |
+| mwd_owner_remittance_monitor_demo | filtros, máximo 100, anomalías visibles y flags false | verificar que panel no confunde normal con aprobación |
+| mwd_owner_remittance_transition_demo | bloqueo, dedupe y máquina draft/review/simulated/cancelled | estados terminales ficticios, no confundir con liquidación |
+| mwd_owner_remittances_demo | listado limitado y orden estable | no implica remesa real |
+| mwd_owner_try_pickup_code_demo | bloqueo muestra, intentos limitados, huella de reintento, requiere identidad simulada y consume una vez; no registra fondos | usa now() al decidir vencimiento después de FOR UPDATE; posibilidad de aceptar un código que vence esperando el bloqueo. Reproducir únicamente en fixture desechable antes de cambiar código; revisar también mock y cancelación |
+
+### Restricciones corroboradas
+Asignaciones de agente únicas por usuario/socio; remesas únicas por creador/referencia; una asignación por orden y una muestra por asignación; intentos únicos por muestra/referencia; códigos con hash único; intentos 0–5; consumo exige referencia y estado cerrado. Estas restricciones complementan pero no sustituyen validación semántica y pruebas diferenciales.
+
+### Cierre del inventario
+58/58 cuerpos públicos inspeccionados individualmente en las cuatro etapas. No equivale a auditoría independiente, certificación de autorización real ni cierre de todas las incidencias. Priorizar el nuevo hallazgo de vencimiento bajo bloqueo de códigos DEMO (no confundir con el defecto de conversión ya reproducido), después consistencia concurrente de socios/agentes y 13 guardias pendientes ya preparadas. Mantener sin cambios APK congelada, main y bases alojadas. No se efectuaron pruebas de negocio ni DDL.
