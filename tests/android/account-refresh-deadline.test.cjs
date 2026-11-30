@@ -25,7 +25,7 @@ function fixture(){
 test('wallet read times out even when transport ignores abort, and permits recovery after settlement',{timeout:2000},async()=>{
  const f=fixture();
  a.equal(await f.refresh(),false);a.equal(f.calls.length,3);a.ok(f.calls.every(x=>x.signal.aborted));
- a.equal(f.sync.at(-1),false);a.equal(f.verified.current,null);a.deepEqual(f.updates,[['wallet',null]]);
+ a.equal(f.sync.at(-1),false);a.equal(f.verified.current,null);a.deepEqual(f.updates,[['wallet',null],['operations',[]],['role',null]]);
  a.equal(await f.refresh(),false);a.equal(f.calls.length,3);
  f.complete(0);await new Promise(resolve=>setImmediate(resolve));
  const next=f.refresh();await new Promise(resolve=>setImmediate(resolve));f.complete(3);
@@ -37,7 +37,7 @@ test('wallet read rejection does not release capacity while sibling reads remain
  a.equal(await f.refresh(),false);a.equal(f.calls.length,3);
  f.calls[1].resolve({data:[]});f.calls[2].resolve({data:null});
  await new Promise(resolve=>setImmediate(resolve));
- a.equal(f.verified.current,null);a.ok(f.updates.every(([kind,value])=>kind==='wallet'&&value===null));
+ a.equal(f.verified.current,null);a.deepEqual(f.updates.slice(-3),[['wallet',null],['operations',[]],['role',null]]);
 });
 test('superseded wallet response cannot update a different account',{timeout:2000},async()=>{
  const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));
@@ -48,10 +48,28 @@ test('superseded wallet response cannot update a different account',{timeout:200
 test('wallet from another actor or missing reserves is never verified',{timeout:2000},async()=>{
  for(const wallet of [{user_id:'B',balance_cents:100,reserved_cents:20},{user_id:'A',balance_cents:100}]){
   const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));f.complete(0,wallet);
-  a.equal(await p,false);a.equal(f.verified.current,null);a.ok(f.updates.every(([kind,value])=>kind==='wallet'&&value===null));
+  a.equal(await p,false);a.equal(f.verified.current,null);a.deepEqual(f.updates.slice(-3),[['wallet',null],['operations',[]],['role',null]]);
  }
 });
 test('auth event invalidates a wallet read even before the next render',{timeout:2000},async()=>{
  const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));f.auth.current='B';f.complete(0);
  a.equal(await p,undefined);a.equal(f.verified.current,null);a.equal(f.updates.length,0);
+});
+
+test('failed refresh clears a previously verified history and owner role without presenting zero balance',{timeout:2000},async()=>{
+ const f=fixture(),first=f.refresh();await new Promise(resolve=>setImmediate(resolve));
+ f.calls[0].resolve({data:{user_id:'A',balance_cents:100,reserved_cents:20}});
+ f.calls[1].resolve({data:[{id:'previous-operation'}]});f.calls[2].resolve({data:{role:'owner'}});
+ a.equal(await first,true);a.deepEqual(f.updates.slice(-2),[['operations',[{id:'previous-operation'}]],['role','owner']]);
+ const second=f.refresh();await new Promise(resolve=>setImmediate(resolve));
+ f.calls[3].resolve({data:null,error:{code:'PGRST116',message:'No rows'}});f.calls[4].resolve({data:[]});f.calls[5].resolve({data:null});
+ a.equal(await second,false);a.equal(f.verified.current,null);a.deepEqual(f.updates.slice(-3),[['wallet',null],['operations',[]],['role',null]]);
+ const third=f.refresh();await new Promise(resolve=>setImmediate(resolve));f.complete(6);
+ a.equal(await third,true);a.equal(f.verified.current.balance_cents,100);
+});
+test('a rejected old snapshot does not clear another account state',{timeout:2000},async()=>{
+ const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));
+ f.current.current='B';f.auth.current='B';f.version.current++;
+ f.calls[0].resolve({error:{code:'42501'}});f.calls[1].resolve({data:[]});f.calls[2].resolve({data:null});
+ a.equal(await p,undefined);a.deepEqual(f.updates,[]);
 });
