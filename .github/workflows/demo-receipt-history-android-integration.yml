@@ -1,0 +1,26 @@
+name: DEMO Android receipt history integration
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-receipt-history-android-integration.yml'
+      - 'scripts/proposals/prepare-merchant-history-android.cjs'
+      - 'scripts/tests/merchant-history-android-integration.test.cjs'
+      - 'scripts/proposals/merchant-receipt-history-client.cjs'
+      - 'App.js'
+permissions:
+  contents: read
+jobs:
+  integration:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise gated candidate without building APK
+        run: node --test scripts/tests/merchant-history-android-integration.test.cjs
