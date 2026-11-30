@@ -1,0 +1,20 @@
+name: DEMO account refresh privacy
+on:
+  pull_request:
+    branches: [fix/demo-combined-session-boundary-20261130]
+    paths: ['App.js','tests/android/**','tests/financial/**','.github/workflows/demo-account-refresh-privacy.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-account-refresh-privacy-20261130' && github.event.pull_request.base.sha == 'ee291ddf8669c381ffe79782f9539fcd738c8b29'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/android/account-refresh-deadline.test.cjs tests/android/account-privacy.test.cjs tests/android/session-confirmation.test.cjs tests/android/transfer-session-race.test.cjs tests/android/reservation-wallet-integration.test.js tests/financial/android-boundary.test.cjs
