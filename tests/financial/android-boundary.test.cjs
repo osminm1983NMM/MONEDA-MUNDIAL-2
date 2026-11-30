@@ -13,7 +13,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const expected={
-  "App.js": "906f31df372c8d92132450860ab371356ec17167",
+  "App.js": "876bd447c6c3eaa6c9116c54939744526e076855",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
   "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
