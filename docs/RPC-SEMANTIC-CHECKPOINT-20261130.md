@@ -40,3 +40,28 @@ Continuar revisión semántica individual de las demás funciones y dependencias
 Se verificó en catálogo que la columna locations.review_status tiene DEFAULT 'draft' y CHECK que solo admite 'draft'; el hallazgo de la primera revisión queda aclarado sin cambios de código. Si en el futuro se amplían estados, revisar contrato de respuesta.
 
 Las seis funciones de cliente sin guard de sesión vigente tienen propuesta existente en scripts/proposals/demo-final-session-reads-rehearsal.sql, demo-recovery-session-rehearsal.sql y demo-pickup-live-session-rehearsal.sql. No duplicar esas propuestas ni ejecutar scripts de fixture en DEMO compartida. Mantener pendiente instalación controlada, preflight y rollback según baseline. No se hicieron llamadas funcionales, escrituras SQL, cambios de APK ni pruebas físicas. Quedan 42 cuerpos públicos por revisar individualmente y pruebas de aceptación por evidencia específica.
+
+## Tercera revisión: 14 RPC adicionales (30/58 acumuladas)
+
+| RPC | Observación de código y catálogo | Pendiente |
+|---|---|---|
+| mwd_transfer_demo | Sesión vigente, orden global de bloqueo de dos billeteras, deduplicación por actor y referencia, control de saldo disponible descontando reservas y límite destino | mantener pruebas diferenciales para cambios de reservas |
+| mwd_contribute_demo | Sesión vigente, bloqueo de billetera, reintento por actor/referencia, controla saldo no reservado | no confundir aportación DEMO con producto de inversión real |
+| mwd_conversion_quote_demo | Sesión vigente, activos permitidos, límites, cálculo entero, reintento con parámetros iguales y unicidad por usuario | cotizaciones sin limitación explícita por frecuencia; analizar protección ante abuso antes de exposición real |
+| mwd_conversion_confirm_demo | Sesión vigente, titularidad, bloqueo de cotización y balances, cuatro asientos, reintento y vencimiento inicial | defecto ya reproducido al esperar bloqueo de política; candidato de trigger probado en CI, pendiente respaldo y autorización según docs/DEMO-CONVERSION-EXPIRY-DEPLOYMENT-20261128.md |
+| mwd_pay_merchant_demo | Sesión vigente, bloqueo de solicitud, rechaza autopago y divisa no MWD | vínculo de liquidación no inequívoco; candidato existente en database/replay/merchant-settlement-link-candidate.sql; no desplegar ni reutilizar sin incorporar guard vigente y conciliar legado |
+| mwd_cancel_payment_request_demo | Titularidad del comercio, bloqueo, rechazo de pago realizado | guard de sesión vigente pendiente, propuesta existente |
+| mwd_get_payment_request_demo | Solicitudes pendientes accesibles por referencia a pagadores autenticados, otras solo al titular; proyección incluye descripción | guard pendiente, propuesta existente; no usar descripción para datos sensibles |
+| mwd_pickup_create_demo | Dedupe, límite por hora serializado, ruta ficticia, código aleatorio y hash | guard pendiente, propuesta existente |
+| mwd_pickup_cancel_demo | Titularidad del remitente, bloqueo e idempotencia | guard pendiente; aclarar transición al cancelar orden vencida si el estado persistido sigue pending |
+| mwd_quote_international_demo | Límites y cálculo de tarifa, total explícito, costos solo owner; no inventa FX no USD | guard pendiente, propuesta existente |
+| mwd_world_countries_demo | Catálogo público a usuarios autenticados, indicador de pagos reales false | guard pendiente, propuesta existente |
+| mwd_agent_my_scope_demo | Asignaciones propias activas y vigentes, socio no archivado, sin órdenes ni pago | guard pendiente, propuesta existente |
+| mwd_owner_conversion_policy_demo | assert_owner, validación de precio/comisión, versión esperada bajo bloqueo y auditoría | no tratar cotización sintética como precio de mercado |
+| mwd_owner_update_demo_fee | Sesión vigente y rol owner, límites, bloqueo, auditoría, solo ruta DEMO sin pago real | evaluar control de actualización concurrente con versión esperada para futuras modificaciones |
+
+### Conciliación de pendientes existentes
+- Las siete funciones sin guard se suman a las seis anteriores: 13 cuerpos de cliente en la línea base docs/demo-session-install-baseline.json. No duplicar cambios ni confundir propuestas con instalación.
+- Catálogo actual: 19 rutas, 0 con dinero real habilitado; 3 solicitudes comerciales históricas pagadas. El candidato de vínculo comercial exige cero solicitudes pagadas y por diseño no debe instalarse en este estado. No inferir identidad ni modificar registros históricos. Antes de cualquier integración combinar guard de sesión vigente con vínculo inequívoco y política de conciliación autorizada.
+- Las restricciones de demo_quotes confirman los dos estados quoted/executed, activos COIN/STABLE distintos, monto de salida positivo, salida = bruto - comisión, y unicidad por usuario y referencia. Esto aclara por qué el confirmador no necesita manejar otros estados persistidos hoy. El vencimiento posterior a espera sigue pendiente; no duplicar su ensayo ya aprobado.
+- Se examinaron exclusivamente definiciones, restricciones y conteos agregados; no se hicieron movimientos, cambios de esquema, nueva compilación ni pruebas físicas. 28 cuerpos públicos aún pendientes de revisión individual. El recuento es cobertura de revisión, no certificación de seguridad.
