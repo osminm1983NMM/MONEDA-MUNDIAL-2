@@ -4,7 +4,7 @@
 // App and six new root files pinned after successful integrated Android checks
 // 46296078811, 46296078748, 46296078799 and 46296078733.
 // This is NOT a verified APK baseline. Existing hosted/unified hashes are unchanged.
-// Candidate 30 Nov: only remittance selection UI inputs repinned; new CI and physical acceptance required. Historical APK remains frozen.
+// Candidate 30 Nov: remittance selection and reservation read consistency inputs repinned; new CI and physical acceptance required. Historical APK remains frozen.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
@@ -14,8 +14,8 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const expected={
   "App.js": "906f31df372c8d92132450860ab371356ec17167",
-  "ReservationReadScreen.js": "349cf669b34576ad65a603a003fe8453e8a59f92",
-  "reservation-reader.js": "c4ebc998f568e6f1159547bb66a930021b05c700",
+  "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
+  "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
   "reservation-writer.js": "ca9d7e3773f4a43030fdaca96080078700769949",
   "wallet-availability.js": "fb1b1e47e3e434f288e55bcd8e00c84225aabfde",
