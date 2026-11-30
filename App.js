@@ -489,7 +489,6 @@ export default function App() {
       if (h.error) throw h.error;
       if (a.error) throw a.error;
       if (w.data?.user_id !== id || availableWalletCents(w.data) === null) {
-        setWallet(null);
         throw new Error('No se pudo verificar el saldo disponible de tu cuenta.');
       }
       verifiedWalletRef.current = w.data;
@@ -502,6 +501,9 @@ export default function App() {
       if (isCurrentUser(id) && requestVersion === refreshAccountVersionRef.current) {
         verifiedWalletRef.current = null;
         setWallet(null);
+        // A failed account snapshot must not leave stale history or administrative UI visible.
+        setOperations([]);
+        setAdminRole(null);
         setSyncNotice('Saldo no verificado. Actualiza saldo e historial antes de iniciar otra operación.');
         message('Sincronización', error?.message === 'QUOTE_TIMEOUT' || error?.message === 'QUOTE_BUSY'
           ? 'La consulta tardó demasiado. Vuelve a pulsar Actualizar saldo e historial.'
