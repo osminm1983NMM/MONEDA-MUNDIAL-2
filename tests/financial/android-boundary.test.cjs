@@ -4,7 +4,7 @@
 // App and six new root files pinned after successful integrated Android checks
 // 46296078811, 46296078748, 46296078799 and 46296078733.
 // This is NOT a verified APK baseline. Existing hosted/unified hashes are unchanged.
-// Any further mobile change requires a separately reviewed source baseline.
+// Candidate 30 Nov: only remittance selection UI inputs repinned; new CI and physical acceptance required. Historical APK remains frozen.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
@@ -54,11 +54,11 @@ const unifiedInputs={
  "financial-sandbox/mobile/digital-coin-portfolio-host.js": "e297764007626bbd6fcec82b5ff7758dcae9aadd",
  "financial-sandbox/mobile/digital-coin-portfolio-panel.js": "255b71c3ed20fa21d10c464e0ef7a52023646215",
  "financial-sandbox/mobile/hosted-lab-app.json": "f8c3c7f194730b3d295a0cf6383533fdeea875ef",
- "financial-sandbox/mobile/hosted-lab-entry.jsx": "acaeda96e88fd118866dbc7d5aae9cf155efeffc",
+ "financial-sandbox/mobile/hosted-lab-entry.jsx": "5c2d27af662d7bb742d04af32d7fc35da69e4702",
  "financial-sandbox/mobile/hosted-session-fence.js": "31492ddc83979001204152f70b6808a223a3d89e",
  "financial-sandbox/mobile/order-status-expo.js": "c2dada5b657872302cf25f261d2caa9a86a630ce",
- "financial-sandbox/mobile/remittance-status-host.js": "d97486e4f41c711a2f0e8d8a865b8c81a9af828f",
- "financial-sandbox/mobile/remittance-status-panel.js": "fbe6241c6b660ce564f6f2dfa7c7efc1114ced7d",
+ "financial-sandbox/mobile/remittance-status-host.js": "c047a665e30ac61297109840dde1826f8a0e99be",
+ "financial-sandbox/mobile/remittance-status-panel.js": "87ef44d9e2e9e80b71787ed1c959b125e7d85a3d",
  "financial-sandbox/mobile/unified-lab-entry.jsx": "692e363b0b0bc9069ddc4a7259cfd52479902cca",
  "financial-sandbox/mobile/unified-mode-latch.cjs": "5bf426b7ea63cd3e4c0a8b07afa6c947f321c044",
  "financial-sandbox/order-status-client.cjs": "05cdb9d82b3fbce5e46a0ee62c5d7cf2db058050",

@@ -125,7 +125,7 @@ function Lab(){
    <Panel {...state} onRefresh={(id,rev)=>{void host.current?.refresh(id,rev);}}/>
    {wallet.current?.render('es')}
    {button('Cerrar sesión',logout,busy)}
-   {button('Verificar revocación y cerrar sesión',verifyRevocation,busy||!order.trim())}
+   {button('Verificar revocación y cerrar sesión',verifyRevocation,busy||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(order.trim()))}
   </View>}
   {!!info&&<Text accessibilityLiveRegion="polite" style={styles.text}>{info}</Text>}
  </ScrollView></SafeAreaView>;

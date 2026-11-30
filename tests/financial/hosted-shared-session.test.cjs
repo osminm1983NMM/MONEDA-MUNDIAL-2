@@ -65,3 +65,21 @@ for(const slowSource of ['remittance','wallet'])for(const delayedStatus of [200,
   release(json(slowIsR?status:snapshot));f.fence.disarm();f.remittance.dispose();f.wallet.dispose();
  }
 });
+
+// No selected order is not evidence of a disconnected service.
+test('selection feedback distinguishes missing or invalid order from network failure',async()=>{
+ const {createRemittanceStatusPanel}=require('../../financial-sandbox/mobile/remittance-status-panel.js');
+ const Panel=createRemittanceStatusPanel(React,Native), f=fixture();
+ const render=(locale='es')=>Panel({...f.r(),locale,onRefresh:()=>{throw Error('unexpected press');}});
+ const serialized=(locale)=>JSON.stringify(render(locale));
+ f.signIn();f.remittance.selectOrder('');
+ a.equal(f.r().enabled,false);a.equal(f.r().selectionRequired,true);
+ a.match(serialized(),/Introduce un identificador válido/);a.doesNotMatch(serialized(),/Servicio de pruebas no conectado/);
+ a.match(serialized('en'),/Enter a valid test remittance ID/);
+ a.equal(render().children.at(-1).props.disabled,true);render().children.at(-1).props.onPress();
+ f.remittance.selectOrder('invalid');a.equal(f.r().selectionRequired,true);
+ f.remittance.selectOrder(id);a.equal(f.r().selectionRequired,false);a.equal(render().children.at(-1).props.disabled,false);
+ f.replyR(()=>{throw Error('offline');});await f.refreshR();a.match(serialized(),/No se pudo consultar/);
+ f.remittance.setSession(null);a.equal(f.r().selectionRequired,false);a.equal(render().children.at(-1).props.disabled,true);
+ f.fence.disarm();f.remittance.dispose();f.wallet.dispose();
+});

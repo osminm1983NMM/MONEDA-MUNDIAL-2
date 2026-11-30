@@ -7,7 +7,7 @@ const tokenOk=v=>typeof v==='string'&&/^[A-Za-z0-9._~-]{1,8192}$/.test(v);
 function createRemittanceStatusHost({environment,enabled=false,sandboxOrigin,expoFetch,transport,publishableKey,locale='es',onChange}={}){
  if(environment!=='sandbox'||!['es','en'].includes(locale)||typeof onChange!=='function')throw Error('INVALID_HOST');
  let closed=false,session=null,orderId=null,view={state:'signed_out'},controller=null,selectionRevision=0;
- const publish=()=>onChange({enabled:enabled===true&&session!==null&&orderId!==null,orderId,locale,view,selectionRevision});
+ const publish=()=>onChange({enabled:enabled===true&&session!==null&&orderId!==null,orderId,locale,view,selectionRevision,selectionRequired:enabled===true&&session!==null&&orderId===null});
  if(enabled===true){
   const client=createExpoOrderStatusClient({environment,enabled,sandboxOrigin,expoFetch,transport,publishableKey});
   controller=createStatusPresentation({client,locale,onChange:next=>{view=next;publish();}});
