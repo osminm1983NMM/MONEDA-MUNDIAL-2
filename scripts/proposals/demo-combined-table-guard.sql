@@ -1,0 +1,9 @@
+-- Isolated fixture only, transaction owned by caller.
+DO $$ BEGIN IF current_database()<>'mwd_joint_session_fixture' OR current_setting('mwd.disposable_fixture',true) IS DISTINCT FROM 'joint-session-20261130' THEN RAISE EXCEPTION 'DISPOSABLE_FIXTURE_REQUIRED'; END IF; END $$;
+GRANT EXECUTE ON FUNCTION mwd_pickup_private.has_live_reservation_session_v1() TO authenticated;
+CREATE POLICY mwd_require_live_session ON public.mwd_admin_roles AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT mwd_pickup_private.has_live_reservation_session_v1())) WITH CHECK ((SELECT mwd_pickup_private.has_live_reservation_session_v1()));
+CREATE POLICY mwd_require_live_session ON public.mwd_merchants AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT mwd_pickup_private.has_live_reservation_session_v1())) WITH CHECK ((SELECT mwd_pickup_private.has_live_reservation_session_v1()));
+CREATE POLICY mwd_require_live_session ON public.mwd_operations AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT mwd_pickup_private.has_live_reservation_session_v1())) WITH CHECK ((SELECT mwd_pickup_private.has_live_reservation_session_v1()));
+CREATE POLICY mwd_require_live_session ON public.mwd_payment_requests AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT mwd_pickup_private.has_live_reservation_session_v1())) WITH CHECK ((SELECT mwd_pickup_private.has_live_reservation_session_v1()));
+CREATE POLICY mwd_require_live_session ON public.mwd_profiles AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT mwd_pickup_private.has_live_reservation_session_v1())) WITH CHECK ((SELECT mwd_pickup_private.has_live_reservation_session_v1()));
+CREATE POLICY mwd_require_live_session ON public.mwd_wallets AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT mwd_pickup_private.has_live_reservation_session_v1())) WITH CHECK ((SELECT mwd_pickup_private.has_live_reservation_session_v1()));
