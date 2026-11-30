@@ -1,0 +1,59 @@
+name: DEMO offline backup verifier
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - 'scripts/verify-private-demo-backup.sh'
+      - '.github/workflows/demo-offline-backup-verifier.yml'
+      - 'scripts/tests/build-composed-release-fixture.cjs'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate offline restore with synthetic archives only
+        run: |
+          set -euo pipefail
+          umask 077
+          bash -n scripts/verify-private-demo-backup.sh
+          docker pull postgres:17
+          cid=$(docker run --pull never --detach --network none --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_DB=mwd_composed_release_fixture postgres:17)
+          trap 'docker rm -f -v "$cid" >/dev/null 2>&1 || true; rm -f "$RUNNER_TEMP"/mwd-synthetic-*.dump' EXIT
+          db() { docker exec -i "$cid" psql -X -qAt -U postgres -d mwd_composed_release_fixture -v ON_ERROR_STOP=1 "$@"; }
+          for i in {1..40}; do
+            if docker exec "$cid" pg_isready -U postgres -d mwd_composed_release_fixture >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          db -c "COMMENT ON DATABASE mwd_composed_release_fixture IS 'MWD_DISPOSABLE_COMPOSED_RELEASE_20261130';"
+          node scripts/tests/build-composed-release-fixture.cjs | db
+          dump() { docker exec "$cid" pg_dump -Fc -U postgres -d mwd_composed_release_fixture > "$1"; }
+          verify() { bash scripts/verify-private-demo-backup.sh "$1"; }
+          reject() {
+            if verify "$1" > "$RUNNER_TEMP/mwd-verification-result" 2>&1; then
+              echo 'Unexpected backup approval'; exit 1
+            fi
+            if grep -q '^PASS:' "$RUNNER_TEMP/mwd-verification-result"; then exit 1; fi
+            grep -Fq "$2" "$RUNNER_TEMP/mwd-verification-result"
+          }
+          dump "$RUNNER_TEMP/mwd-synthetic-valid.dump"
+          verify "$RUNNER_TEMP/mwd-synthetic-valid.dump"
+          printf 'not a database archive' > "$RUNNER_TEMP/mwd-synthetic-invalid.dump"
+          reject "$RUNNER_TEMP/mwd-synthetic-invalid.dump" 'Archive format not supported'
+          echo 'PASS: invalid archive rejected'
+          db -c 'DELETE FROM mwd_finance_private.demo_fee_routes;'
+          dump "$RUNNER_TEMP/mwd-synthetic-empty.dump"
+          reject "$RUNNER_TEMP/mwd-synthetic-empty.dump" 'DEMO boundary not verified'
+          echo 'PASS: empty route inventory rejected'
+          db -c "INSERT INTO mwd_finance_private.demo_fee_routes(origin_country,destination_country,real_payments_enabled) VALUES ('US','HN',false); GRANT SELECT ON public.mwd_wallets TO anon;"
+          dump "$RUNNER_TEMP/mwd-synthetic-drift.dump"
+          reject "$RUNNER_TEMP/mwd-synthetic-drift.dump" 'Catalog differs from approved baseline'
+          echo 'PASS: permission drift rejected'
