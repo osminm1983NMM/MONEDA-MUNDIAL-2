@@ -1,0 +1,20 @@
+name: LAB remittance selection feedback
+on:
+  pull_request:
+    branches: [dev/lab-integrated-acceptance-20261129]
+    paths: ['financial-sandbox/mobile/remittance-status-host.js', 'financial-sandbox/mobile/remittance-status-panel.js', 'financial-sandbox/mobile/hosted-lab-entry.jsx', 'tests/financial/**', '.github/workflows/lab-remittance-selection-feedback.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/lab-remittance-selection-feedback-20261130' && github.event.pull_request.base.sha == '39bf131774755321129820eb5eeb9bbe72b99715'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/financial/android-boundary.test.cjs tests/financial/hosted-shared-session.test.cjs tests/financial/unified-lab-stage.test.cjs tests/financial/order-status-presentation.test.cjs tests/financial/order-status-expo.test.cjs
