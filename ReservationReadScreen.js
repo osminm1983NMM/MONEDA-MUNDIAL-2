@@ -19,10 +19,7 @@ export default function ReservationReadScreen({reader,actorId,isCurrentUser}){
   const active=()=>request.current===controller&&!controller.signal.aborted&&isCurrentUser(actorId);
   setBusy(true);setError(false);setData(null);
   try{
-   const [wallet,items]=await Promise.all([
-    reader.wallet(actorId,controller.signal),
-    reader.list(actorId,{limit:50},controller.signal)
-   ]);
+   const {wallet,items}=await reader.snapshot(actorId,controller.signal);
    if(active())setData({actorId,wallet,items});
   }catch{
    if(active()){setError(true);setData(null);}
@@ -44,7 +41,7 @@ export default function ReservationReadScreen({reader,actorId,isCurrentUser}){
    <Text style={styles.text}>Saldo total: {format(visible.wallet.total)}</Text>
    <Text style={styles.text}>Disponible: {format(visible.wallet.available)}</Text>
    <Text style={styles.text}>Reservado: {format(visible.wallet.reserved)}</Text>
-   <Text style={styles.warning}>Última consulta; el saldo puede cambiar. No autoriza operaciones.</Text>
+   <Text style={styles.warning}>Consultas de saldo e historial por separado; pueden cambiar. No autorizan operaciones.</Text>
    <Text style={styles.heading}>Reservas recientes (máximo 50)</Text>
    {visible.items.length===0&&<Text style={styles.text}>Sin reservas en esta consulta.</Text>}
    {visible.items.map(item=><View key={item.id} style={styles.entry}>
