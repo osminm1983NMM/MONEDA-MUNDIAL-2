@@ -1,0 +1,407 @@
+{
+  "scope": "Schema metadata only; synthetic fixture, not a backup",
+  "relations": [
+    {
+      "relname": "mwd_admin_roles",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "owner": "postgres",
+      "columns": [
+        {
+          "acl": null,
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "role",
+          "type": "text",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true
+        }
+      ],
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=r/postgres}",
+      "policies": [
+        {
+          "cmd": "r",
+          "name": "mwd_admin_roles_read_own",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(( SELECT auth.uid() AS uid) = user_id)",
+          "permissive": true
+        }
+      ]
+    },
+    {
+      "relname": "mwd_merchants",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "owner": "postgres",
+      "columns": [
+        {
+          "acl": null,
+          "name": "owner_user_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": "{authenticated=w/postgres}",
+          "name": "business_name",
+          "type": "text",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": "{authenticated=w/postgres}",
+          "name": "country_code",
+          "type": "text",
+          "default": "'HN'::text",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true
+        }
+      ],
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=ar/postgres}",
+      "policies": [
+        {
+          "cmd": "a",
+          "name": "mwd_merchants_insert_own",
+          "check": "(( SELECT auth.uid() AS uid) = owner_user_id)",
+          "roles": [
+            "authenticated"
+          ],
+          "using": null,
+          "permissive": true
+        },
+        {
+          "cmd": "r",
+          "name": "mwd_merchants_select_own",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(( SELECT auth.uid() AS uid) = owner_user_id)",
+          "permissive": true
+        },
+        {
+          "cmd": "w",
+          "name": "mwd_merchants_update_own",
+          "check": "(( SELECT auth.uid() AS uid) = owner_user_id)",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(( SELECT auth.uid() AS uid) = owner_user_id)",
+          "permissive": true
+        }
+      ]
+    },
+    {
+      "relname": "mwd_operations",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "owner": "postgres",
+      "columns": [
+        {
+          "acl": null,
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "actor_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "request_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "kind",
+          "type": "text",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "source_user_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "destination_user_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": false
+        },
+        {
+          "acl": null,
+          "name": "amount_cents",
+          "type": "bigint",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true
+        }
+      ],
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=r/postgres}",
+      "policies": [
+        {
+          "cmd": "r",
+          "name": "mwd_operations_read_participant",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "((( SELECT auth.uid() AS uid) = source_user_id) OR (( SELECT auth.uid() AS uid) = destination_user_id))",
+          "permissive": true
+        }
+      ]
+    },
+    {
+      "relname": "mwd_payment_requests",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "owner": "postgres",
+      "columns": [
+        {
+          "acl": null,
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "merchant_user_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "amount_cents",
+          "type": "bigint",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "currency_code",
+          "type": "text",
+          "default": "'MWD'::text",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "status",
+          "type": "text",
+          "default": "'pending'::text",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "description",
+          "type": "text",
+          "default": null,
+          "notnull": false
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true
+        }
+      ],
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=ar/postgres}",
+      "policies": [
+        {
+          "cmd": "a",
+          "name": "mwd_payment_requests_insert_merchant",
+          "check": "((( SELECT auth.uid() AS uid) = merchant_user_id) AND (status = 'pending'::text))",
+          "roles": [
+            "authenticated"
+          ],
+          "using": null,
+          "permissive": true
+        },
+        {
+          "cmd": "r",
+          "name": "mwd_payment_requests_select_merchant",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(( SELECT auth.uid() AS uid) = merchant_user_id)",
+          "permissive": true
+        }
+      ]
+    },
+    {
+      "relname": "mwd_profiles",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "owner": "postgres",
+      "columns": [
+        {
+          "acl": null,
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": "{authenticated=w/postgres}",
+          "name": "display_name",
+          "type": "text",
+          "default": "'Usuario MWD'::text",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true
+        }
+      ],
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=r/postgres}",
+      "policies": [
+        {
+          "cmd": "r",
+          "name": "mwd_profiles_read_own",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(( SELECT auth.uid() AS uid) = user_id)",
+          "permissive": true
+        },
+        {
+          "cmd": "w",
+          "name": "mwd_profiles_update_own",
+          "check": "(( SELECT auth.uid() AS uid) = user_id)",
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(( SELECT auth.uid() AS uid) = user_id)",
+          "permissive": true
+        }
+      ]
+    },
+    {
+      "relname": "mwd_wallets",
+      "relrowsecurity": true,
+      "relforcerowsecurity": false,
+      "owner": "postgres",
+      "columns": [
+        {
+          "acl": null,
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "account_code",
+          "type": "text",
+          "default": "('MWD-'::text || upper(substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 16)))",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "balance_cents",
+          "type": "bigint",
+          "default": "1000000",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "notnull": true
+        },
+        {
+          "acl": null,
+          "name": "reserved_cents",
+          "type": "bigint",
+          "default": "0",
+          "notnull": true
+        }
+      ],
+      "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=r/postgres}",
+      "policies": [
+        {
+          "cmd": "r",
+          "name": "mwd_wallets_read_own",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "using": "(( SELECT auth.uid() AS uid) = user_id)",
+          "permissive": true
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "mwd_partners_private.assert_owner",
+      "fingerprint": "13ca3a461f1e4973aa73ca7e60780ee5",
+      "definition": "CREATE OR REPLACE FUNCTION mwd_partners_private.assert_owner()\n RETURNS uuid\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare v_actor uuid := auth.uid();\nbegin\n  if v_actor is null or not mwd_pickup_private.has_live_reservation_session_v1() or not exists (\n    select 1 from public.mwd_admin_roles r\n    where r.user_id = v_actor and r.role = 'owner'\n  ) then\n    raise exception 'Acceso exclusivo del propietario'\n      using errcode = '42501';\n  end if;\n  return v_actor;\nend; $function$\n",
+      "acl": "{postgres=X/postgres}"
+    },
+    {
+      "name": "mwd_pickup_private.has_live_reservation_session_v1",
+      "fingerprint": "444c0074c04712edb97ae03cefafeb02",
+      "definition": "CREATE OR REPLACE FUNCTION mwd_pickup_private.has_live_reservation_session_v1()\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nDECLARE u uuid:=auth.uid(); j jsonb:=auth.jwt(); sid text;\nBEGIN\n IF u IS NULL OR j->>'role' IS DISTINCT FROM 'authenticated'\n OR j->>'is_anonymous' IS DISTINCT FROM 'false' THEN RETURN false; END IF;\n sid:=j->>'session_id';\n IF sid IS NULL OR sid !~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$' THEN RETURN false; END IF;\n RETURN EXISTS(SELECT 1 FROM auth.sessions s JOIN auth.users a ON a.id=s.user_id\n WHERE s.id=sid::uuid AND s.user_id=u AND (s.not_after IS NULL OR s.not_after>statement_timestamp())\n AND a.is_anonymous IS FALSE AND a.deleted_at IS NULL AND (a.banned_until IS NULL OR a.banned_until<=statement_timestamp()));\nEND $function$\n",
+      "acl": "{postgres=X/postgres}"
+    },
+    {
+      "name": "mwd_remittance_demo_private.assert_owner",
+      "fingerprint": "424cb87d668a9c4f346b435997c92431",
+      "definition": "CREATE OR REPLACE FUNCTION mwd_remittance_demo_private.assert_owner()\n RETURNS uuid\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare v_actor uuid := auth.uid();\nbegin\n  if v_actor is null or not mwd_pickup_private.has_live_reservation_session_v1() or not exists (\n    select 1 from public.mwd_admin_roles r\n    where r.user_id=v_actor and r.role='owner'\n  ) then\n    raise exception 'Acceso exclusivo del propietario a remesas ficticias'\n      using errcode='42501';\n  end if;\n  return v_actor;\nend; $function$\n",
+      "acl": "{postgres=X/postgres}"
+    },
+    {
+      "name": "public.mwd_transfer_demo",
+      "fingerprint": "a26969555d11f25086eb9574c46546af",
+      "definition": "CREATE OR REPLACE FUNCTION public.mwd_transfer_demo(p_recipient_code text, p_amount_cents bigint, p_request_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\ndeclare\n  v_actor uuid := auth.uid();\n  v_destination uuid;\n  v_locked integer;\n  v_balance bigint;\n  v_reserved bigint;\n  v_destination_balance bigint;\n  v_existing public.mwd_operations%rowtype;\n  v_operation_id uuid;\nbegin\n  if v_actor is null or not mwd_pickup_private.has_live_reservation_session_v1() then\n    raise exception 'Debes iniciar sesion' using errcode='42501';\n  end if;\n  if p_request_id is null or p_amount_cents is null\n    or p_amount_cents < 1 or p_amount_cents > 100000000 then\n    raise exception 'Solicitud o cantidad invalida';\n  end if;\n  if p_recipient_code is null or char_length(btrim(p_recipient_code)) > 40 then\n    raise exception 'Codigo de destino invalido';\n  end if;\n\n  select w.user_id into v_destination\n  from public.mwd_wallets w\n  where w.account_code = upper(btrim(p_recipient_code));\n  if v_destination is null or v_destination = v_actor then\n    raise exception 'Cuenta destinataria no disponible';\n  end if;\n\n  perform w.user_id from public.mwd_wallets w\n  where w.user_id in (v_actor, v_destination)\n  order by w.user_id for update;\n  get diagnostics v_locked = row_count;\n  if v_locked <> 2 then\n    raise exception 'Cuenta de prueba no disponible';\n  end if;\n\n  select * into v_existing from public.mwd_operations o\n  where o.actor_id = v_actor and o.request_id = p_request_id;\n  if found then\n    if v_existing.kind <> 'transfer' or v_existing.source_user_id <> v_actor\n      or v_existing.destination_user_id <> v_destination\n      or v_existing.amount_cents <> p_amount_cents then\n      raise exception 'Identificador ya usado para otra operacion';\n    end if;\n    select w.balance_cents into v_balance from public.mwd_wallets w where w.user_id = v_actor;\n    return jsonb_build_object('status', 'already_processed',\n      'operation_id', v_existing.id, 'balance_cents', v_balance);\n  end if;\n\n  select w.balance_cents, w.reserved_cents into v_balance, v_reserved from public.mwd_wallets w where w.user_id = v_actor;\n  select w.balance_cents into v_destination_balance\n    from public.mwd_wallets w where w.user_id = v_destination;\n  if v_balance - v_reserved < p_amount_cents then\n    raise exception 'Saldo ficticio disponible insuficiente';\n  end if;\n  if v_destination_balance > 100000000000 - p_amount_cents then\n    raise exception 'Limite de saldo ficticio alcanzado';\n  end if;\n\n  update public.mwd_wallets\n    set balance_cents = balance_cents - p_amount_cents\n    where user_id = v_actor;\n  update public.mwd_wallets\n    set balance_cents = balance_cents + p_amount_cents\n    where user_id = v_destination;\n\n  insert into public.mwd_operations\n    (actor_id, request_id, kind, source_user_id, destination_user_id, amount_cents)\n    values (v_actor, p_request_id, 'transfer', v_actor, v_destination, p_amount_cents)\n    returning id into v_operation_id;\n\n  return jsonb_build_object('status', 'ok',\n    'operation_id', v_operation_id, 'balance_cents', v_balance - p_amount_cents);\nend\n$function$\n",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}"
+    }
+  ]
+}
