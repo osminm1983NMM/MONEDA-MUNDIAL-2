@@ -1,0 +1,28 @@
+name: DEMO direct table session rehearsal
+on:
+  pull_request:
+    branches: [fix/demo-session-install-rollback-package-20261130]
+    paths: ['scripts/proposals/demo-direct-table-session-rehearsal.sql','scripts/tests/demo-direct-table-session-fixture.sql','.github/workflows/demo-direct-table-session.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-direct-table-session-20261130' && github.event.pull_request.base.sha == 'b5273984f0b06037a7ff681ddd4fe8ad09343db2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_rls_session_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute direct table regression
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -X -h 127.0.0.1 -U postgres -d mwd_rls_session_fixture -v ON_ERROR_STOP=1 -f scripts/tests/demo-direct-table-session-fixture.sql
