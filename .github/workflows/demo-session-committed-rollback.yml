@@ -1,0 +1,28 @@
+name: DEMO committed session rollback rehearsal
+on:
+  pull_request:
+    branches: [fix/demo-session-joint-rehearsal-20261130]
+    paths: ['scripts/proposals/demo-session-captured-rollback.sql','scripts/proposals/demo-session-install-preflight.sql','scripts/tests/demo-session-committed-rollback-fixture.sql','docs/demo-session-install-baseline.json','.github/workflows/demo-session-committed-rollback.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-session-install-rollback-package-20261130' && github.event.pull_request.base.sha == 'c45a6dc829277bf2a59771b65e6fb484f795f67f'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_joint_session_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test committed rollback and reinstall on disposable database
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -X -h 127.0.0.1 -U postgres -d mwd_joint_session_fixture -v ON_ERROR_STOP=1 -f scripts/tests/demo-session-committed-rollback-fixture.sql
