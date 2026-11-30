@@ -1,0 +1,28 @@
+name: DEMO final session reads rehearsal
+on:
+  pull_request:
+    branches: [fix/demo-pickup-live-session-20261130]
+    paths: ['scripts/proposals/demo-final-session-reads-rehearsal.sql','scripts/tests/demo-final-session-reads-fixture.sql','.github/workflows/demo-final-session-reads.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-final-session-reads-20261130' && github.event.pull_request.base.sha == 'a7c7f52b44331071ce95b2af5440edaa47d39cc9'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_reads_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute isolated reads regression
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -X -h 127.0.0.1 -U postgres -d mwd_reads_fixture -v ON_ERROR_STOP=1 -f scripts/tests/demo-final-session-reads-fixture.sql
