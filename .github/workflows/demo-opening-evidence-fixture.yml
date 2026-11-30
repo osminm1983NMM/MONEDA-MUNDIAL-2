@@ -1,0 +1,36 @@
+name: DEMO opening evidence isolated test
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths: ['scripts/audit/demo-opening-contemporaneous-evidence.sql','scripts/tests/demo-opening-evidence-fixture.sql','.github/workflows/demo-opening-evidence-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/demo-opening-evidence-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable_fixture_only
+          POSTGRES_DB: mwd_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate exact audit against four synthetic outcomes
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: disposable_fixture_only
+          PGDATABASE: mwd_fixture
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-opening-evidence-fixture.sql
+          psql -X -At -v ON_ERROR_STOP=1 -f scripts/audit/demo-opening-contemporaneous-evidence.sql > "$RUNNER_TEMP/actual.txt"
+          printf '%s\n' 'balance_not_reconciled|1' 'invalid_opening_journal|1' 'matching_opening_evidence|1' 'missing_opening_journal|1' > "$RUNNER_TEMP/expected.txt"
+          diff -u "$RUNNER_TEMP/expected.txt" "$RUNNER_TEMP/actual.txt"
