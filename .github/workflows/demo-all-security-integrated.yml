@@ -1,0 +1,37 @@
+name: DEMO all security integrated
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-all-security-integrated.yml'
+      - 'scripts/tests/demo-all-security-integrated-fixture.sql'
+permissions:
+  contents: read
+jobs:
+  integration:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: mwd_joint_session_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_joint_session_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run cross-package session and administration fixture
+        env:
+          MWD_DISPOSABLE_PG_CONTAINER: ${{ job.services.pg.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MWD_DISPOSABLE_PG_CONTAINER" =~ ^[a-f0-9]{12,64}$ ]]
+          docker exec "$MWD_DISPOSABLE_PG_CONTAINER" psql -X -U postgres -d mwd_joint_session_fixture -v ON_ERROR_STOP=1 -c "COMMENT ON DATABASE mwd_joint_session_fixture IS 'MWD_DISPOSABLE_ALL_SECURITY_20261130';"
+          docker exec -i "$MWD_DISPOSABLE_PG_CONTAINER" psql -X -U postgres -d mwd_joint_session_fixture -v ON_ERROR_STOP=1 < scripts/tests/demo-all-security-integrated-fixture.sql
