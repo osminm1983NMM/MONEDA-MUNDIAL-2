@@ -38,7 +38,7 @@ function device(storage, rpc) {
     },
     supabase: { rpc }, uniqueRequestId: () => requestId, refreshAccount: noop,
     setBusy: noop, setPendingOperation: noop, setPendingOperationRecoveryError: noop,
-    setSyncNotice: noop, setWallet: noop, setSyncing: noop, setAmount: noop, setRecipientCode: noop, setScreen: noop, message: noop,
+    setSyncNotice: noop, setWallet: noop, setOperations: noop, setAdminRole: noop, setSyncing: noop, setAmount: noop, setRecipientCode: noop, setScreen: noop, message: noop,
   });
   vm.runInContext(handlers, ctx);
   return ctx;
@@ -114,6 +114,12 @@ test('confirmed transfer followed by a failed refresh stays confirmed with balan
   });
   let notice;
   let reads = 0;
+  let wallet = { user_id: 'sender', balance_cents: 10000, reserved_cents: 0 };
+  let history = [{ id: 'previous-operation' }];
+  let adminRole = 'owner';
+  appContext.setWallet = value => { wallet = value; };
+  appContext.setOperations = value => { history = value; };
+  appContext.setAdminRole = value => { adminRole = value; };
   const failedRead = Promise.resolve({ error: { message: 'Disconnected' } });
   const table = {
     select() { return this; }, eq() { return this; }, or() { return this; }, order() { return this; },
@@ -129,6 +135,10 @@ test('confirmed transfer followed by a failed refresh stays confirmed with balan
   await appContext.recoverPendingOperation();
   assert.equal(reads, 3, 'The actual account read must run');
   assert.equal(notice, 'Operación confirmada. Saldo e historial pendientes de actualizar.');
+  assert.equal(wallet, null);
+  assert.ok(Array.isArray(history) && history.length === 0);
+  assert.equal(adminRole, null);
+  assert.equal(appContext.verifiedWalletRef.current, null);
   assert.equal(storage.size, 0);
   assert.equal(appContext.pendingRef.current, null);
 });
