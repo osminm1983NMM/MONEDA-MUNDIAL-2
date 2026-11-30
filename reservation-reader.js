@@ -25,12 +25,24 @@ function createReservationReader({client,enabled=false,isCurrentUser,getSessionR
    return parse(response?.data);
   },timeoutMs,signal);
  }
- return {
+ const api={
   wallet(actorId,signal){return read(actorId,'mwd_demo_reservation_wallet_v1',{},parseWallet,signal);},
   list(actorId,{limit=50,beforeAt=null,beforeId=null}={},signal){
    if(!Number.isInteger(limit)||limit<1||limit>100||((beforeAt===null)!==(beforeId===null)))throw Error('Invalid reservation page');
    return read(actorId,'mwd_demo_reservation_list_v1',{p_limit:limit,p_before_at:beforeAt,p_before_id:beforeId},x=>parseList(x,limit),signal);
+  },
+  async snapshot(actorId,signal){
+   const revision=getSessionRevision();
+   const limit=50;
+   const [wallet,items]=await Promise.all([api.wallet(actorId,signal),api.list(actorId,{limit},signal)]);
+   if(signal?.aborted||!isCurrentUser(actorId)||getSessionRevision()!==revision)throw Error('RESERVATION_SESSION_CHANGED');
+   const held=items.reduce((sum,item)=>sum+(item.status==='held'?item.amount:0),0);
+   // A full page may omit older holds. A short first page must reconcile exactly.
+   // Separate RPCs are not an atomic database snapshot; fail closed on visible conflicts.
+   if(held>wallet.reserved||(items.length<limit&&held!==wallet.reserved))throw Error('RESERVATION_READ_CONFLICT');
+   return {wallet,items};
   }
  };
+ return api;
 }
 module.exports={createReservationReader};
