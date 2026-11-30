@@ -1,0 +1,28 @@
+name: DEMO joint session transaction rehearsal
+on:
+  pull_request:
+    branches: [fix/demo-session-consolidated-gate-20261130]
+    paths: ['scripts/proposals/demo-joint-session-ddl.sql','scripts/tests/demo-joint-session-fixture.sql','.github/workflows/demo-joint-session.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-session-joint-rehearsal-20261130' && github.event.pull_request.base.sha == '239584bf7c1796e47a03ad66898755fd437dbf56'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_joint_session_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute joint transaction regression
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -X -h 127.0.0.1 -U postgres -d mwd_joint_session_fixture -v ON_ERROR_STOP=1 -f scripts/tests/demo-joint-session-fixture.sql
