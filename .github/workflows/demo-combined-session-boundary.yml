@@ -1,0 +1,28 @@
+name: DEMO combined session boundary rehearsal
+on:
+  pull_request:
+    branches: [fix/demo-direct-table-session-20261130]
+    paths: ['scripts/proposals/demo-combined-table-guard.sql','scripts/proposals/demo-combined-table-restore.sql','scripts/tests/demo-combined-session-boundary-fixture.sql','.github/workflows/demo-combined-session-boundary.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/demo-combined-session-boundary-20261130' && github.event.pull_request.base.sha == '659c44f14982904742a0990b5b2b3cf5e96c62e8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_joint_session_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute combined session and recovery regression
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -X -h 127.0.0.1 -U postgres -d mwd_joint_session_fixture -v ON_ERROR_STOP=1 -f scripts/tests/demo-combined-session-boundary-fixture.sql
