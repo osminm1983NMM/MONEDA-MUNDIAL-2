@@ -1,0 +1,21 @@
+name: DEMO private backup copy regression
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - 'scripts/verify-private-backup-copy.sh'
+      - 'scripts/tests/private-backup-copy.test.sh'
+      - '.github/workflows/demo-private-backup-copy.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check synthetic archive copy cases
+        run: bash scripts/tests/private-backup-copy.test.sh
