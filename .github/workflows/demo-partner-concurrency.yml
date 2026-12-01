@@ -1,0 +1,33 @@
+name: DEMO partner concurrency isolated differential
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-partner-concurrency.yml'
+      - 'scripts/proposals/demo-partner-concurrency-rehearsal.sql'
+      - 'scripts/tests/demo-partner-concurrency.py'
+permissions:
+  contents: read
+jobs:
+  differential:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare original and corrected partner functions
+        env:
+          MWD_DISPOSABLE_PG_CONTAINER: ${{ job.services.pg.id }}
+        run: python3 scripts/tests/demo-partner-concurrency.py

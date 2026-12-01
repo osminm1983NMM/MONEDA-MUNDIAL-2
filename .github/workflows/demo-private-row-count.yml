@@ -1,0 +1,75 @@
+name: DEMO private row count differential
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - 'scripts/count-private-copy-rows.awk'
+      - 'scripts/test-copy-counter.sh'
+      - 'scripts/restore-private-demo-android-partial.sh'
+      - '.github/workflows/demo-private-row-count.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare real custom archive to restored synthetic rows
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          umask 077
+          bash -n scripts/restore-private-demo-android-partial.sh
+          bash scripts/test-copy-counter.sh
+          work=$(mktemp -d)
+          cid=''
+          trap 'if [[ -n "$cid" ]]; then docker rm -f -v "$cid" >/dev/null 2>&1 || true; fi; rm -rf -- "$work"' EXIT
+          docker pull postgres:18
+          cid=$(docker run --pull never --detach --network none --env POSTGRES_HOST_AUTH_METHOD=trust postgres:18)
+          for i in {1..40}; do
+            if docker exec "$cid" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          db() { docker exec -i "$cid" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres "$@"; }
+          db -d postgres <<'SQL'
+          CREATE DATABASE source_fixture;
+          CREATE DATABASE target_fixture;
+          SQL
+          db -d source_fixture <<'SQL'
+          CREATE SCHEMA mwd_core;
+          CREATE SCHEMA vault;
+          CREATE TABLE public.wallets (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, note text);
+          INSERT INTO public.wallets(note) VALUES ('synthetic'), (E'line\nfeed'), (NULL), (E'\\.');
+          CREATE TABLE mwd_core.empty_table (id int);
+          CREATE TABLE vault.excluded_table (id int);
+          INSERT INTO vault.excluded_table VALUES (1);
+          SQL
+          docker exec "$cid" pg_dump -Fc -U postgres source_fixture > "$work/archive"
+          docker exec -i "$cid" pg_restore -l < "$work/archive" > "$work/toc"
+          awk '!/[[:space:]](vault|supabase_vault)([[:space:]]|$)/' "$work/toc" > "$work/selected"
+          docker cp "$work/selected" "$cid:/tmp/mwd-selected"
+          docker exec -i "$cid" pg_restore -U postgres -d target_fixture -L /tmp/mwd-selected --exit-on-error --single-transaction --no-publications --no-subscriptions < "$work/archive"
+          docker exec -i "$cid" pg_restore --data-only -L /tmp/mwd-selected --file=- < "$work/archive" | awk -f scripts/count-private-copy-rows.awk | sort > "$work/expected"
+          awk '$4=="TABLE" && $5=="DATA" {print $6 "." $7}' "$work/selected" | sort > "$work/relations"
+          cut -f1 "$work/expected" | cmp - "$work/relations"
+          printf '%s\n' $'mwd_core.empty_table\t0' $'public.wallets\t4' | cmp - "$work/expected"
+          counts() {
+            while IFS=$'\t' read -r relation expected; do
+              [[ "$relation" =~ ^[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*$ ]]
+              schema=${relation%%.*}; table=${relation#*.}
+              count=$(db -d target_fixture -c "SELECT count(*) FROM ONLY \"$schema\".\"$table\";" </dev/null)
+              printf '%s\t%s\n' "$relation" "$count"
+            done < "$work/expected"
+          }
+          counts > "$work/actual"
+          cmp "$work/expected" "$work/actual"
+          echo 'PASS: selected archive counts match restored rows, empty relations and escaped values'
+          db -d target_fixture -c "DELETE FROM public.wallets WHERE id=1;"
+          counts > "$work/actual"
+          if cmp -s "$work/expected" "$work/actual"; then echo 'FAIL: missing row not detected'; exit 1; fi
+          echo 'PASS: missing restored row detected'

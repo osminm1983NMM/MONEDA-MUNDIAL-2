@@ -1,0 +1,24 @@
+name: DEMO Android receipt history contract
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-receipt-history-client.yml'
+      - 'scripts/proposals/merchant-receipt-history-client.cjs'
+      - 'scripts/tests/merchant-receipt-history-client.test.cjs'
+permissions:
+  contents: read
+jobs:
+  contract:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test receipt history contract
+        run: node --test scripts/tests/merchant-receipt-history-client.test.cjs

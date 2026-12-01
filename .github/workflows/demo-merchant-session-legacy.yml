@@ -1,0 +1,43 @@
+name: DEMO merchant session and legacy receipts
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-merchant-session-legacy.yml'
+      - 'scripts/tests/demo-merchant-session-legacy-fixture.sql'
+      - 'scripts/proposals/demo-merchant-session-legacy-rehearsal.sql'
+      - 'scripts/proposals/demo-reservation-session-guard.sql'
+permissions:
+  contents: read
+jobs:
+  integration:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: mwd_merchant_session_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_merchant_session_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify isolated merchant session and legacy receipt behavior
+        env:
+          MWD_DISPOSABLE_PG_CONTAINER: ${{ job.services.pg.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MWD_DISPOSABLE_PG_CONTAINER" =~ ^[a-f0-9]{12,64}$ ]]
+          docker exec "$MWD_DISPOSABLE_PG_CONTAINER" psql -X -U postgres -d mwd_merchant_session_fixture -v ON_ERROR_STOP=1 -c "COMMENT ON DATABASE mwd_merchant_session_fixture IS 'MWD_DISPOSABLE_MERCHANT_SESSION_20261130';"
+          docker exec "$MWD_DISPOSABLE_PG_CONTAINER" mkdir -p /tmp/mwd-fixture/scripts/tests /tmp/mwd-fixture/scripts/proposals
+          docker cp scripts/tests/demo-merchant-session-legacy-fixture.sql "$MWD_DISPOSABLE_PG_CONTAINER":/tmp/mwd-fixture/scripts/tests/
+          docker cp scripts/proposals/demo-merchant-session-legacy-rehearsal.sql "$MWD_DISPOSABLE_PG_CONTAINER":/tmp/mwd-fixture/scripts/proposals/
+          docker cp scripts/proposals/demo-reservation-session-guard.sql "$MWD_DISPOSABLE_PG_CONTAINER":/tmp/mwd-fixture/scripts/proposals/
+          docker exec "$MWD_DISPOSABLE_PG_CONTAINER" psql -X -U postgres -d mwd_merchant_session_fixture -v ON_ERROR_STOP=1 -f /tmp/mwd-fixture/scripts/tests/demo-merchant-session-legacy-fixture.sql

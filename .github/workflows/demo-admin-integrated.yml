@@ -1,0 +1,34 @@
+name: DEMO integrated administrative security
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-admin-integrated.yml'
+      - 'scripts/tests/demo-admin-integrated.py'
+      - 'scripts/proposals/demo-partner-concurrency-rehearsal.sql'
+      - 'scripts/proposals/demo-pickup-expiry-clock-rehearsal.sql'
+permissions:
+  contents: read
+jobs:
+  integration:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate integrated administrative functions
+        env:
+          MWD_DISPOSABLE_PG_CONTAINER: ${{ job.services.pg.id }}
+        run: python3 scripts/tests/demo-admin-integrated.py

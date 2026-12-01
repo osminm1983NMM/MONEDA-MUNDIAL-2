@@ -1,0 +1,46 @@
+name: DEMO merchant ledger session replay
+on:
+  pull_request:
+    branches: [build/lab-final-privacy-candidate-20261130]
+    paths:
+      - '.github/workflows/demo-merchant-session-ledger-replay.yml'
+      - 'tests/sql/demo-merchant-session-ledger-replay.sql'
+      - 'scripts/build-isolated-demo-sql.cjs'
+      - 'database/replay/**'
+permissions:
+  contents: read
+jobs:
+  ledger:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'audit/rpc-semantic-checkpoint-20261130'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      pg:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: mwd_demo_isolated
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_demo_isolated"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reconstruct disposable database and validate merchant ledger
+        env:
+          MWD_DISPOSABLE_PG_CONTAINER: ${{ job.services.pg.id }}
+        run: |
+          set -euo pipefail
+          [[ "$MWD_DISPOSABLE_PG_CONTAINER" =~ ^[a-f0-9]{12,64}$ ]]
+          db() { docker exec -i "$MWD_DISPOSABLE_PG_CONTAINER" psql -X -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 "$@"; }
+          db -c "COMMENT ON DATABASE mwd_demo_isolated IS 'MWD_DISPOSABLE_CONCURRENCY_TEST_ONLY';"
+          node scripts/build-isolated-demo-sql.cjs > "$RUNNER_TEMP/replay.sql"
+          db < "$RUNNER_TEMP/replay.sql"
+          db < tests/sql/prepare-disposable-concurrency-fixtures.sql
+          db < tests/sql/demo-merchant-session-ledger-replay.sql
