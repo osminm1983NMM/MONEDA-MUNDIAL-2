@@ -1,0 +1,66 @@
+'use strict';
+// Offline comparator; snapshots contain private digests, never commit them.
+// Labels and recovery points are operator assertions, not authenticated provenance.
+// PASS is only equality of these controls, not proof of a backup or functional login.
+function compare(source, restored) {
+  const fail = message => { throw new Error(message); };
+  const count = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+  const hex = (v,n) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);
+  const checks = ['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'];
+  const metadata = ['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'];
+  function normalize(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object' || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point');
+    const out = new Map();
+    function add(key, value) { if (out.has(key)) fail('Duplicate result key'); out.set(key, JSON.stringify(value)); }
+    if (!Array.isArray(snapshot.structure) || snapshot.structure.length === 0 || !Array.isArray(snapshot.data) || snapshot.data.length !== 42 || !Array.isArray(snapshot.security) || snapshot.security.length !== 12) fail('Incomplete snapshot');
+    for (const row of snapshot.structure) {
+      if (!row || typeof row.schema_name !== 'string' || !['relation','column','constraint','index','routine','policy'].includes(row.kind) || !count(row.object_count) || row.object_count===0 || !hex(row.comparison_digest,32)) fail('Invalid structure row');
+      add('structure:'+row.schema_name+':'+row.kind,[row.object_count,row.comparison_digest]);
+    }
+    if (!out.has('structure:public:relation') || !out.has('structure:mwd_finance_private:relation')) fail('Missing critical schemas');
+    for (const row of snapshot.data) {
+      if (!row || typeof row.table_name !== 'string' || !/^(public|mwd_[a-z_]+)\.[a-z_][a-z0-9_]*$/.test(row.table_name) || !count(row.row_count) || !hex(row.comparison_digest,64)) fail('Invalid data row');
+      add('data:'+row.table_name,[row.row_count,row.comparison_digest]);
+    }
+    for (const table of ['public.mwd_wallets','public.mwd_operations','mwd_finance_private.ledger_entries','mwd_swap_private.demo_conversions']) if (!out.has('data:'+table)) fail('Missing critical table');
+    for (const row of snapshot.security) {
+      if (!row || !count(row.object_count)) fail('Invalid security row');
+      if (row.category==='integrity' && checks.includes(row.item)) {
+        if (row.issues!==0 || row.comparison_digest!==null || (row.item!=='storage_objects' && row.object_count===0)) fail('Integrity gate failed');
+        add('integrity:'+row.item,[row.object_count,row.issues]);
+      } else if (row.category==='metadata' && metadata.includes(row.item) && row.issues===null && hex(row.comparison_digest,64) && row.object_count>0) {
+        add('metadata:'+row.item,[row.object_count,row.comparison_digest]);
+      } else fail('Invalid security result');
+    }
+    for (const name of checks) if (!out.has('integrity:'+name)) fail('Missing integrity check');
+    for (const name of metadata) if (!out.has('metadata:'+name)) fail('Missing metadata check');
+    return out;
+  }
+  if (!source || !restored || source===restored || source.recoveryPoint!==restored.recoveryPoint || source.environment!=='source' || restored.environment!=='isolated_restore') fail('Distinct source and isolated restore at same declared recovery point required');
+  const a=normalize(source), b=normalize(restored);
+  const keys=new Set([...a.keys(),...b.keys()]);
+  const differences=[...keys].filter(k=>a.get(k)!==b.get(k)).sort();
+  return {pass:differences.length===0,compared:keys.size,differences};
+}
+function selfTest(){
+  const h='a'.repeat(64);
+  const source={environment:'source',recoveryPoint:'fixture-1',structure:[{schema_name:'public',kind:'relation',object_count:6,comparison_digest:h.slice(0,32)},{schema_name:'mwd_finance_private',kind:'relation',object_count:8,comparison_digest:h.slice(0,32)}],data:['public.mwd_wallets','public.mwd_operations','mwd_finance_private.ledger_entries','mwd_swap_private.demo_conversions',...Array.from({length:38},(_,i)=>'public.fixture_'+i)].map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:null})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
+  const fresh=()=>({...JSON.parse(JSON.stringify(source)),environment:'isolated_restore'});
+  function assert(v){if(!v)throw Error('Self-test failed');}
+  function rejected(mutate){const b=fresh();mutate(b);try{compare(source,b);}catch{return true;}return false;}
+  assert(compare(source,fresh()).pass);
+  let b=fresh();b.data.reverse();assert(compare(source,b).pass);
+  b=fresh();b.data[0].comparison_digest='b'.repeat(64);assert(!compare(source,b).pass);
+  b=fresh();b.data[0].row_count=2;assert(!compare(source,b).pass);
+  assert(rejected(b=>b.data.pop()));
+  assert(rejected(b=>b.data[1]=b.data[0]));
+  assert(rejected(b=>b.security[0].issues=1));
+  assert(rejected(b=>b.security.pop()));
+  assert(rejected(b=>b.environment='source'));
+  assert(rejected(b=>b.recoveryPoint='other'));
+  assert(rejected(b=>b.structure=[]));
+  assert(rejected(b=>b.data[0].comparison_digest=''));
+  return 12;
+}
+if(require.main===module){try{const args=process.argv.slice(2);if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}else{if(args.length!==2)throw Error('Usage: node compare-demo-restore.cjs source.json restored.json');const fs=require('node:fs');if(fs.realpathSync(args[0])===fs.realpathSync(args[1]))throw Error('Distinct files required');const r=compare(...args.map(p=>JSON.parse(fs.readFileSync(p,'utf8'))));console.log(JSON.stringify(r,null,2));if(!r.pass)process.exitCode=1;}}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
+module.exports={compare,selfTest};
