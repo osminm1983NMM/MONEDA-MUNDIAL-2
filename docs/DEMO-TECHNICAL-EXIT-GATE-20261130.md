@@ -12,11 +12,19 @@
 | Ensayo transaccional y reversión, 25 referencias y seis relaciones coincidentes | [46454748479](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46454748479) |
 | Vencimiento de conversiones, independiente del paquete comercial | [46206487901](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46206487901), [46207253298](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46207253298) |
 
-## Siguiente condición obligatoria, no satisfecha
+## Estado de recuperación — 30/11/2026, hora local
 
-El conector disponible no ofrece una acción para listar/descargar backups o restaurarlos en otra base; restore_project no acredita restauración de datos. No crear proyectos o ramas de pago sin autorización. No restaurar sobre la base DEMO compartida. El propietario debe verificar la disponibilidad de un backup en el panel privado de Supabase, o disponer de una exportación lógica privada autorizada. No solicitar contraseñas, tokens, cadenas de conexión ni archivos con datos por chat o GitHub.
+- [x] Panel del titular: plan Free sin respaldo programado incluido; no se autorizó upgrade.
+- [x] Exportación lógica custom privada cifrada, TOC legible y coincidencia de digest tras descifrado, según terminal del titular.
+- [x] Segunda copia cifrada en Descargas y comparación binaria correcta, ambas en el mismo teléfono.
+- [x] Restauración transaccional parcial en PostgreSQL 18.2 privado: Vault, publicaciones y suscripciones excluidos, event triggers deshabilitados y roles sustitutos. No equivale a recuperación integral.
+- [x] Seis casos sintéticos del contador de registros aprobados en [CI 46558914605](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46558914605); el ensayo diferencial posterior falló por consumo de stdin en el bucle. Corregido en [49c17d5](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/commit/49c17d501b6ceab1379bee8bc994a661fceb84a7); resultado nuevo pendiente de confirmar.
+- [ ] Custodia cifrada independiente del teléfono y verificación privada de copia.
+- [ ] Confirmar rotación de cualquier credencial expuesta y, si se expuso la frase de cifrado, proteger una nueva copia con una frase distinta.
+- [ ] Recuperación integral en estación privada compatible con PostgreSQL 17 y las extensiones reales; cotejo de datos, permisos, roles, Auth, Storage y dependencias. El cotejo de cantidades con el archivo detecta omisiones, no certifica valores ni completitud respecto de la fuente.
+- [ ] Autorización específica y ventana de instalación DEMO.
 
-Registrar privadamente fecha UTC del respaldo, alcance (esquemas y datos, Auth, roles y configuración aplicable), mecanismo de restauración, comprobación de integridad y resultado de restauración en instancia aislada. Registrar aquí solo estado y evidencia no sensible. La captura de catálogo y los fixtures sintéticos no equivalen a un respaldo completo.
+El conector no proporciona exportación o restauración integral de datos. No subir archivos, secretos, hashes privados ni valores al repositorio, ni crear infraestructura de pago. No volver a solicitar consulta de Backups, exportación o restauración parcial por rutina. Mantener el origen intacto. Referencia de estado: [incidencia 81](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/issues/81).
 
 ## Orden de cierre
 
