@@ -4,6 +4,8 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 root="$HOME/mwd-restore-test"
+counter="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/count-private-copy-rows.awk"
+[[ -r "$counter" ]] || { echo 'FAIL: private row counter missing'; exit 2; }
 [[ -d "$root/data" && -S "$root/.s.PGSQL.55432" ]] || { echo 'FAIL: local test server not ready'; exit 2; }
 for var in $(compgen -v PG || true); do unset "$var"; done
 local_args=(-h "$root" -p 55432 -U postgres -w)
@@ -21,7 +23,7 @@ cleanup() {
     if ! dropdb "${local_args[@]}" "$testdb" >/dev/null 2>&1; then echo 'WARNING: private test DB cleanup failed'; fi
   fi
   if ! pg_ctl -D "$root/data" -m fast -w stop >/dev/null 2>&1; then echo 'WARNING: local server stop failed'; fi
-  rm -f -- "$work/toc" "$work/selected" "$work/restore.log"
+  rm -f -- "$work/toc" "$work/selected" "$work/restore.log" "$work/expected" "$work/actual" "$work/toc-relations" "$work/expected-relations"
   rmdir -- "$work" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -61,6 +63,28 @@ if ! gpg --pinentry-mode loopback --no-symkey-cache --decrypt "${files[0]}" | pg
   echo 'No full restore approval. Original encrypted archive untouched.'
   exit 1
 fi
+# Read only data entries from the identical selected archive, not a later hosted snapshot.
+echo 'Comparing restored row counts to the encrypted archive. Enter backup passphrase if prompted.'
+if ! gpg --pinentry-mode loopback --no-symkey-cache --decrypt "${files[0]}" | pg_restore --data-only -L "$work/selected" --file=- 2>"$work/restore.log" | awk -f "$counter" | sort > "$work/expected"; then
+  echo 'FAIL: archive row counter or decryption'; exit 1
+fi
+# Require exact relation coverage against selected TABLE DATA entries; fail on unsupported names.
+awk '$4=="TABLE" && $5=="DATA" {
+  if ($6 !~ /^[a-z_][a-z_0-9]*$/ || $7 !~ /^[a-z_][a-z_0-9]*$/) {bad=1; exit 2}
+  print $6 "." $7; n++
+} END {if (bad || !n) exit 2}' "$work/selected" | sort > "$work/toc-relations"
+cut -f1 "$work/expected" > "$work/expected-relations"
+cmp -s "$work/toc-relations" "$work/expected-relations" || { echo 'FAIL: archive table coverage mismatch'; exit 1; }
+: > "$work/actual"
+while IFS=$'\t' read -r relation expected; do
+  [[ "$relation" =~ ^[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*$ && "$expected" =~ ^[0-9]+$ ]] || { echo 'FAIL: unsupported table/count'; exit 1; }
+  schema=${relation%%.*}; table=${relation#*.}
+  count=$(psql "${local_args[@]}" -X -qAt -v ON_ERROR_STOP=1 -d "$testdb" -c "SELECT count(*) FROM ONLY \"$schema\".\"$table\";" 2>"$work/restore.log") || { echo 'FAIL: restored table count'; exit 1; }
+  [[ "$count" =~ ^[0-9]+$ ]] || { echo 'FAIL: unexpected count'; exit 1; }
+  printf '%s\t%s\n' "$relation" "$count" >> "$work/actual"
+done < "$work/expected"
+cmp -s "$work/expected" "$work/actual" || { echo 'FAIL: restored row counts differ from archive'; exit 1; }
+printf 'PASS: ARCHIVE ROW COUNTS MATCH (%s selected relations)\n' "$(wc -l < "$work/expected" | tr -d '[:space:]')"
 psql "${local_args[@]}" -X -qAt -v ON_ERROR_STOP=1 -d "$testdb" -c "SELECT schemaname,count(*) FROM pg_tables WHERE schemaname IN ('auth','storage','public','supabase_migrations','realtime') OR schemaname LIKE 'mwd_%' GROUP BY schemaname ORDER BY schemaname;"
-echo 'PASS: PARTIAL LOCAL RESTORE (Vault and publications/subscriptions excluded; event triggers disabled, role attributes, managed Auth/Storage and data completeness not certified).'
+echo 'PASS: PARTIAL LOCAL RESTORE (Vault and publications/subscriptions excluded; event triggers disabled, role attributes, managed Auth/Storage and full source data completeness not certified).'
 echo 'Disposable database will be removed and local server stopped. Encrypted backups unchanged.'
