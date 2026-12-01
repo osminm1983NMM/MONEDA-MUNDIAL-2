@@ -1,4 +1,5 @@
 'use strict';
+const {validPortfolio}=require('./digital-coin-portfolio-contract.cjs');
 // Internal read-only portfolio projection. No HTTP endpoint, identity verification,
 // live assets, pricing, or custody. Trusted caller must supply verified actor.
 function readDigitalCoinPortfolio({environment,ledger,verifiedActor}={}){
@@ -28,6 +29,8 @@ function readDigitalCoinPortfolio({environment,ledger,verifiedActor}={}){
  for(const x of p.digital.redemptions.filter(x=>x?.owner===verifiedActor&&x.state==='awaiting_payout')){
   if(!units(x.amountMinor))fail('INVALID_SNAPSHOT');pending+=BigInt(x.amountMinor);
  }
- return {mode:'sandbox',assets:[digital,coin],pendingRedemptionUsdMinor:String(pending),conversions};
+ const result={mode:'sandbox',assets:[digital,coin],pendingRedemptionUsdMinor:String(pending),conversions};
+ if(!validPortfolio(result))fail('INVALID_SNAPSHOT');
+ return result;
 }
 module.exports={readDigitalCoinPortfolio};
