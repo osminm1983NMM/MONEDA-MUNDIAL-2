@@ -1,0 +1,84 @@
+'use strict';
+// Local operator tool. Read-only, one repeatable-read transaction per capture.
+// Keep snapshots outside Git. Use configured PostgreSQL service definitions and local credential store.
+// A common recovery-point label is not proof of a shared snapshot: freeze writes during source export.
+function buildSql(scripts) {
+  const names=['structure','data','security'];
+  return 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path = pg_catalog;\nSET LOCAL timezone = \'UTC\';\nSET LOCAL datestyle = \'ISO, YMD\';\nSET LOCAL intervalstyle = \'iso_8601\';\nSET LOCAL extra_float_digits = 3;\nSET LOCAL bytea_output = \'hex\';\n'+names.map(n=>{
+    const s=scripts[n];
+    if((s.match(/^BEGIN (?:ISOLATION LEVEL REPEATABLE READ )?READ ONLY;$/gm)||[]).length!==1 || !/\nCOMMIT;\s*$/.test(s)) throw Error('Unexpected SQL wrapper');
+    const body=s.replace(/^BEGIN (?:ISOLATION LEVEL REPEATABLE READ )?READ ONLY;\r?$/m,'').replace(/\nCOMMIT;\s*$/,'');
+    return '\\echo MWD_SECTION_'+n+'\n'+body+'\n';
+  }).join('')+'\\echo MWD_SECTION_end\nCOMMIT;\n';
+}
+function parse(raw,expected) {
+  const headers={structure:'schema_name,kind,object_count,comparison_digest',data:'table_name,row_count,comparison_digest',security:'category,item,object_count,issues,comparison_digest'};
+  const sections={structure:[],data:[],security:[]};
+  const order=['structure','data','security','end'];
+  let next=0, current=null, header=false;
+  const num=x=>{if(!/^(0|[1-9][0-9]*)$/.test(x)||!Number.isSafeInteger(Number(x)))throw Error('Invalid count');return Number(x);};
+  for(const line of raw.split(/\r?\n/)){
+    if(!line)continue;
+    if(line.startsWith('MWD_SECTION_')){
+      if(current&&current!=='end'&&!header)throw Error('Missing header');
+      current=line.slice(12);
+      if(current!==order[next++])throw Error('Unexpected result section');
+      header=false;continue;
+    }
+    if(!current||current==='end')throw Error('Unexpected result output');
+    if(!header){if(line!==headers[current])throw Error('Unexpected result header');header=true;continue;}
+    const v=line.split(',');
+    if(current==='structure'){
+      if(v.length!==4||!(/^[a-z_][a-z0-9_]*$/.test(v[0])&&/^[a-z_]+$/.test(v[1])&&/^[a-f0-9]{32}$/.test(v[3])))throw Error('Malformed structure row');
+      sections.structure.push({schema_name:v[0],kind:v[1],object_count:num(v[2]),comparison_digest:v[3]});
+    }else if(current==='data'){
+      if(v.length!==3||!/^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(v[0])||!/^[a-f0-9]{64}$/.test(v[2]))throw Error('Malformed data row');
+      sections.data.push({table_name:v[0],row_count:num(v[1]),comparison_digest:v[2]});
+    }else{
+      if(v.length!==5||!/^[a-z_]+$/.test(v[0])||!/^[a-z_]+$/.test(v[1])||!(v[4]===''||/^[a-f0-9]{64}$/.test(v[4])))throw Error('Malformed security row');
+      sections.security.push({category:v[0],item:v[1],object_count:num(v[2]),issues:v[3]===''?null:num(v[3]),comparison_digest:v[4]||null});
+    }
+  }
+  if(next!==4||sections.structure.length===0||sections.security.length!==12||expected.length!==42||new Set(expected).size!==42||JSON.stringify(sections.data.map(x=>x.table_name).sort())!==JSON.stringify([...expected].sort()))throw Error('Incomplete result inventory');
+  return sections;
+}
+function selfTest(){
+ const h='a'.repeat(64), tables=Array.from({length:42},(_,i)=>'public.fixture_'+i);
+ const raw='MWD_SECTION_structure\nschema_name,kind,object_count,comparison_digest\npublic,relation,6,'+h.slice(0,32)+'\nMWD_SECTION_data\ntable_name,row_count,comparison_digest\n'+tables.map(t=>t+',1,'+h).join('\n')+'\nMWD_SECTION_security\ncategory,item,object_count,issues,comparison_digest\n'+Array.from({length:12},(_,i)=>'integrity,fixture,1,0,').join('\n')+'\nMWD_SECTION_end\n';
+ let checks=0;
+ function assert(v){if(!v)throw Error('Self-test failed');checks++;}
+ function rejects(s,e=tables){try{parse(s,e);}catch{return true;}return false;}
+ assert(parse(raw,tables).data.length===42);
+ assert(rejects(raw.replace('MWD_SECTION_end','')));
+ assert(rejects(raw.replace(tables[0]+',1,',tables[1]+',1,')));
+ assert(rejects(raw.replace(tables[0]+',1,',tables[0]+',-1,')));
+ assert(rejects(raw.replace('schema_name,kind','invalid,kind')));
+ assert(rejects(raw,tables.slice(1)));
+ assert(rejects(raw.replace('MWD_SECTION_data','MWD_SECTION_security')));
+ const fixture='BEGIN READ ONLY;\nSELECT 1;\nCOMMIT;\n';
+ const sql=buildSql({structure:fixture,data:fixture,security:fixture});
+ assert((sql.match(/^BEGIN /gm)||[]).length===1&&(sql.match(/^COMMIT;/gm)||[]).length===1);
+ return checks;
+}
+if(require.main===module){try{
+ const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
+ const args=process.argv.slice(2);
+ if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}
+ else{
+  const [environment,recoveryPoint,output]=args;
+  if(args.length!==3||!['source','isolated_restore'].includes(environment)||!recoveryPoint||!output)throw Error('Usage: node capture-demo-restore.cjs source|isolated_restore recovery-point private-output.json');
+  const root=fs.realpathSync(path.join(__dirname,'..'));
+  const parent=fs.realpathSync(path.dirname(path.resolve(output)));
+  const relative=path.relative(root,parent);
+  if(relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative)))throw Error('Output must be outside repository');
+  const scripts=Object.fromEntries(['structure','data','security'].map(n=>[n,fs.readFileSync(path.join(__dirname,'audit','demo-restore-'+n+'-comparison.sql'),'utf8')]));
+  const expected=[...scripts.data.matchAll(/SELECT '([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)' AS table_name/g)].map(m=>m[1]);
+  const service=environment==='source'?'mwd_demo_source':'mwd_demo_isolated_restore';
+  const r=cp.spawnSync('psql',['-X','-q','--csv','--no-password','-v','ON_ERROR_STOP=1','--dbname=service='+service],{input:buildSql(scripts),encoding:'utf8',maxBuffer:8*1024*1024,timeout:120000});
+  if(r.error||r.status!==0)throw Error('psql capture failed; inspect connection and SQL privately');
+  const snapshot={environment,recoveryPoint,...parse(r.stdout,expected)};
+  fs.writeFileSync(path.join(parent,path.basename(output)),JSON.stringify(snapshot,null,2)+'\n',{flag:'wx',mode:0o600});
+  console.log('Capture complete; keep snapshot private. This is not a database backup.');
+ }
+}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
+module.exports={buildSql,parse,selfTest};
