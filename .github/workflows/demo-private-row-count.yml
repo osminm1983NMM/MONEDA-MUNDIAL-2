@@ -62,7 +62,7 @@ jobs:
             while IFS=$'\t' read -r relation expected; do
               [[ "$relation" =~ ^[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*$ ]]
               schema=${relation%%.*}; table=${relation#*.}
-              count=$(db -d target_fixture -c "SELECT count(*) FROM ONLY \"$schema\".\"$table\";")
+              count=$(db -d target_fixture -c "SELECT count(*) FROM ONLY \"$schema\".\"$table\";" </dev/null)
               printf '%s\t%s\n' "$relation" "$count"
             done < "$work/expected"
           }
