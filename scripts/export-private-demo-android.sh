@@ -18,11 +18,9 @@ read -r -p 'User: ' dbuser
 [[ "$dbuser" =~ ^postgres[.][a-z0-9]+$ ]] || { echo 'Expected project-specific postgres pooler user.' >&2; exit 2; }
 read -r -p 'Confirm this is the DEMO project, not financial LAB or production (type DEMO): ' confirm
 [[ "$confirm" == DEMO ]] || exit 2
-ca=""
-for candidate in "${PREFIX:-/nonexistent}/etc/tls/cert.pem" "${PREFIX:-/nonexistent}/etc/tls/certs/ca-certificates.crt" /etc/ssl/certs/ca-certificates.crt; do
-  if [[ -r "$candidate" && -s "$candidate" ]]; then ca=$candidate; break; fi
-done
-[[ -n "$ca" ]] || { echo 'Trusted local CA bundle missing. Do not disable certificate checks.' >&2; exit 2; }
+# Use the certificate obtained directly from the authenticated DEMO dashboard.
+ca="$HOME/supabase-ca.crt"
+[[ -f "$ca" && ! -L "$ca" && -r "$ca" && -s "$ca" ]] || { echo 'Copy the official project CA to ~/supabase-ca.crt first. Do not disable TLS verification.' >&2; exit 2; }
 dir="$HOME/mwd-private-backups"
 mkdir -p -- "$dir"
 [[ ! -L "$dir" ]] || exit 2
@@ -39,10 +37,10 @@ pg_dump -h "$host" -p 5432 -U "$dbuser" -d postgres -W -Fc --file="$work/archive
 pg_restore --list "$work/archive.dump" >/dev/null
 printf 'Choose a strong encryption passphrase at the GPG prompt. Keep it separately.\n'
 export GPG_TTY="$(tty)"
-gpg --symmetric --cipher-algo AES256 --output "$work/archive.dump.gpg" "$work/archive.dump"
+gpg --pinentry-mode loopback --no-symkey-cache --symmetric --cipher-algo AES256 --output "$work/archive.dump.gpg" "$work/archive.dump"
 [[ -s "$work/archive.dump.gpg" ]] || exit 1
 original_hash=$(sha256sum < "$work/archive.dump" | cut -d ' ' -f 1)
-decoded_hash=$(gpg --decrypt "$work/archive.dump.gpg" | sha256sum | cut -d ' ' -f 1)
+decoded_hash=$(gpg --pinentry-mode loopback --no-symkey-cache --decrypt "$work/archive.dump.gpg" | sha256sum | cut -d ' ' -f 1)
 [[ "$original_hash" == "$decoded_hash" ]] || { echo 'Encrypted round trip mismatch.' >&2; exit 1; }
 name="DEMO-$(date -u +%Y%m%dT%H%M%SZ)-${work##*.}.dump.gpg"
 mv -- "$work/archive.dump.gpg" "$dir/$name"
