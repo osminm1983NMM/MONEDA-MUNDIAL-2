@@ -1,12 +1,17 @@
 # Procedimiento privado de aceptación del respaldo DEMO
 
-Estado inicial: PENDIENTE. Este documento no registra un respaldo existente ni autoriza restauración o instalación. Complementa DEMO-TECHNICAL-EXIT-GATE-20261130.md y el verificador sintético aprobado en CI 46455600311.
+Estado actualizado: exportación lógica cifrada y restauración local parcial verificadas por evidencia del titular. Recuperación integral y custodia independiente pendientes. Complementa DEMO-TECHNICAL-EXIT-GATE-20261130.md.
 
-## 1. Intervención mínima del titular
-- En una computadora privada, abrir https://supabase.com/dashboard, seleccionar exclusivamente el proyecto DEMO y entrar a Database > Backups. Revisar fecha y tipo del respaldo disponible, sin pulsar Restore, activar PITR, cambiar plan ni crear proyectos.
-- Si no hay copia disponible, registrar «no disponible». Si existe, registrar solamente fecha UTC y tipo (físico, lógico o PITR). No enviar capturas con identificadores, claves, usuarios, URLs de conexión ni archivos.
-- Las copias físicas gestionadas no son archivos pg_dump. Para ellas, utilizar únicamente el procedimiento oficial de restauración en un destino nuevo aislado, previa autorización de costo. Nunca restaurar sobre el proyecto de origen.
-- Una exportación lógica privada requiere autorización y estación segura; no usar CI ni subirla a GitHub. El formato personalizado de pg_dump es el único admitido por el verificador existente. No intentar pasar un SQL plano o respaldo físico a ese script.
+## 1. Intervención mínima del titular — prioridad Android
+
+La consulta de Backups ya se efectuó: plan Free sin respaldo programado incluido. No repetir consulta, exportación ni ensayo parcial por rutina. No cambiar plan.
+
+- Conservar el archivo cifrado .dump.gpg original y su copia en Descargas. Ambas copias están en el mismo Samsung; todavía no son custodia independiente.
+- Opción preferida: usar una memoria USB-C existente o una memoria USB con adaptador OTG compatible. En Mis archivos > Descargas, seleccionar exclusivamente el respaldo cifrado, elegir Copiar (no Mover) y pegar en una carpeta privada de la memoria. No formatear la memoria ni borrar originales. Expulsar de forma segura y custodiar separadamente.
+- Verificar privadamente la coincidencia binaria con el original mediante cmp o SHA-256 cuando el medio permita acceso desde Termux. Si Android no permite el acceso directo, verificar en una estación privada compatible; el tamaño coincidente por sí solo no demuestra identidad.
+- Alternativa si no existe memoria: almacenamiento privado independiente ya disponible, con acceso restringido, MFA y únicamente el archivo cifrado. Antes de transferir fuera del teléfono confirmar que la frase de cifrado no estuvo expuesta; si hay duda, reemplazar el cifrado en privado con frase nueva y verificar integridad. No compartir enlaces, archivo, hashes o secretos por chat o GitHub. No adquirir servicios sin autorización.
+- Conservar la frase de cifrado separada del archivo. Confirmar privadamente rotación de cualquier credencial de base de datos expuesta. Nunca pedir contraseñas.
+- Una computadora no es requisito para la copia externa. Para el ensayo integral se debe identificar primero un ambiente aislado compatible con extensiones y roles, sea Android u otra estación privada. No declarar que Android soporta Vault sin comprobarlo. No utilizar CI con el respaldo real ni restaurar sobre la base de origen.
 
 ## 2. Restauración y comprobaciones
 - Registrar privadamente alcance, hora de corte, versión PostgreSQL, compatibilidad de extensiones y roles, integridad del archivo si aplica y objetivo de pérdida admisible. Proteger la copia en almacenamiento cifrado con acceso restringido.
