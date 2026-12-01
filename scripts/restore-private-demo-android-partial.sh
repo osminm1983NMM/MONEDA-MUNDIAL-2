@@ -79,7 +79,7 @@ cmp -s "$work/toc-relations" "$work/expected-relations" || { echo 'FAIL: archive
 while IFS=$'\t' read -r relation expected; do
   [[ "$relation" =~ ^[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*$ && "$expected" =~ ^[0-9]+$ ]] || { echo 'FAIL: unsupported table/count'; exit 1; }
   schema=${relation%%.*}; table=${relation#*.}
-  count=$(psql "${local_args[@]}" -X -qAt -v ON_ERROR_STOP=1 -d "$testdb" -c "SELECT count(*) FROM ONLY \"$schema\".\"$table\";" 2>"$work/restore.log") || { echo 'FAIL: restored table count'; exit 1; }
+  count=$(psql "${local_args[@]}" -X -qAt -v ON_ERROR_STOP=1 -d "$testdb" -c "SELECT count(*) FROM ONLY \"$schema\".\"$table\";" 2>"$work/restore.log" </dev/null) || { echo 'FAIL: restored table count'; exit 1; }
   [[ "$count" =~ ^[0-9]+$ ]] || { echo 'FAIL: unexpected count'; exit 1; }
   printf '%s\t%s\n' "$relation" "$count" >> "$work/actual"
 done < "$work/expected"
