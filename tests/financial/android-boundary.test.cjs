@@ -6,6 +6,7 @@
 // This is NOT a verified APK baseline. Existing hosted/unified hashes are unchanged.
 // Candidate 30 Nov: remittance selection and reservation read consistency inputs repinned; new CI and physical acceptance required. Historical APK remains frozen.
 // Dec 2 candidate: reviewed App.js changes in 95bae861 and c85c8816; new CI and APK acceptance required.
+// Dependency repair run 46993946534: zero audit findings, Expo install check and Android export passed.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
@@ -26,8 +27,8 @@ const expected={
   "app.json": "ca7d5498f8e7831f4553074f6a8683d57881fb9c",
   "auth-storage.js": "56c08654c79860615322084e3f6e64af11684263",
   "eas.json": "d338997611e261bc328d9055db9eb387d60721dd",
-  "package-lock.json": "faf5fd56aa945ab7912f1e13efd7e1484395c9b3",
-  "package.json": "90f12eb15b1e9d7146ae832c48eaa9c2b96f1b6d",
+  "package-lock.json": "1d56d406edaeeceb1d948d3977ced2103f5eb45d",
+  "package.json": "94970755e6e13ac9e7ed965e7f1543dbc7e17019",
   "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e"
 };
 // Reviewed hosted artifacts only. Pin the manual HTTPS proof separately by exact blob; arbitrary files remain forbidden.
