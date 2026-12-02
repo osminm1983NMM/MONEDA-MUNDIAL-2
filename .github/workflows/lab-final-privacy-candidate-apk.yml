@@ -1,5 +1,8 @@
 name: LAB final privacy candidate APK
 on:
+  push:
+    branches: [fix/demo-restore-inventory-20261202]
+    paths: ['.github/workflows/lab-final-privacy-candidate-apk.yml', 'App.js']
   pull_request:
     branches: [fix/demo-account-refresh-privacy-20261130]
     paths: ['.github/workflows/lab-final-privacy-candidate-apk.yml']
@@ -7,7 +10,7 @@ permissions:
   contents: read
 jobs:
   preflight:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'build/lab-final-privacy-candidate-20261130' && github.event.pull_request.base.sha == 'e942cda15208ecba84bbfabd2a66a665621a6e2a'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/fix/demo-restore-inventory-20261202') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'build/lab-final-privacy-candidate-20261130' && github.event.pull_request.base.sha == 'e942cda15208ecba84bbfabd2a66a665621a6e2a')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
