@@ -2,9 +2,14 @@
 // Local operator tool. Read-only, one repeatable-read transaction per capture.
 // Keep snapshots outside Git. Use configured PostgreSQL service definitions and local credential store.
 // A common recovery-point label is not proof of a shared snapshot: freeze writes during source export.
-function buildSql(scripts) {
+function inventoryGuard(expected) {
+  if(!Array.isArray(expected)||expected.length!==42||new Set(expected).size!==42||expected.some(t=>!(/^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(t)))) throw Error('Invalid expected inventory');
+  const names=[...expected].sort().map(t=>"'"+t+"'").join(',');
+  return "DO $mwd$ BEGIN IF EXISTS (SELECT 1 FROM (SELECT n.nspname||'.'||c.relname AS name FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE (n.nspname='public' OR left(n.nspname,4)='mwd_') AND c.relkind IN ('r','p','f') EXCEPT SELECT unnest(ARRAY["+names+"]::text[])) AS unexpected) THEN RAISE EXCEPTION 'Unexpected application table; update reviewed inventory before capture'; END IF; END $mwd$;\n";
+}
+function buildSql(scripts,expected) {
   const names=['structure','data','security'];
-  return 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path = pg_catalog;\nSET LOCAL timezone = \'UTC\';\nSET LOCAL datestyle = \'ISO, YMD\';\nSET LOCAL intervalstyle = \'iso_8601\';\nSET LOCAL extra_float_digits = 3;\nSET LOCAL bytea_output = \'hex\';\n'+names.map(n=>{
+  return 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path = pg_catalog;\nSET LOCAL timezone = \'UTC\';\nSET LOCAL datestyle = \'ISO, YMD\';\nSET LOCAL intervalstyle = \'iso_8601\';\nSET LOCAL extra_float_digits = 3;\nSET LOCAL bytea_output = \'hex\';\nSET LOCAL row_security = off;\n'+inventoryGuard(expected)+names.map(n=>{
     const s=scripts[n];
     if((s.match(/^BEGIN (?:ISOLATION LEVEL REPEATABLE READ )?READ ONLY;$/gm)||[]).length!==1 || !/\nCOMMIT;\s*$/.test(s)) throw Error('Unexpected SQL wrapper');
     const body=s.replace(/^BEGIN (?:ISOLATION LEVEL REPEATABLE READ )?READ ONLY;\r?$/m,'').replace(/\nCOMMIT;\s*$/,'');
@@ -56,8 +61,9 @@ function selfTest(){
  assert(rejects(raw,tables.slice(1)));
  assert(rejects(raw.replace('MWD_SECTION_data','MWD_SECTION_security')));
  const fixture='BEGIN READ ONLY;\nSELECT 1;\nCOMMIT;\n';
- const sql=buildSql({structure:fixture,data:fixture,security:fixture});
+ const sql=buildSql({structure:fixture,data:fixture,security:fixture},tables);
  assert((sql.match(/^BEGIN /gm)||[]).length===1&&(sql.match(/^COMMIT;/gm)||[]).length===1);
+ assert(sql.includes('SET LOCAL row_security = off;')&&sql.includes('Unexpected application table'));
  return checks;
 }
 if(require.main===module){try{
@@ -74,9 +80,11 @@ if(require.main===module){try{
   const scripts=Object.fromEntries(['structure','data','security'].map(n=>[n,fs.readFileSync(path.join(__dirname,'audit','demo-restore-'+n+'-comparison.sql'),'utf8')]));
   const expected=[...scripts.data.matchAll(/SELECT '([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)' AS table_name/g)].map(m=>m[1]);
   const service=environment==='source'?'mwd_demo_source':'mwd_demo_isolated_restore';
-  const r=cp.spawnSync('psql',['-X','-q','--csv','--no-password','-v','ON_ERROR_STOP=1','--dbname=service='+service],{input:buildSql(scripts),encoding:'utf8',maxBuffer:8*1024*1024,timeout:120000});
+  const sql=buildSql(scripts,expected);
+  const captureSqlSha256=require('node:crypto').createHash('sha256').update(sql,'utf8').digest('hex');
+  const r=cp.spawnSync('psql',['-X','-q','--csv','--no-password','-v','ON_ERROR_STOP=1','--dbname=service='+service],{input:sql,encoding:'utf8',maxBuffer:8*1024*1024,timeout:120000});
   if(r.error||r.status!==0)throw Error('psql capture failed; inspect connection and SQL privately');
-  const snapshot={contractVersion:2,environment,recoveryPoint,...parse(r.stdout,expected)};
+  const snapshot={contractVersion:3,captureSqlSha256,environment,recoveryPoint,...parse(r.stdout,expected)};
   fs.writeFileSync(path.join(parent,path.basename(output)),JSON.stringify(snapshot,null,2)+'\n',{flag:'wx',mode:0o600});
   console.log('Capture complete; keep snapshot private. This is not a database backup.');
  }
