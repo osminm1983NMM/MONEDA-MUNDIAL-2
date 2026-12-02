@@ -36,3 +36,26 @@ test('dispose aborts request and late result cannot repopulate closed view',asyn
  f.host.setSession('a');const p=f.host.refresh(f.last().revision);f.host.dispose();a.equal(signal.aborted,true);
  finish({ok:true,value:value('12')});await p;f.host.setSession('b');a.equal(f.last().state,'signed_out');a.equal(f.last().value,undefined);
 });
+
+// Reentrant transport normalization must not attach a previous account's data to a new session.
+test('account switch during serialization discards the previous account response',async()=>{
+ let f;
+ f=fixture(async token=>token==='a'?{ok:true,value:{toJSON(){f.host.setSession('b');return value('11');}}}:{ok:true,value:value('99')});
+ f.host.setSession('a');await f.host.refresh(f.last().revision);
+ a.equal(f.last().state,'idle');a.equal(f.last().value,undefined);
+ await f.host.refresh(f.last().revision);a.equal(f.last().value.assets[0].totalMinor,'99');
+ a.equal(f.views.some(v=>v.state==='ready'&&v.value.assets[0].totalMinor==='11'),false);
+});
+test('old authorization response cannot sign out a new account during normalization',async()=>{
+ let f;
+ f=fixture(async token=>token==='a'?{ok:false,get code(){f.host.setSession('b');return 'AUTH_REQUIRED';}}:{ok:true,value:value('99')});
+ f.host.setSession('a');await f.host.refresh(f.last().revision);
+ a.equal(f.last().state,'idle');await f.host.refresh(f.last().revision);
+ a.equal(f.last().value.assets[0].totalMinor,'99');
+});
+test('a throwing loading callback does not permanently block refresh',async()=>{
+ let latest,fail=true,calls=0;
+ const host=create({environment:'sandbox',enabled:true,client:{read:async()=>{calls++;return {ok:true,value:value('12')};}},onChange:v=>{latest=v;if(v.state==='loading'&&fail){fail=false;throw Error('fixture view');}}});
+ host.setSession('a');await a.rejects(host.refresh(latest.revision),/fixture view/);a.equal(calls,0);
+ await host.refresh(latest.revision);a.equal(latest.state,'ready');a.equal(calls,1);
+});

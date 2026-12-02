@@ -20,23 +20,34 @@ function createPortfolioHost({environment,enabled=false,client,onChange,requireS
  async function refresh(expectedRevision){
   if(disposed||!enabled||!token||expectedRevision!==revision||active)return;
   const current=revision,controller=new AbortController(),session=token;
-  active=controller;publish('loading');
+  active=controller;
+  const stillCurrent=()=>!disposed&&current===revision&&active===controller&&!controller.signal.aborted;
+  try{publish('loading');}catch(e){
+   // A failing view must not leave a permanently occupied refresh slot.
+   if(active===controller){active=null;controller.abort();}
+   throw e;
+  }
   // A synchronous view callback may have changed the current account.
-  if(disposed||current!==revision||active!==controller)return;
+  if(!stillCurrent())return;
   let result;
   try{result=await client.read(session,controller.signal);}catch{result={ok:false,code:'UNAVAILABLE'};}
-  if(disposed||current!==revision||active!==controller||controller.signal.aborted)return;
-  active=null;
+  if(!stillCurrent())return;
+  let next='error',value,snapshot;
   try{
    if(result?.ok===true){
-    // Publish a detached, validated JSON value, not a mutable transport reference.
-    const value=JSON.parse(JSON.stringify(result.value));
-    const snapshot=result.snapshot===undefined?undefined:JSON.parse(JSON.stringify(result.snapshot));
+    // Detach and validate before releasing the slot. Getters or serialization
+    // can reenter the host, so check the session again before publishing.
+    value=JSON.parse(JSON.stringify(result.value));
+    const rawSnapshot=result.snapshot;
+    snapshot=rawSnapshot===undefined?undefined:JSON.parse(JSON.stringify(rawSnapshot));
     const dated=snapshot&&Object.keys(snapshot).length===2&&snapshot.kind==='immutable_wallet_snapshot'&&typeof snapshot.exportedAt==='string'&&Number.isFinite(Date.parse(snapshot.exportedAt))&&new Date(snapshot.exportedAt).toISOString()===snapshot.exportedAt;
-    if(validPortfolio(value)&&(requireSnapshot?dated:snapshot===undefined)){publish('ready',value,undefined,snapshot);return;}
-   }
+    if(validPortfolio(value)&&(requireSnapshot?dated:snapshot===undefined))next='ready';
+   }else if(result?.ok===false&&result.code==='AUTH_REQUIRED')next='signed_out';
   }catch{}
-  if(result?.ok===false&&result.code==='AUTH_REQUIRED'){
+  if(!stillCurrent())return;
+  active=null;
+  if(next==='ready'){publish('ready',value,undefined,snapshot);return;}
+  if(next==='signed_out'){
    invalidate();token=null;publish('signed_out');return;
   }
   publish('error',undefined,'UNAVAILABLE');
