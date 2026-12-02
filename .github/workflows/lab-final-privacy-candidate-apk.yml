@@ -40,8 +40,15 @@ jobs:
       - name: Require zero reported npm dependency vulnerabilities
         run: |
           set -euo pipefail
-          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json"
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/audit.json");if(r.error||r.metadata?.vulnerabilities?.total!==0)throw Error("AUDIT_NOT_CLEAR");console.log(r.metadata.vulnerabilities)'
+          audit_status=0
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json" || audit_status=$?
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/audit.json','utf8'));
+          console.log(JSON.stringify({error: report.error ? {code: report.error.code, summary: report.error.summary} : null, counts: report.metadata?.vulnerabilities, findings: Object.entries(report.vulnerabilities || {}).map(([name,v])=>({name,severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==='string'?x:{source:x.source,title:x.title,url:x.url,range:x.range,severity:x.severity})}))},null,2));
+          if (report.error || report.metadata?.vulnerabilities?.total !== 0 || Object.keys(report.vulnerabilities || {}).length !== 0) process.exitCode=1;
+          NODE
+          test "$audit_status" -eq 0
       - run: npx expo install --check
       - name: Verify Android JavaScript bundle
         run: npx expo export --platform android --output-dir /tmp/mwd-unified-export
@@ -72,8 +79,15 @@ jobs:
       - name: Require zero reported npm dependency vulnerabilities
         run: |
           set -euo pipefail
-          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json"
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/audit.json");if(r.error||r.metadata?.vulnerabilities?.total!==0)throw Error("AUDIT_NOT_CLEAR");console.log(r.metadata.vulnerabilities)'
+          audit_status=0
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json" || audit_status=$?
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/audit.json','utf8'));
+          console.log(JSON.stringify({error: report.error ? {code: report.error.code, summary: report.error.summary} : null, counts: report.metadata?.vulnerabilities, findings: Object.entries(report.vulnerabilities || {}).map(([name,v])=>({name,severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==='string'?x:{source:x.source,title:x.title,url:x.url,range:x.range,severity:x.severity})}))},null,2));
+          if (report.error || report.metadata?.vulnerabilities?.total !== 0 || Object.keys(report.vulnerabilities || {}).length !== 0) process.exitCode=1;
+          NODE
+          test "$audit_status" -eq 0
       - run: npx expo install --check
       - run: npx expo prebuild --platform android --no-install
       - name: Build development-signed APK
