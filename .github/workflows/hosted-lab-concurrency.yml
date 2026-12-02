@@ -1,7 +1,7 @@
 name: LAB concurrency (isolated PostgreSQL)
 on:
   push:
-    branches: [dev/lab-verified-checkpoint-20261128]
+    branches: [dev/lab-verified-checkpoint-20261128, fix/demo-restore-inventory-20261202]
     paths:
       - '.github/workflows/hosted-lab-concurrency.yml'
       - 'scripts/audit/hosted-lab-disposable-schema.sql'
@@ -29,7 +29,6 @@ jobs:
           --health-retries 10
     env:
       PGHOST: 127.0.0.1
-      PGPORT: ${{ job.services.postgres.ports[5432] }}
       PGUSER: mwd_fixture
       PGPASSWORD: disposable-only
       PGDATABASE: mwd_disposable_concurrency
@@ -39,6 +38,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Configure isolated PostgreSQL port
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          [[ "$PGPORT" =~ ^[0-9]+$ ]] && test "$PGPORT" -gt 0 && test "$PGPORT" -le 65535 || exit 1
+          echo "PGPORT=$PGPORT" >> "$GITHUB_ENV"
       - name: Validate local-only target
         run: |
           test "$PGHOST" = "127.0.0.1"
