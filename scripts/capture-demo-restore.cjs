@@ -76,7 +76,7 @@ if(require.main===module){try{
   const service=environment==='source'?'mwd_demo_source':'mwd_demo_isolated_restore';
   const r=cp.spawnSync('psql',['-X','-q','--csv','--no-password','-v','ON_ERROR_STOP=1','--dbname=service='+service],{input:buildSql(scripts),encoding:'utf8',maxBuffer:8*1024*1024,timeout:120000});
   if(r.error||r.status!==0)throw Error('psql capture failed; inspect connection and SQL privately');
-  const snapshot={environment,recoveryPoint,...parse(r.stdout,expected)};
+  const snapshot={contractVersion:2,environment,recoveryPoint,...parse(r.stdout,expected)};
   fs.writeFileSync(path.join(parent,path.basename(output)),JSON.stringify(snapshot,null,2)+'\n',{flag:'wx',mode:0o600});
   console.log('Capture complete; keep snapshot private. This is not a database backup.');
  }

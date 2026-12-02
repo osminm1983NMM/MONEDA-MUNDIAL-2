@@ -54,7 +54,7 @@ function compare(source, restored) {
   const checks = ['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'];
   const metadata = ['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'];
   function normalize(snapshot) {
-    if (!snapshot || typeof snapshot !== 'object' || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point');
+    if (!snapshot || typeof snapshot !== 'object' || snapshot.contractVersion !== 2 || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point or incompatible capture contract (requires version 2)');
     const out = new Map();
     function add(key, value) { if (out.has(key)) fail('Duplicate result key'); out.set(key, JSON.stringify(value)); }
     if (!Array.isArray(snapshot.structure) || snapshot.structure.length === 0 || !Array.isArray(snapshot.data) || snapshot.data.length !== EXPECTED_TABLES.length || !Array.isArray(snapshot.security) || snapshot.security.length !== 12) fail('Incomplete snapshot');
@@ -89,7 +89,7 @@ function compare(source, restored) {
 }
 function selfTest(){
   const h='a'.repeat(64);
-  const source={environment:'source',recoveryPoint:'fixture-1',structure:[{schema_name:'public',kind:'relation',object_count:6,comparison_digest:h.slice(0,32)},{schema_name:'mwd_finance_private',kind:'relation',object_count:8,comparison_digest:h.slice(0,32)}],data:EXPECTED_TABLES.map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:null})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
+  const source={contractVersion:2,environment:'source',recoveryPoint:'fixture-1',structure:[{schema_name:'public',kind:'relation',object_count:6,comparison_digest:h.slice(0,32)},{schema_name:'mwd_finance_private',kind:'relation',object_count:8,comparison_digest:h.slice(0,32)}],data:EXPECTED_TABLES.map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:null})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
   const fresh=()=>({...JSON.parse(JSON.stringify(source)),environment:'isolated_restore'});
   function assert(v){if(!v)throw Error('Self-test failed');}
   function rejected(mutate){const b=fresh();mutate(b);try{compare(source,b);}catch{return true;}return false;}
@@ -113,7 +113,12 @@ function selfTest(){
   let substitutionRejected=false;
   try{compare(substitutedSource,substitutedRestore);}catch{substitutionRejected=true;}
   assert(substitutionRejected);
-  return 14;
+  assert(rejected(b=>delete b.contractVersion));
+  assert(rejected(b=>b.contractVersion=1));
+  const oldSource={...source};delete oldSource.contractVersion;
+  let oldRejected=false;try{compare(oldSource,fresh());}catch{oldRejected=true;}
+  assert(oldRejected);
+  return 17;
 }
 if(require.main===module){try{const args=process.argv.slice(2);if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}else{if(args.length!==2)throw Error('Usage: node compare-demo-restore.cjs source.json restored.json');const fs=require('node:fs');if(fs.realpathSync(args[0])===fs.realpathSync(args[1]))throw Error('Distinct files required');const r=compare(...args.map(p=>JSON.parse(fs.readFileSync(p,'utf8'))));console.log(JSON.stringify(r,null,2));if(!r.pass)process.exitCode=1;}}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
 module.exports={compare,selfTest};
