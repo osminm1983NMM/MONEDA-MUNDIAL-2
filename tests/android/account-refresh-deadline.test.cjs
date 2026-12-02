@@ -19,7 +19,7 @@ function fixture(){
   setWallet:v=>updates.push(['wallet',v]),setOperations:v=>updates.push(['operations',v]),setAdminRole:v=>updates.push(['role',v]),
   message:(...v)=>messages.push(v),syncErrorMessage:e=>e?.message,readAccountWithDeadline:fn=>read(fn,25)};
  const refresh=new Function(...Object.keys(values),source.slice(start,end)+'return refreshAccount;')(...Object.values(values));
- const complete=(offset,w={user_id:'A',balance_cents:100,reserved_cents:20})=>{calls[offset].resolve({data:w});calls[offset+1].resolve({data:[]});calls[offset+2].resolve({data:{role:null}});};
+ const complete=(offset,w={user_id:'A',balance_cents:100,reserved_cents:20})=>{calls[offset].resolve({data:w});calls[offset+1].resolve({data:[]});calls[offset+2].resolve({data:null});};
  return {refresh,calls,updates,notices,messages,sync,version,current,auth,verified,complete};
 }
 test('wallet read times out even when transport ignores abort, and permits recovery after settlement',{timeout:2000},async()=>{
@@ -59,8 +59,8 @@ test('auth event invalidates a wallet read even before the next render',{timeout
 test('failed refresh clears a previously verified history and owner role without presenting zero balance',{timeout:2000},async()=>{
  const f=fixture(),first=f.refresh();await new Promise(resolve=>setImmediate(resolve));
  f.calls[0].resolve({data:{user_id:'A',balance_cents:100,reserved_cents:20}});
- f.calls[1].resolve({data:[{id:'previous-operation'}]});f.calls[2].resolve({data:{role:'owner'}});
- a.equal(await first,true);a.deepEqual(f.updates.slice(-2),[['operations',[{id:'previous-operation'}]],['role','owner']]);
+ f.calls[1].resolve({data:[{id:'previous-operation',source_user_id:'A'}]});f.calls[2].resolve({data:{user_id:'A',role:'owner'}});
+ a.equal(await first,true);a.deepEqual(f.updates.slice(-2),[['operations',[{id:'previous-operation',source_user_id:'A'}]],['role','owner']]);
  const second=f.refresh();await new Promise(resolve=>setImmediate(resolve));
  f.calls[3].resolve({data:null,error:{code:'PGRST116',message:'No rows'}});f.calls[4].resolve({data:[]});f.calls[5].resolve({data:null});
  a.equal(await second,false);a.equal(f.verified.current,null);a.deepEqual(f.updates.slice(-3),[['wallet',null],['operations',[]],['role',null]]);
@@ -72,4 +72,13 @@ test('a rejected old snapshot does not clear another account state',{timeout:200
  f.current.current='B';f.auth.current='B';f.version.current++;
  f.calls[0].resolve({error:{code:'42501'}});f.calls[1].resolve({data:[]});f.calls[2].resolve({data:null});
  a.equal(await p,undefined);a.deepEqual(f.updates,[]);
+});
+
+test('rejects cross-account history and roles even with a valid wallet',{timeout:2000},async()=>{
+ for(const [history,role] of [[[{id:'foreign',source_user_id:'B',destination_user_id:'C'}],null],[[],{user_id:'B',role:'owner'}],[null,null]]){
+  const f=fixture(),p=f.refresh();await new Promise(resolve=>setImmediate(resolve));
+  f.calls[0].resolve({data:{user_id:'A',balance_cents:100,reserved_cents:20}});
+  f.calls[1].resolve({data:history});f.calls[2].resolve({data:role});
+  a.equal(await p,false);a.equal(f.verified.current,null);a.deepEqual(f.updates,[['wallet',null],['operations',[]],['role',null]]);
+ }
 });
