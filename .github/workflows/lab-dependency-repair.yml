@@ -35,6 +35,21 @@ jobs:
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
           NODE
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
+          # npm may retain old nested resolutions despite an updated override.
+          # Refresh only the two affected package families, not the entire lockfile.
+          npm update glob minimatch --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
+          node <<'NODE'
+          const fs=require('node:fs');
+          const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const fixes={glob:'14.0.6',minimatch:'11.0.9'};
+          for(const [key,entry] of Object.entries(lock.packages)){
+            const name=key.split('/').pop();
+            if(!Object.hasOwn(fixes,name))continue;
+            console.log(key,entry.version);
+            if(name==='glob'&&/^14\./.test(entry.version)&&entry.version!==fixes[name])throw Error('STALE_GLOB_RESOLUTION');
+            if(name==='minimatch'&&/^11\./.test(entry.version)&&entry.version!==fixes[name])throw Error('STALE_MINIMATCH_RESOLUTION');
+          }
+          NODE
           git diff --stat -- package.json package-lock.json
       - name: Report exact lockfile delta for independent review
         run: |
@@ -52,7 +67,7 @@ jobs:
         run: |
           status=0
           npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json" || status=$?
-          node -e 'const r=require(process.env.RUNNER_TEMP+"/audit.json");console.log(JSON.stringify({error:r.error?.code,counts:r.metadata?.vulnerabilities,findings:Object.keys(r.vulnerabilities||{})}));if(r.error||r.metadata?.vulnerabilities?.total!==0||Object.keys(r.vulnerabilities||{}).length)process.exit(1)'
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/audit.json");console.log(JSON.stringify({error:r.error?.code,counts:r.metadata?.vulnerabilities,findings:Object.entries(r.vulnerabilities||{}).map(([name,v])=>({name,range:v.range,nodes:v.nodes,via:(v.via||[]).map(x=>typeof x==="string"?x:{title:x.title,range:x.range,url:x.url})}))}));if(r.error||r.metadata?.vulnerabilities?.total!==0||Object.keys(r.vulnerabilities||{}).length)process.exit(1)'
           test "$status" -eq 0
       - run: npm ci --no-audit --no-fund --engine-strict
       - run: npx expo install --check
