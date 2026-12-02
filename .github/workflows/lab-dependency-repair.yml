@@ -1,0 +1,67 @@
+name: LAB dependency repair candidate
+on:
+  push:
+    branches: [fix/demo-restore-inventory-20261202]
+    paths: ['.github/workflows/lab-dependency-repair.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare pinned dependency proposal
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs');
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+          const o=p.overrides;
+          if(!o || o['glob@14.0.2']?.minimatch!=='11.0.1') throw Error('Unexpected baseline');
+          o['cross-spawn']='7.1.0';
+          o.tar='8.0.2';
+          for(const key of ['@expo/metro-config','@expo/config','@expo/config-plugins','@expo/fingerprint','@expo/cli']){
+            if(o[key]?.glob!=='14.0.2') throw Error('Unexpected glob baseline '+key);
+            o[key].glob='14.0.6';
+            if(o[key].minimatch==='11.0.1')o[key].minimatch='11.0.9';
+          }
+          delete o['glob@14.0.2'];
+          o['glob@14.0.6']={minimatch:'11.0.9'};
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
+          git diff --stat -- package.json package-lock.json
+      - name: Report exact lockfile delta for independent review
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),cp=require('node:child_process'),crypto=require('node:crypto');
+          const original=JSON.parse(cp.execFileSync('git',['show','HEAD:package-lock.json'],{encoding:'utf8'}));
+          const raw=fs.readFileSync('package-lock.json','utf8'),current=JSON.parse(raw);
+          const changes={};
+          for(const key of new Set([...Object.keys(original.packages),...Object.keys(current.packages)])){
+            if(JSON.stringify(original.packages[key])!==JSON.stringify(current.packages[key]))changes[key]=current.packages[key]??null;
+          }
+          console.log('MWD_LOCK_PROPOSAL '+JSON.stringify({package:JSON.parse(fs.readFileSync('package.json','utf8')),changes,sha256:crypto.createHash('sha256').update(raw).digest('hex')}));
+          NODE
+      - name: Require clean dependency audit
+        run: |
+          status=0
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json" || status=$?
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/audit.json");console.log(JSON.stringify({error:r.error?.code,counts:r.metadata?.vulnerabilities,findings:Object.keys(r.vulnerabilities||{})}));if(r.error||r.metadata?.vulnerabilities?.total!==0||Object.keys(r.vulnerabilities||{}).length)process.exit(1)'
+          test "$status" -eq 0
+      - run: npm ci --no-audit --no-fund --engine-strict
+      - run: npx expo install --check
+      - run: npx expo export --platform android --output-dir /tmp/mwd-dependency-export
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reviewed-dependency-candidate
+          path: |
+            package.json
+            package-lock.json
+          if-no-files-found: error
+          retention-days: 7
