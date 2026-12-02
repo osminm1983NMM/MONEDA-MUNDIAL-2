@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify DEMO restore evidence tooling (synthetic only)
+        run: |
+          node --check scripts/capture-demo-restore.cjs
+          node --check scripts/compare-demo-restore.cjs
+          node scripts/capture-demo-restore.cjs --self-test
+          node scripts/compare-demo-restore.cjs --self-test
       - name: Verify exact integrated mobile source boundary
         run: node --test tests/financial/android-boundary.test.cjs
       - name: Verify account refresh privacy and transfer recovery
