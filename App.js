@@ -479,8 +479,8 @@ export default function App() {
         supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
           .or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)
-          .order('created_at', { ascending: false }).limit(50).abortSignal(signal),
-        supabase.from('mwd_admin_roles').select('role').eq('user_id', id).abortSignal(signal).maybeSingle(),
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50).abortSignal(signal),
+        supabase.from('mwd_admin_roles').select('user_id,role').eq('user_id', id).abortSignal(signal).maybeSingle(),
         ]);
         return settled.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
       });
@@ -491,9 +491,17 @@ export default function App() {
       if (w.data?.user_id !== id || availableWalletCents(w.data) === null) {
         throw new Error('No se pudo verificar el saldo disponible de tu cuenta.');
       }
+      // Reject an inconsistent snapshot before exposing any account data.
+      if (!Array.isArray(h.data) || h.data.some(operation =>
+        !operation || (operation.source_user_id !== id && operation.destination_user_id !== id))) {
+        throw new Error('No se pudo verificar que el historial corresponda a tu cuenta.');
+      }
+      if (a.data && a.data.user_id !== id) {
+        throw new Error('No se pudieron verificar los permisos de tu cuenta.');
+      }
       verifiedWalletRef.current = w.data;
       setWallet(w.data);
-      setOperations(h.data || []);
+      setOperations(h.data);
       setAdminRole(a.data?.role || null);
       setSyncNotice('Saldo e historial actualizados correctamente.');
       return true;
