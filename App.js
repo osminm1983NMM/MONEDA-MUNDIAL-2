@@ -865,6 +865,8 @@ export default function App() {
     if (!busyToken) return;
     const isActive = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken;
     try {
+      // Do not keep a previous balance visible while checking the server.
+      setSwapWallet(null);
       const { data, error } = await supabase.rpc('mwd_conversion_wallet_demo');
       if (!isActive()) return;
       if (error) throw error;
@@ -941,6 +943,8 @@ export default function App() {
         await AsyncStorage.setItem(key, JSON.stringify({userId: actorId, quote}));
       }
       if (!isActive()) return;
+      // A timeout or a failed follow-up read can leave the actual balance unknown.
+      setSwapWallet(null);
       const { data, error, status } = await supabase.rpc('mwd_conversion_confirm_demo', {
         p_quote_id: quote.quoteId,
       });
@@ -1350,7 +1354,7 @@ export default function App() {
 
             {screen === 'Historial' && <>
               <Text style={styles.heading}>Mis últimos movimientos</Text>
-              {operations.length === 0 && <Text style={styles.muted}>Todavía no hay movimientos en línea.</Text>}
+              {operations.length === 0 && <Text style={styles.muted}>{syncing ? 'Verificando historial...' : wallet ? 'Todavía no hay movimientos en línea.' : 'Historial no verificado. Actualiza saldo e historial desde Inicio.'}</Text>}
               {operations.map(op => {
                 const sent = op.kind === 'contribution' || op.source_user_id === userId;
                 const label = op.kind === 'contribution' ? 'Aportación ficticia' :
@@ -1379,7 +1383,7 @@ export default function App() {
                 }} />
               <TextInput style={styles.input} placeholder="Cantidad (mínimo 1)"
                 keyboardType="decimal-pad" placeholderTextColor="#9fb1c8"
-                value={swapAmount} onChangeText={value => {
+                editable={!swapBusy} value={swapAmount} onChangeText={value => {
                   setSwapAmount(value);
                   swapQuoteRef.current = null;
                   setSwapQuote(null);
