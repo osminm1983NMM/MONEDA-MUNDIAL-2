@@ -35,9 +35,23 @@ jobs:
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
           NODE
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
-          # npm may retain old nested resolutions despite an updated override.
-          # Refresh only the two affected package families, not the entire lockfile.
-          npm update glob minimatch --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
+          # npm's update command retained obsolete nested entries on the previous run.
+          # In this disposable checkout, evict only affected lockfile resolutions
+          # and let npm resolve their dependencies and integrity fields again.
+          node <<'NODE'
+          const fs=require('node:fs');
+          const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          for(const [key,entry] of Object.entries(lock.packages)){
+            const name=key.split('/').pop();
+            if((name==='glob'&&/^14\./.test(entry.version)&&entry.version!=='14.0.6')||
+               (name==='minimatch'&&/^11\./.test(entry.version)&&entry.version!=='11.0.9')){
+              console.log('Evict stale resolution:',key,entry.version);
+              delete lock.packages[key];
+            }
+          }
+          fs.writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
           node <<'NODE'
           const fs=require('node:fs');
           const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
