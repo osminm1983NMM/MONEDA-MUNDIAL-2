@@ -173,7 +173,10 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
     abortSignal(signal) { signals.push(signal); this.signal = signal; return this; },
     then(resolve) {
       if (hanging) this.signal.addEventListener('abort', () => resolve({ error: Error('Abort') }));
-      else resolve({ data: { user_id: 'B', balance_cents:10000, reserved_cents:0 } });
+      else if (this.table === 'mwd_wallets') resolve({ data: { user_id: 'B', balance_cents:10000, reserved_cents:0 } });
+      else if (this.table === 'mwd_operations') resolve({data:[]});
+      else if (this.table === 'mwd_admin_roles') resolve({data:null});
+      else throw Error('Unexpected table '+this.table);
     },
   };
   const noop = () => {};
@@ -184,7 +187,7 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
     setSyncing: value => { syncing = value; }, setWallet: value => { wallet = value; },
     setSyncNotice: noop, setOperations: noop, setAdminRole: noop, message: noop,
     readAccountWithDeadline: (() => { const read = createQuoteReader(2); return fn => read(fn, 50); })(),
-    supabase: { from: () => Object.create(query) },
+    supabase: { from: table => Object.assign(Object.create(query), {table}) },
   });
   vm.runInContext(section('function syncErrorMessage', 'function pendingOperationStorageKey') + '\n' + section('async function refreshAccount', 'async function authenticate'), ctx);
   const first = ctx.refreshAccount('A');
