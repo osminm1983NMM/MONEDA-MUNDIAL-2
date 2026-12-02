@@ -2,6 +2,51 @@
 // Offline comparator; snapshots contain private digests, never commit them.
 // Labels and recovery points are operator assertions, not authenticated provenance.
 // PASS is only equality of these controls, not proof of a backup or functional login.
+// Exact inventory from demo-restore-data-comparison.sql; update both together.
+const EXPECTED_TABLES = Object.freeze([
+  'mwd_agents_private.demo_assignment_audit',
+  'mwd_agents_private.demo_assignments',
+  'mwd_core.countries',
+  'mwd_core.country_currencies',
+  'mwd_core.currencies',
+  'mwd_core.payment_corridors',
+  'mwd_finance_private.demo_fee_change_audit',
+  'mwd_finance_private.demo_fee_routes',
+  'mwd_finance_private.ledger_accounts',
+  'mwd_finance_private.ledger_entries',
+  'mwd_finance_private.ledger_transactions',
+  'mwd_finance_private.world_country_catalog',
+  'mwd_partners_private.change_audit',
+  'mwd_partners_private.due_diligence_reviews',
+  'mwd_partners_private.engagements',
+  'mwd_partners_private.locations',
+  'mwd_partners_private.partners',
+  'mwd_pickup_private.demo_claim_attempts',
+  'mwd_pickup_private.demo_mwd_reservations',
+  'mwd_pickup_private.demo_order_events',
+  'mwd_pickup_private.demo_orders',
+  'mwd_planning.requirements',
+  'mwd_remittance_demo_private.events',
+  'mwd_remittance_demo_private.orders',
+  'mwd_remittance_demo_private.payout_assignments',
+  'mwd_remittance_demo_private.payout_events',
+  'mwd_remittance_demo_private.pickup_code_attempts',
+  'mwd_remittance_demo_private.pickup_code_events',
+  'mwd_remittance_demo_private.pickup_code_samples',
+  'mwd_swap_private.demo_balances',
+  'mwd_swap_private.demo_conversions',
+  'mwd_swap_private.demo_journal',
+  'mwd_swap_private.demo_policy_audit',
+  'mwd_swap_private.demo_pool',
+  'mwd_swap_private.demo_quotes',
+  'mwd_swap_private.demo_rates',
+  'public.mwd_admin_roles',
+  'public.mwd_merchants',
+  'public.mwd_operations',
+  'public.mwd_payment_requests',
+  'public.mwd_profiles',
+  'public.mwd_wallets',
+]);
 function compare(source, restored) {
   const fail = message => { throw new Error(message); };
   const count = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
@@ -12,17 +57,17 @@ function compare(source, restored) {
     if (!snapshot || typeof snapshot !== 'object' || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point');
     const out = new Map();
     function add(key, value) { if (out.has(key)) fail('Duplicate result key'); out.set(key, JSON.stringify(value)); }
-    if (!Array.isArray(snapshot.structure) || snapshot.structure.length === 0 || !Array.isArray(snapshot.data) || snapshot.data.length !== 42 || !Array.isArray(snapshot.security) || snapshot.security.length !== 12) fail('Incomplete snapshot');
+    if (!Array.isArray(snapshot.structure) || snapshot.structure.length === 0 || !Array.isArray(snapshot.data) || snapshot.data.length !== EXPECTED_TABLES.length || !Array.isArray(snapshot.security) || snapshot.security.length !== 12) fail('Incomplete snapshot');
     for (const row of snapshot.structure) {
       if (!row || typeof row.schema_name !== 'string' || !['relation','column','constraint','index','routine','policy'].includes(row.kind) || !count(row.object_count) || row.object_count===0 || !hex(row.comparison_digest,32)) fail('Invalid structure row');
       add('structure:'+row.schema_name+':'+row.kind,[row.object_count,row.comparison_digest]);
     }
     if (!out.has('structure:public:relation') || !out.has('structure:mwd_finance_private:relation')) fail('Missing critical schemas');
     for (const row of snapshot.data) {
-      if (!row || typeof row.table_name !== 'string' || !/^(public|mwd_[a-z_]+)\.[a-z_][a-z0-9_]*$/.test(row.table_name) || !count(row.row_count) || !hex(row.comparison_digest,64)) fail('Invalid data row');
+      if (!row || !EXPECTED_TABLES.includes(row.table_name) || !count(row.row_count) || !hex(row.comparison_digest,64)) fail('Invalid data row');
       add('data:'+row.table_name,[row.row_count,row.comparison_digest]);
     }
-    for (const table of ['public.mwd_wallets','public.mwd_operations','mwd_finance_private.ledger_entries','mwd_swap_private.demo_conversions']) if (!out.has('data:'+table)) fail('Missing critical table');
+    for (const table of EXPECTED_TABLES) if (!out.has('data:'+table)) fail('Missing required table');
     for (const row of snapshot.security) {
       if (!row || !count(row.object_count)) fail('Invalid security row');
       if (row.category==='integrity' && checks.includes(row.item)) {
@@ -44,7 +89,7 @@ function compare(source, restored) {
 }
 function selfTest(){
   const h='a'.repeat(64);
-  const source={environment:'source',recoveryPoint:'fixture-1',structure:[{schema_name:'public',kind:'relation',object_count:6,comparison_digest:h.slice(0,32)},{schema_name:'mwd_finance_private',kind:'relation',object_count:8,comparison_digest:h.slice(0,32)}],data:['public.mwd_wallets','public.mwd_operations','mwd_finance_private.ledger_entries','mwd_swap_private.demo_conversions',...Array.from({length:38},(_,i)=>'public.fixture_'+i)].map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:null})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
+  const source={environment:'source',recoveryPoint:'fixture-1',structure:[{schema_name:'public',kind:'relation',object_count:6,comparison_digest:h.slice(0,32)},{schema_name:'mwd_finance_private',kind:'relation',object_count:8,comparison_digest:h.slice(0,32)}],data:EXPECTED_TABLES.map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:null})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
   const fresh=()=>({...JSON.parse(JSON.stringify(source)),environment:'isolated_restore'});
   function assert(v){if(!v)throw Error('Self-test failed');}
   function rejected(mutate){const b=fresh();mutate(b);try{compare(source,b);}catch{return true;}return false;}
@@ -60,7 +105,15 @@ function selfTest(){
   assert(rejected(b=>b.recoveryPoint='other'));
   assert(rejected(b=>b.structure=[]));
   assert(rejected(b=>b.data[0].comparison_digest=''));
-  return 12;
+  assert(rejected(b=>b.data[0].table_name='public.unexpected_table'));
+  const substitutedSource=JSON.parse(JSON.stringify(source));
+  const substitutedRestore=fresh();
+  substitutedSource.data[0].table_name='public.unexpected_table';
+  substitutedRestore.data[0].table_name='public.unexpected_table';
+  let substitutionRejected=false;
+  try{compare(substitutedSource,substitutedRestore);}catch{substitutionRejected=true;}
+  assert(substitutionRejected);
+  return 14;
 }
 if(require.main===module){try{const args=process.argv.slice(2);if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}else{if(args.length!==2)throw Error('Usage: node compare-demo-restore.cjs source.json restored.json');const fs=require('node:fs');if(fs.realpathSync(args[0])===fs.realpathSync(args[1]))throw Error('Distinct files required');const r=compare(...args.map(p=>JSON.parse(fs.readFileSync(p,'utf8'))));console.log(JSON.stringify(r,null,2));if(!r.pass)process.exitCode=1;}}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
 module.exports={compare,selfTest};
