@@ -148,6 +148,10 @@ Se consultó únicamente metadatos del proyecto DEMO en Supabase, sin ejecutar R
 
 Por tanto, la restauración local parcial de PostgreSQL 18.2 no satisface la política de compatibilidad revisada. Para cerrar esta puerta, conseguir acceso autorizado a una estación privada con una pila Supabase aislada compatible con PostgreSQL 17 y las extensiones inventariadas, o aprobar por separado un destino gestionado dedicado y sus condiciones de coste y privacidad. Verificar también configuración Auth/Storage y credenciales de servicio sin publicar valores. No tratar la lista vacía de Edge Functions como certificación de toda la configuración externa. El conector disponible permite inspeccionar metadatos y ejecutar SQL, pero no transferir el archivo cifrado privado desde el teléfono ni realizar un pg_restore. No crear recursos de pago ni reutilizar el laboratorio financiero sin autorización. Los controles sintéticos ya aprobados no deben convertirse en nuevas rondas de pruebas sin un cambio de alcance.
 
+### Validación SQL suplementaria aprobada — 3 de diciembre
+
+La [ejecución 47225167207](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47225167207), revisión e602c53a2be1a43165a1e800a36cd83966333f00, terminó con success. El trabajo isolated-postgres ejecutó las tres consultas suplementarias en PostgreSQL 17 desechable, con 31 resultados, y verificó detección de cambio de privilegios, atributos de roles y sesión huérfana, además de igualdad tras revertir los cambios. Los contenedores se detuvieron correctamente. Esta evidencia complementa los 12 casos de manifiesto y captura simulada previamente aprobados, pero no demuestra restauración de Supabase ni autenticación funcional. No ejecutar de nuevo estas pruebas sin cambio de alcance. Para la recuperación real aún falta un destino privado compatible y un respaldo vigente y completo. No autorizar instalación hospedada hasta cumplir los controles operativos.
+
 ## 4. Puertas de cierre
 
 | Puerta | Estado |
