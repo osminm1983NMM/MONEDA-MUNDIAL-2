@@ -22,6 +22,17 @@ node scripts/capture-demo-restore.cjs source "$RECOVERY_POINT" "$PRIVATE_DIR/sou
 
 Usar el contrato v4 (los archivos v3 anteriores no son compatibles). El capturador rechaza inventarios incompletos antes de guardar. No publicar su salida. Si falla cualquier operación, no declarar un respaldo apto.
 
+### Verificación privada de archivos
+
+En la estación POSIX autorizada, guardar los tres volcados como roles.sql, schema.sql y data.sql junto a source.json, con permisos 0600 y directorio 0700 cifrado fuera de Git. Después de completar la exportación y captura:
+
+```sh
+node scripts/verify-demo-backup.cjs seal "$PRIVATE_DIR"
+node scripts/verify-demo-backup.cjs verify "$PRIVATE_DIR"
+```
+
+Conservar manifest.json en una segunda ubicación privada de confianza y cotejarlo antes de verificar la copia recuperada. El manifiesto detecta cambios de bytes y archivos ausentes, no autentica el origen ni certifica restauración, cifrado o contenido SQL. No ejecuta SQL ni transfiere archivos. No guardar contraseñas, volcados o manifiestos en Git o CI.
+
 ## 3. Restauración aislada — pendiente
 
 - Preparar un entorno Supabase compatible y desechable, verificar que no sea el proyecto origen ni un proyecto operativo; no restaurar sobre una base activa.

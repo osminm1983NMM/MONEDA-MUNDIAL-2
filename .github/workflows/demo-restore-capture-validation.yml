@@ -5,6 +5,8 @@ on:
     paths:
       - scripts/capture-demo-restore.cjs
       - scripts/compare-demo-restore.cjs
+      - scripts/verify-demo-backup.cjs
+      - tests/financial/demo-backup-manifest.test.cjs
       - scripts/audit/demo-restore-security-comparison.sql
       - tests/financial/demo-restore-security-postgres.py
       - tests/financial/unified-lab-stage.test.cjs
@@ -28,6 +30,8 @@ jobs:
           node --check scripts/compare-demo-restore.cjs
           node scripts/capture-demo-restore.cjs --self-test
           node scripts/compare-demo-restore.cjs --self-test
+      - name: Verify private backup manifest integrity offline
+        run: node --test tests/financial/demo-backup-manifest.test.cjs
       - name: Verify unified LAB recovery isolation without network
         run: node --test tests/financial/unified-lab-stage.test.cjs
 
