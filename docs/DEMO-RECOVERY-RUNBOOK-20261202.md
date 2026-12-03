@@ -20,7 +20,7 @@ Mientras se mantiene el mismo punto de recuperación, ejecutar desde el checkout
 node scripts/capture-demo-restore.cjs source "$RECOVERY_POINT" "$PRIVATE_DIR/source.json"
 ```
 
-El capturador rechaza inventarios incompletos antes de guardar. No publicar su salida. Si falla cualquier operación, no declarar un respaldo apto.
+Usar el contrato v4 (los archivos v3 anteriores no son compatibles). El capturador rechaza inventarios incompletos antes de guardar. No publicar su salida. Si falla cualquier operación, no declarar un respaldo apto.
 
 ## 3. Restauración aislada — pendiente
 
@@ -41,7 +41,9 @@ node scripts/compare-demo-restore.cjs "$PRIVATE_DIR/source.json" "$PRIVATE_DIR/r
 | Puerta | Estado |
 | --- | --- |
 | APK candidato 68d4fc1 / emulador | Aprobado en CI 46996148465 |
-| Captura y comparación, controles sintéticos | Aprobado en CI 47014354296 |
+| Captura y comparación, contrato v4, controles sintéticos | [Aprobado en CI 47110898072](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47110898072) |
+| SQL de huellas de seguridad sobre PostgreSQL 17 sintético | [Aprobado en CI 47111197212](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47111197212) |
+| Exportación y recuperación independiente de fixture PostgreSQL 17 | [Aprobado en CI 47112053621](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47112053621), origen apagado; no incluye las 42 tablas del proyecto alojado ni Auth real |
 | Exportación privada recuperable | Pendiente |
 | Restauración aislada con evidencia independiente | Pendiente |
 | Aceptación física de APK exacto | Pendiente de autorización del propietario |
