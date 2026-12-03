@@ -53,6 +53,22 @@ function makeSnapshot(environment,recoveryPoint,captureSqlSha256,sections){
   validateSnapshot(snapshot);
   return snapshot;
 }
+// Fail before connecting if a private capture cannot be stored safely.
+function privateOutput(output,root) {
+  const fs=require('node:fs'), path=require('node:path');
+  if(typeof process.getuid!=='function') throw Error('POSIX private output required');
+  const parent=fs.realpathSync(path.dirname(path.resolve(output)));
+  const relative=path.relative(fs.realpathSync(root),parent);
+  if(relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative))) throw Error('Output must be outside repository');
+  const st=fs.statSync(parent);
+  if(!st.isDirectory()||st.uid!==process.getuid()||(st.mode&0o777)!==0o700) throw Error('Output directory must be owned by operator and have mode 0700');
+  const file=path.join(parent,path.basename(output));
+  if(fs.existsSync(file)) throw Error('Output already exists; never overwrite a capture');
+  // lstat also detects a dangling symlink.
+  try { fs.lstatSync(file); throw Error('Output already exists; never overwrite a capture'); }
+  catch(e) { if(e.code!=='ENOENT') throw e; }
+  return file;
+}
 function selfTest(){
  const h='a'.repeat(64), tables=Array.from({length:42},(_,i)=>'public.fixture_'+i);
  const raw='MWD_SECTION_structure\nschema_name,kind,object_count,comparison_digest\npublic,relation,6,'+h.slice(0,32)+'\nMWD_SECTION_data\ntable_name,row_count,comparison_digest\n'+tables.map(t=>t+',1,'+h).join('\n')+'\nMWD_SECTION_security\ncategory,item,object_count,issues,comparison_digest\n'+Array.from({length:12},(_,i)=>'integrity,fixture,1,0,'+h).join('\n')+'\nMWD_SECTION_end\n';
@@ -73,6 +89,19 @@ function selfTest(){
  let incompleteRejected=false;
  try{makeSnapshot('source','fixture',h,parse(raw,tables));}catch{incompleteRejected=true;}
  assert(incompleteRejected);
+ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'mwd-private-output-'));
+ try {
+   const root=path.join(tmp,'repo'), priv=path.join(tmp,'private'), shared=path.join(tmp,'shared');
+   fs.mkdirSync(root,{mode:0o700});fs.mkdirSync(priv,{mode:0o700});fs.mkdirSync(shared,{mode:0o755});fs.chmodSync(shared,0o755);
+   const dest=path.join(priv,'source.json');
+   function bad(p){try{privateOutput(p,root);return false;}catch{return true;}}
+   assert(privateOutput(dest,root)===dest);
+   assert(bad(path.join(root,'source.json')));
+   assert(bad(path.join(shared,'source.json')));
+   fs.writeFileSync(dest,'fixture',{mode:0o600});assert(bad(dest));
+   const link=path.join(priv,'link.json');fs.symlinkSync(path.join(priv,'missing.json'),link);assert(bad(link));
+ } finally {fs.rmSync(tmp,{recursive:true,force:true});}
  return checks;
 }
 if(require.main===module){try{
@@ -83,9 +112,7 @@ if(require.main===module){try{
   const [environment,recoveryPoint,output]=args;
   if(args.length!==3||!['source','isolated_restore'].includes(environment)||!recoveryPoint||!output)throw Error('Usage: node capture-demo-restore.cjs source|isolated_restore recovery-point private-output.json');
   const root=fs.realpathSync(path.join(__dirname,'..'));
-  const parent=fs.realpathSync(path.dirname(path.resolve(output)));
-  const relative=path.relative(root,parent);
-  if(relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative)))throw Error('Output must be outside repository');
+  const destination=privateOutput(output,root);
   const scripts=Object.fromEntries(['structure','data','security'].map(n=>[n,fs.readFileSync(path.join(__dirname,'audit','demo-restore-'+n+'-comparison.sql'),'utf8')]));
   const expected=[...scripts.data.matchAll(/SELECT '([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)' AS table_name/g)].map(m=>m[1]);
   const service=environment==='source'?'mwd_demo_source':'mwd_demo_isolated_restore';
@@ -94,7 +121,9 @@ if(require.main===module){try{
   const r=cp.spawnSync('psql',['-X','-q','--csv','--no-password','-v','ON_ERROR_STOP=1','--dbname=service='+service],{input:sql,encoding:'utf8',maxBuffer:8*1024*1024,timeout:120000});
   if(r.error||r.status!==0)throw Error('psql capture failed; inspect connection and SQL privately');
   const snapshot=makeSnapshot(environment,recoveryPoint,captureSqlSha256,parse(r.stdout,expected));
-  fs.writeFileSync(path.join(parent,path.basename(output)),JSON.stringify(snapshot,null,2)+'\n',{flag:'wx',mode:0o600});
+  // Recheck immediately before exclusive creation; keep the station private.
+  if(privateOutput(output,root)!==destination)throw Error('Output directory changed during capture');
+  fs.writeFileSync(destination,JSON.stringify(snapshot,null,2)+'\n',{flag:'wx',mode:0o600});
   console.log('Capture complete; keep snapshot private. This is not a database backup.');
  }
 }catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
