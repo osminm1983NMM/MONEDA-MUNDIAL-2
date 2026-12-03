@@ -18,6 +18,20 @@ Copiar (no mover) el archivo .dump.gpg de Descargas a almacenamiento independien
 
 El verificador de restauración custom anterior permanece disponible en [la revisión de auditoría](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/2314d7e5c5654dcda55d1ea77c29a6a8503df413/scripts/verify-private-demo-backup.sh), con sus SQL asociados; requiere entorno compatible. No usar PostgreSQL estándar como sustituto de las extensiones gestionadas de Supabase ni confundir su PASS limitado con restauración integral.
 
+### Decisión operativa: reutilizar o renovar la exportación del 30/11
+
+No considerar caducado un respaldo solo por su fecha ni asumir que sigue vigente. Antes de autorizar una instalación de refuerzos, registrar localmente, sin publicar datos privados:
+
+| Control | Criterio para reutilizar |
+| --- | --- |
+| Punto de recuperación | Fecha UTC y origen conocidos; comparar con el momento previsto de instalación y confirmar que cualquier cambio posterior es recuperable o que su pérdida es aceptable para el titular. Sin autorización expresa, no aceptar pérdida de datos. |
+| Identidad y alcance | Archivo correspondiente al proyecto DEMO correcto; inventario de objetos, datos, roles, extensiones y dependencias necesarias, incluidas las exclusiones del ensayo anterior. |
+| Custodia | Copia cifrada independiente del Samsung, con acceso privado y medio distinto; igualdad de bytes verificada localmente. |
+| Recuperabilidad | Descifrado y restauración integral en destino aislado compatible, sin errores ignorados; controles de Auth, permisos y conciliación aprobados. |
+| Cambios posteriores | Si hubo escrituras o cambios de esquema/configuración desde la exportación, identificar su cobertura por otro respaldo verificable; de lo contrario renovar antes de instalar. |
+
+Si algún control es desconocido, marcar PENDIENTE, no PASS. Si la copia cifrada original es válida pero carece de custodia independiente, copiarla primero; no generar otro volcado por ese único motivo. Si se acredita falta de alcance, corrupción, pérdida o un punto de recuperación insuficiente, preparar una exportación nueva conforme a la sección 2. No usar el ensayo parcial de noviembre ni los ensayos de CI como sustituto de recuperación integral. La aceptación del APK y la autorización del despliegue son controles separados.
+
 ## 1. Selección de entorno y controles previos
 
 - Identificar el proyecto DEMO exacto cotejando su referencia con la configuración de la candidata y el inventario revisado de 42 tablas; no confundirlo con el laboratorio financiero separado.
