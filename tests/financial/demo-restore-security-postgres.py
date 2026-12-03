@@ -17,7 +17,9 @@ ARGS = ["psql", "-X", "-q", "--csv", "--no-password", "-v", "ON_ERROR_STOP=1",
 
 def sql(query):
     proc = subprocess.run(ARGS, input=query, text=True, capture_output=True,
-                          env=ENV, timeout=30, check=True)
+                          env=ENV, timeout=30, check=False)
+    if proc.returncode:
+        raise RuntimeError('Synthetic PostgreSQL fixture failed: ' + proc.stderr.strip())
     return proc.stdout
 
 def check(condition, name):
@@ -40,7 +42,7 @@ SELECT setval('mwd_restore_fixture_private.reference_seq', 53, true);
 CREATE VIEW public.fixture_wallet_view WITH (security_invoker=true) AS
  SELECT user_id FROM public.mwd_wallets;
 CREATE FUNCTION mwd_restore_fixture_private.fixture_trigger() RETURNS trigger
- LANGUAGE plpgsql SET search_path=pg_catalog AS $ BEGIN RETURN NEW; END; $;
+ LANGUAGE plpgsql SET search_path=pg_catalog AS 'BEGIN RETURN NEW; END;';
 CREATE TRIGGER fixture_trigger BEFORE UPDATE ON public.mwd_wallets
  FOR EACH ROW EXECUTE FUNCTION mwd_restore_fixture_private.fixture_trigger();
 ALTER TABLE public.mwd_wallets ENABLE ROW LEVEL SECURITY;
@@ -111,8 +113,11 @@ check(re.fullmatch(r"[0-9a-f]{64}", source) is not None and
       "two distinct disposable service containers")
 
 def docker_exec(container, args, payload=None):
-    return subprocess.run(["docker", "exec", "-i", container, *args],
-                          input=payload, capture_output=True, timeout=60, check=True).stdout
+    proc = subprocess.run(["docker", "exec", "-i", container, *args],
+                          input=payload, capture_output=True, timeout=60, check=False)
+    if proc.returncode:
+        raise RuntimeError("Synthetic container command failed: " + proc.stderr.decode(errors="replace").strip())
+    return proc.stdout
 
 def local_sql(container, db, query):
     return docker_exec(container, ["psql", "-X", "-q", "--csv", "-v", "ON_ERROR_STOP=1",
