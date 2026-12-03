@@ -61,7 +61,13 @@ node scripts/verify-demo-backup.cjs seal "$PRIVATE_DIR"
 node scripts/verify-demo-backup.cjs verify "$PRIVATE_DIR"
 ```
 
-Conservar manifest.json en una segunda ubicación privada de confianza y cotejarlo antes de verificar la copia recuperada. El manifiesto detecta cambios de bytes y archivos ausentes, no autentica el origen ni certifica restauración, cifrado o contenido SQL. No ejecuta SQL ni transfiere archivos. No guardar contraseñas, volcados o manifiestos en Git o CI.
+Conservar manifest.json al sellar en una segunda ubicación privada de confianza, independiente del respaldo y con directorio 0700 y archivo 0600 del operador. Verificar la copia recuperada contra ese manifiesto conservado, sin regenerarlo:
+
+```sh
+node scripts/verify-demo-backup.cjs verify-trusted "$PRIVATE_DIR" "$TRUSTED_MANIFEST_DIR"
+```
+
+El nuevo modo rechaza una ubicación idéntica, un manifiesto diferente y permisos o propietario incorrectos; no certifica que dos ubicaciones estén físicamente separadas. No sustituir el manifiesto de confianza por uno regenerado tras la recuperación. El manifiesto detecta cambios de bytes y archivos ausentes, no autentica el origen ni certifica restauración, cifrado o contenido SQL. No ejecuta SQL ni transfiere archivos. No guardar contraseñas, volcados o manifiestos en Git o CI.
 
 ## 3. Restauración aislada — pendiente
 
