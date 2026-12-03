@@ -49,13 +49,13 @@ function parse(raw,expected) {
   return sections;
 }
 function makeSnapshot(environment,recoveryPoint,captureSqlSha256,sections){
-  const snapshot={contractVersion:3,captureSqlSha256,environment,recoveryPoint,...sections};
+  const snapshot={contractVersion:4,captureSqlSha256,environment,recoveryPoint,...sections};
   validateSnapshot(snapshot);
   return snapshot;
 }
 function selfTest(){
  const h='a'.repeat(64), tables=Array.from({length:42},(_,i)=>'public.fixture_'+i);
- const raw='MWD_SECTION_structure\nschema_name,kind,object_count,comparison_digest\npublic,relation,6,'+h.slice(0,32)+'\nMWD_SECTION_data\ntable_name,row_count,comparison_digest\n'+tables.map(t=>t+',1,'+h).join('\n')+'\nMWD_SECTION_security\ncategory,item,object_count,issues,comparison_digest\n'+Array.from({length:12},(_,i)=>'integrity,fixture,1,0,').join('\n')+'\nMWD_SECTION_end\n';
+ const raw='MWD_SECTION_structure\nschema_name,kind,object_count,comparison_digest\npublic,relation,6,'+h.slice(0,32)+'\nMWD_SECTION_data\ntable_name,row_count,comparison_digest\n'+tables.map(t=>t+',1,'+h).join('\n')+'\nMWD_SECTION_security\ncategory,item,object_count,issues,comparison_digest\n'+Array.from({length:12},(_,i)=>'integrity,fixture,1,0,'+h).join('\n')+'\nMWD_SECTION_end\n';
  let checks=0;
  function assert(v){if(!v)throw Error('Self-test failed');checks++;}
  function rejects(s,e=tables){try{parse(s,e);}catch{return true;}return false;}

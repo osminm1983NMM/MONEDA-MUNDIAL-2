@@ -5,6 +5,7 @@ on:
     paths:
       - scripts/capture-demo-restore.cjs
       - scripts/compare-demo-restore.cjs
+      - scripts/audit/demo-restore-security-comparison.sql
       - tests/financial/unified-lab-stage.test.cjs
       - .github/workflows/demo-restore-capture-validation.yml
 permissions:

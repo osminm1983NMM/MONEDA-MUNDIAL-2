@@ -101,7 +101,7 @@ function validateSnapshot(snapshot) {
   const checks = ['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'];
   const metadata = ['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'];
   {
-    if (!snapshot || typeof snapshot !== 'object' || snapshot.contractVersion !== 3 || !hex(snapshot.captureSqlSha256,64) || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point or incompatible capture contract (requires version 3 and SQL digest)');
+    if (!snapshot || typeof snapshot !== 'object' || snapshot.contractVersion !== 4 || !hex(snapshot.captureSqlSha256,64) || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point or incompatible capture contract (requires version 4 and SQL digest)');
     const out = new Map();
     function add(key, value) { if (out.has(key)) fail('Duplicate result key'); out.set(key, JSON.stringify(value)); }
     if (!Array.isArray(snapshot.structure) || snapshot.structure.length !== Object.keys(EXPECTED_STRUCTURE).length || !Array.isArray(snapshot.data) || snapshot.data.length !== EXPECTED_TABLES.length || !Array.isArray(snapshot.security) || snapshot.security.length !== 12) fail('Incomplete snapshot');
@@ -120,8 +120,8 @@ function validateSnapshot(snapshot) {
     for (const row of snapshot.security) {
       if (!row || !count(row.object_count)) fail('Invalid security row');
       if (row.category==='integrity' && checks.includes(row.item)) {
-        if (row.issues!==0 || row.comparison_digest!==null || (row.item!=='storage_objects' && row.object_count===0)) fail('Integrity gate failed');
-        add('integrity:'+row.item,[row.object_count,row.issues]);
+        if (row.issues!==0 || !hex(row.comparison_digest,64) || (row.item!=='storage_objects' && row.object_count===0)) fail('Integrity gate failed');
+        add('integrity:'+row.item,[row.object_count,row.issues,row.comparison_digest]);
       } else if (row.category==='metadata' && metadata.includes(row.item) && row.issues===null && hex(row.comparison_digest,64) && row.object_count>0) {
         add('metadata:'+row.item,[row.object_count,row.comparison_digest]);
       } else fail('Invalid security result');
@@ -142,7 +142,7 @@ function compare(source, restored) {
 }
 function selfTest(){
   const h='a'.repeat(64);
-  const source={contractVersion:3,captureSqlSha256:h,environment:'source',recoveryPoint:'fixture-1',structure:Object.entries(EXPECTED_STRUCTURE).map(([key,object_count])=>{const [schema_name,kind]=key.split(':');return {schema_name,kind,object_count,comparison_digest:h.slice(0,32)};}),data:EXPECTED_TABLES.map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:null})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
+  const source={contractVersion:4,captureSqlSha256:h,environment:'source',recoveryPoint:'fixture-1',structure:Object.entries(EXPECTED_STRUCTURE).map(([key,object_count])=>{const [schema_name,kind]=key.split(':');return {schema_name,kind,object_count,comparison_digest:h.slice(0,32)};}),data:EXPECTED_TABLES.map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:h})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
   const fresh=()=>({...JSON.parse(JSON.stringify(source)),environment:'isolated_restore'});
   function assert(v){if(!v)throw Error('Self-test failed');}
   function rejected(mutate){const b=fresh();mutate(b);try{compare(source,b);}catch{return true;}return false;}
@@ -183,7 +183,14 @@ function selfTest(){
   assert(rejected(b=>b.structure[0].object_count++));
   assert(rejected(b=>b.structure[0].schema_name='public_unexpected'));
   assert(rejected(b=>b.structure[1]=b.structure[0]));
-  return 25;
+  // Equal counts are not evidence of identical identities or storage metadata.
+  for (const row of source.security.filter(x=>x.category==='integrity')) {
+    const changed=fresh(); changed.security.find(x=>x.item===row.item).comparison_digest='b'.repeat(64);
+    assert(!compare(source,changed).pass);
+  }
+  assert(rejected(b=>b.security[0].comparison_digest=null));
+  assert(rejected(b=>b.contractVersion=3));
+  return 32;
 }
 if(require.main===module){try{const args=process.argv.slice(2);if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}else{if(args.length!==2)throw Error('Usage: node compare-demo-restore.cjs source.json restored.json');const fs=require('node:fs');if(fs.realpathSync(args[0])===fs.realpathSync(args[1]))throw Error('Distinct files required');const r=compare(...args.map(p=>JSON.parse(fs.readFileSync(p,'utf8'))));console.log(JSON.stringify(r,null,2));if(!r.pass)process.exitCode=1;}}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
 module.exports={compare,validateSnapshot,selfTest};
