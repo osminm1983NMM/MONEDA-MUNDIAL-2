@@ -1,6 +1,10 @@
 # DEMO — procedimiento de respaldo y recuperación (2026-12-02)
 
-Estado: preparación operativa; **NO se ha exportado ni restaurado un respaldo real**. Organización Supabase verificada en plan gratuito. No activar dinero real ni aplicar cambios hospedados. La candidata APK verificada permanece intacta.
+Estado reconciliado el 3 de diciembre: **existe evidencia histórica de exportación lógica cifrada y restauración parcial privada del 30 de noviembre**, según [incidencia 81](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/issues/81) y [registro técnico de la rama de auditoría](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/2314d7e5c5654dcda55d1ea77c29a6a8503df413/docs/DEMO-TECHNICAL-EXIT-GATE-20261130.md). Esta rama no ha recibido el archivo ni verificado sus bytes, vigencia o recuperación integral; no afirmar que el respaldo no existe. Organización Supabase verificada en plan gratuito. No activar dinero real ni aplicar cambios hospedados. La candidata APK verificada permanece intacta.
+
+## 0. Prioridad: conservar y verificar el respaldo existente
+
+La evidencia del titular registra archivo custom cifrado, TOC legible, digest coincidente al descifrar, copia en Descargas y restauración parcial PostgreSQL 18.2 con exclusiones de Vault, publicaciones/suscripciones y roles sustitutos. Ambas copias estaban en el mismo Samsung. No repetir la consulta del panel, la exportación ni el ensayo parcial por rutina. Verificar custodia independiente cifrada, compatibilidad con PostgreSQL 17 y extensiones reales, alcance y punto de recuperación; confirmar rotación de credenciales potencialmente expuestas. No pedir ni recibir archivo, hashes privados o secretos en chat. Una nueva exportación solo es necesaria si la antigüedad, alcance, seguridad o ausencia del archivo lo exige. El verificador de roles.sql/schema.sql/data.sql/source.json corresponde a un formato distinto: no tratar el archivo custom histórico como si fuese ese paquete ni renombrarlo para superar el control. No reemplazar el archivo histórico por una copia no comprobada.
 
 ## 1. Selección de entorno y controles previos
 
@@ -10,7 +14,7 @@ Estado: preparación operativa; **NO se ha exportado ni restaurado un respaldo r
 - Acordar una ventana sin escrituras en origen para que roles, esquema, datos y captura correspondan al mismo punto de recuperación. Si no puede garantizarse coherencia, detenerse; un nombre de recuperación idéntico no demuestra coherencia.
 - Preparar directorio privado cifrado fuera del repositorio, con permisos mínimos, y un destino aislado sin acceso a dinero real, proveedores, correo externo ni credenciales productivas. No crear recursos de pago sin autorización.
 
-## 2. Exportación real — pendiente
+## 2. Exportación nueva — solo si resulta necesaria
 
 Seguir la [guía oficial CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) con conexión origen explícita para exportar roles, esquema y datos mediante los parámetros admitidos por la versión instalada. No sustituir un volcado recuperable por consultas de inventario. Registrar revisión, hora UTC, versiones, códigos de salida, tamaño y SHA-256 de los tres archivos; conservarlos cifrados fuera de Git y verificar una segunda copia privada.
 
@@ -55,11 +59,11 @@ node scripts/compare-demo-restore.cjs "$PRIVATE_DIR/source.json" "$PRIVATE_DIR/r
 | Captura y comparación, contrato v4, controles sintéticos | [Aprobado en CI 47110898072](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47110898072) |
 | SQL de huellas de seguridad sobre PostgreSQL 17 sintético | [Aprobado en CI 47111197212](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47111197212) |
 | Exportación y recuperación independiente de fixture PostgreSQL 17 | [Aprobado en CI 47112053621](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47112053621), origen apagado; no incluye las 42 tablas del proyecto alojado ni Auth real |
-| Exportación privada recuperable | Pendiente |
+| Exportación privada | Evidencia histórica del 30/11; alcance integral, vigencia y custodia independiente pendientes |
 | Restauración aislada con evidencia independiente | Pendiente |
 | Aceptación física de APK exacto | Pendiente de autorización del propietario |
 | Protección contra contraseñas filtradas | Pendiente de resolución según disponibilidad del plan |
 | Instalación de refuerzos en servidor DEMO | Bloqueada por respaldo/restauración |
 | Producción y dinero real | No autorizados |
 
-El conector actual no ofrece descarga de respaldo ni acceso PostgreSQL directo; no afirmar que los pasos operativos se ejecutaron. No pedir credenciales en chat. El propietario puede revisar opciones en [Database Backups](https://supabase.com/dashboard/project/_/database/backups) desde su teléfono; no seleccionar restaurar sobre origen. La [documentación oficial de respaldos](https://supabase.com/docs/guides/platform/backups) recomienda exportaciones externas regulares para proyectos gratuitos. No contratar servicios por defecto.
+El conector actual no ofrece descarga de respaldo ni acceso PostgreSQL directo; no afirmar que los pasos operativos se ejecutaron. No pedir credenciales en chat. La consulta de Database Backups ya consta en la incidencia 81: plan Free sin respaldo programado incluido. No repetirla sin un cambio material; no restaurar sobre el origen. La [documentación oficial de respaldos](https://supabase.com/docs/guides/platform/backups) recomienda exportaciones externas regulares para proyectos gratuitos. No contratar servicios por defecto.
