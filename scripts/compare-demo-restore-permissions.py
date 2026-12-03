@@ -2,6 +2,8 @@
 """Offline comparison of supplemental DEMO audit CSVs; no DB connection."""
 import csv
 import io
+import hashlib
+import json
 import os
 import re
 import stat
@@ -60,7 +62,7 @@ def parse(name, stream):
     return result
 
 
-def read_directory(directory):
+def read_directory(directory, environment):
     directory = directory.resolve(strict=True)
     root = Path(__file__).resolve().parent.parent
     if directory == root or root in directory.parents:
@@ -69,7 +71,9 @@ def read_directory(directory):
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o700:
         raise ValueError('Private audit directory required')
     result = {}
-    for name in SPECS:
+    digests = {}
+    manifest = None
+    for name in (*SPECS, 'capture.json'):
         fd = os.open(directory / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd, 'rb') as stream:
             before = os.fstat(stream.fileno())
@@ -79,8 +83,29 @@ def read_directory(directory):
             after = os.fstat(stream.fileno())
             if len(data) != before.st_size or (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                 raise ValueError('Audit file changed during read')
-            result[name] = parse(name, io.StringIO(data.decode('utf-8'), newline=''))
-    return result
+            if name == 'capture.json':
+                manifest = json.loads(data.decode('utf-8'))
+            else:
+                digests[name] = hashlib.sha256(data).hexdigest()
+                result[name] = parse(name, io.StringIO(data.decode('utf-8'), newline=''))
+    if not isinstance(manifest, dict) or set(manifest) != {'version', 'environment', 'recovery_point', 'sql_sha256', 'files'}:
+        raise ValueError('Invalid capture manifest')
+    if type(manifest['version']) is not int or manifest['version'] != 1 or manifest['environment'] != environment:
+        raise ValueError('Invalid capture version or environment')
+    if not isinstance(manifest['recovery_point'], str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', manifest['recovery_point']):
+        raise ValueError('Invalid recovery point')
+    if not isinstance(manifest['sql_sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', manifest['sql_sha256']):
+        raise ValueError('Invalid capture SQL digest')
+    if manifest['files'] != digests:
+        raise ValueError('Capture file digest mismatch')
+    return result, manifest
+
+def compare_captures(source, restored):
+    a, am = read_directory(source, 'source')
+    b, bm = read_directory(restored, 'isolated_restore')
+    if am['recovery_point'] != bm['recovery_point'] or am['sql_sha256'] != bm['sql_sha256']:
+        raise ValueError('Different recovery point or capture SQL')
+    return compare(a, b)
 
 
 def compare(source, restored):
@@ -132,7 +157,7 @@ if __name__ == '__main__':
             source, restored = map(Path, sys.argv[1:])
             if source.samefile(restored):
                 raise ValueError('Distinct audit directories required')
-            differences = compare(read_directory(source), read_directory(restored))
+            differences = compare_captures(source, restored)
             print(f'Compared 31 controls; differences: {differences}. Not proof of full recovery.')
             sys.exit(1 if differences else 0)
     except (ValueError, OSError, csv.Error, UnicodeError, AssertionError):
