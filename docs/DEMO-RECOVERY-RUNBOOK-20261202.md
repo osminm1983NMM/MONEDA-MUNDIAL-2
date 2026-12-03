@@ -123,56 +123,20 @@ node scripts/compare-demo-restore.cjs "$PRIVATE_DIR/source.json" "$PRIVATE_DIR/r
 
 - Exigir comparación aprobada de las 42 tablas, inventario estructural y controles de seguridad, así como verificación independiente de procedencia, funcionamiento de autenticación y conciliación contable. Una coincidencia de digests no demuestra por sí sola restauración funcional. Registrar resultados agregados sin datos personales.
 
-### Comparación suplementaria de permisos, roles y Auth/Storage — integración
+### Comparación suplementaria de permisos, roles y Auth/Storage — captura unificada
 
-Las tres auditorías de la rama de inventario se incorporaron sin cambios en esta rama (blobs verificados contra la revisión 9ba428c). El comparador local `scripts/compare-demo-restore-permissions.py` consume sus CSV y exige los 31 controles: 20 grupos de privilegios, tres grupos de metadatos de roles y ocho controles de Auth/Storage. No se requiere alternar ramas.
+Las tres auditorías revisadas se encuentran en esta rama. La captura unificada consulta los 31 controles en una transacción PostgreSQL REPEATABLE READ READ ONLY por entorno y valida los resultados antes de escribirlos. El manifiesto capture.json se crea al final, con SHA-256 de cada CSV, SQL ejecutado, etiqueta de recuperación y entorno declarado. El comparador rechaza capturas sin manifiesto, archivos alterados, entornos invertidos, puntos de recuperación diferentes o revisiones SQL diferentes. No reutilizar capturas anteriores sin este contrato.
 
-Ejecutar únicamente en una estación privada autorizada, con los servicios PostgreSQL ya configurados y verificados de forma independiente. No ejecutar contra la base activa sin la ventana acordada ni subir resultados a GitHub/Codespaces. El siguiente procedimiento usa Bash, Python 3 y psql compatible. Los dos directorios deben estar fuera del repositorio, en almacenamiento privado cifrado; crear ambos con `mkdir -m 700` en un directorio privado preexistente. Mantener congeladas las escrituras durante la captura: las tres consultas son transacciones de solo lectura distintas, no una sola instantánea.
-
-```bash
-# Ejecutar desde la raíz de la revisión fijada, en Bash.
-# SOURCE_AUDIT_DIR y RESTORED_AUDIT_DIR: directorios privados distintos,
-# vacíos y ya existentes, con permisos 0700, fuera de Git.
-capture_permissions() (
-  set -euo pipefail
-  if [[ ${CODESPACES:-} == true || ${GITHUB_ACTIONS:-} == true ]]; then
-    echo "Entorno de nube: no usar datos privados" >&2
-    exit 3
-  fi
-  service=$1
-  target=$2
-  case "$service" in
-    mwd_demo_source|mwd_demo_isolated_restore) ;;
-    *) exit 2 ;;
-  esac
-  umask 077
-  set -o noclobber
-  psql -X -q --csv --no-password -v ON_ERROR_STOP=1 \
-    --dbname="service=$service" \
-    -f scripts/audit/demo-restore-effective-privilege-comparison.sql \
-    > "$target/privileges.csv"
-  psql -X -q --csv --no-password -v ON_ERROR_STOP=1 \
-    --dbname="service=$service" \
-    -f scripts/audit/demo-restore-role-metadata-comparison.sql \
-    > "$target/roles.csv"
-  psql -X -q --csv --no-password -v ON_ERROR_STOP=1 \
-    --dbname="service=$service" \
-    -f scripts/audit/demo-restore-auth-storage-role-baseline.sql \
-    > "$target/baseline.csv"
-)
-```
-
-Capturar el origen durante la ventana de respaldo y el destino solo después de restaurarlo de forma aislada, sin escrituras concurrentes. Verificar manualmente la procedencia y el punto de recuperación: el comparador no puede confirmar la identidad de los servidores a partir de los CSV. No reutilizar un directorio incompleto ni regenerar evidencia para ocultar diferencias.
+Ejecutar exclusivamente desde la misma revisión en una estación privada autorizada. Verificar de forma independiente los servicios PostgreSQL configurados y mantener la ventana sin escrituras durante respaldo y captura del origen. El directorio padre debe existir, estar fuera del repositorio, cifrado y tener permisos 0700; los directorios de captura deben ser nuevos e inexistentes. Usar una etiqueta no sensible de recuperación de 1 a 128 caracteres ASCII alfanuméricos, punto, guion o guion bajo. No subir archivos, manifiestos o secretos a GitHub o Codespaces.
 
 ```bash
-capture_permissions mwd_demo_source "$SOURCE_AUDIT_DIR"
-# Después de restaurar en destino aislado y verificar su identidad:
-capture_permissions mwd_demo_isolated_restore "$RESTORED_AUDIT_DIR"
-python3 scripts/compare-demo-restore-permissions.py \
-  "$SOURCE_AUDIT_DIR" "$RESTORED_AUDIT_DIR"
+python3 scripts/capture-demo-restore-permissions.py source "$SOURCE_AUDIT_DIR" "$RECOVERY_POINT"
+# Solo después de restaurar y verificar la identidad del destino aislado:
+python3 scripts/capture-demo-restore-permissions.py isolated_restore "$RESTORED_AUDIT_DIR" "$RECOVERY_POINT"
+python3 scripts/compare-demo-restore-permissions.py "$SOURCE_AUDIT_DIR" "$RESTORED_AUDIT_DIR"
 ```
 
-Si cualquiera de los comandos falla, detenerse y revisar localmente. El comparador exige permisos privados y rechazo de archivos incompletos; no mostrar CSV, errores con datos privados ni huellas en el chat. Un resultado sin diferencias no sustituye las pruebas funcionales de Auth/RLS ni la recuperación de extensiones, datos y configuración de servicios. Esta integración conserva las auditorías originales; el procedimiento combinado todavía no se ha ejecutado sobre una restauración compatible real.
+Si un comando falla, detenerse y conservar los originales sin reutilizar el directorio incompleto. Un manifiesto local comprueba consistencia interna, no es una firma de autenticidad ni acredita la identidad de los servidores o un punto de recuperación común. No sustituye las pruebas funcionales de Auth/RLS, la recuperación de extensiones y servicios ni el comparador v4. El contrato nuevo está guardado en GitHub; falta verificar su ejecución completa sobre un entorno PostgreSQL compatible y con respaldo privado autorizado. No desplegar todavía.
 
 ## 4. Puertas de cierre
 
