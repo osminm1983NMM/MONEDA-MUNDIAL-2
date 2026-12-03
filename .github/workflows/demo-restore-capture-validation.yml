@@ -6,6 +6,7 @@ on:
       - scripts/capture-demo-restore.cjs
       - scripts/compare-demo-restore.cjs
       - scripts/audit/demo-restore-security-comparison.sql
+      - tests/financial/demo-restore-security-postgres.py
       - tests/financial/unified-lab-stage.test.cjs
       - .github/workflows/demo-restore-capture-validation.yml
 permissions:
@@ -29,3 +30,27 @@ jobs:
           node scripts/compare-demo-restore.cjs --self-test
       - name: Verify unified LAB recovery isolation without network
         run: node --test tests/financial/unified-lab-stage.test.cjs
+
+  postgres-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_restore_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_restore_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute exact read-only audit against disposable synthetic PostgreSQL
+        run: python3 tests/financial/demo-restore-security-postgres.py
