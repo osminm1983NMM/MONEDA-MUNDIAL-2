@@ -16,6 +16,14 @@ Esta sección reemplaza los estados históricos contradictorios de este document
 | Aceptación física de APK exacta | PENDIENTE de autorización del propietario; conservar pruebas anteriores, no desinstalar ni borrar datos |
 | Instalación de refuerzos de sesión alojados, publicación, dinero real | NO AUTORIZADAS |
 
+### Evidencia adicional comprobada el 3 de diciembre
+
+- Captura privada reforzada: revisión `00ea378641668748fd8e09f152e6a0916c47a2a2`, [CI 47126032859](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47126032859) completado/success.
+- Verificación contra manifiesto independiente y casos negativos de resellado: revisión `d22bae9ba967e56376768695cb425981ca1a3ca9`, [CI 47126399776](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47126399776) completado/success. No acredita la custodia del respaldo privado histórico.
+- Descarga independiente del artefacto 15667676635: ZIP 25,393,102 bytes, SHA-256 `891f7918ae4ae031bde51c484651fc5b398437dddede6588ebd81df3f26e62ec`, coincide con GitHub. APK original extraída sin modificaciones, 58,271,516 bytes, SHA-256 `27fd9989dd6e9dff9bd66baed716c3ba2359fa40be983a460dbf99e7def30732`, coincide con SHA256SUMS y la evidencia anterior. revision.txt y emulator-validation.txt confirman la revisión congelada 68d4fc1, run 46996148465, API 35, smoke=passed. No es una nueva prueba física ni una nueva verificación de firma. No usar el artefacto interno.
+- Comparación de la revisión ejecutable congelada con la rama de recuperación antes de esta nota: 20 commits por delante, cero por detrás, 14 archivos exclusivamente de documentación, CI, herramientas de respaldo/auditoría y pruebas; sin cambios ejecutables de Android. No recompilar por rutina.
+- Los únicos pasos de recuperación y aceptación pendientes requieren evidencia operativa privada del respaldo alojado y del teléfono; las pruebas sintéticas ya aprobadas no sustituyen esos controles. No desplegar ni fusionar automáticamente.
+
 ### Secuencia de cierre sin repetir pruebas anteriores
 
 1. Mantener congelado el APK verificado y su [evidencia de procedencia](LAB-APK-VERIFIED-20261202.md). No recompilar por cambios exclusivos de herramientas de restauración o documentación.
