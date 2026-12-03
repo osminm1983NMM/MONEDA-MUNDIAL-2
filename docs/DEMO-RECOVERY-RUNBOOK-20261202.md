@@ -32,6 +32,22 @@ No considerar caducado un respaldo solo por su fecha ni asumir que sigue vigente
 
 Si algún control es desconocido, marcar PENDIENTE, no PASS. Si la copia cifrada original es válida pero carece de custodia independiente, copiarla primero; no generar otro volcado por ese único motivo. Si se acredita falta de alcance, corrupción, pérdida o un punto de recuperación insuficiente, preparar una exportación nueva conforme a la sección 2. No usar el ensayo parcial de noviembre ni los ensayos de CI como sustituto de recuperación integral. La aceptación del APK y la autorización del despliegue son controles separados.
 
+### Revisión de vigencia del respaldo — 3 de diciembre de 2026
+
+Consulta agregada de solo lectura (BEGIN READ ONLY / COMMIT) del DEMO alojado, con corte conservador posterior a la exportación histórica: 2026-12-01 00:00 EST (05:00 UTC). Se comprobaron los nombres y tipos de las columnas antes de consultar.
+
+| Indicador | Filas con fecha igual o posterior al corte |
+| --- | ---: |
+| Operaciones creadas | 0 |
+| Transacciones contables creadas | 0 |
+| Conversiones liquidadas | 0 |
+| Órdenes de retiro creadas o procesadas | 0 |
+| Billeteras creadas | 0 |
+| Registros Auth creados, actualizados o marcados para eliminación | 1 |
+| Registros Auth con último inicio de sesión posterior al corte | 0 |
+
+No se consultaron identificadores, correos, contraseñas, tokens ni valores de saldo. El registro Auth con fecha posterior es evidencia de actividad posterior a la exportación, no evidencia de cambio de contraseña, cuenta nueva o incidente. Los recuentos no detectan todas las modificaciones, eliminaciones, cambios de esquema ni actividad entre la exportación y el corte. Por tanto, **no aprobar vigencia integral del archivo histórico** sin demostrar cobertura de los cambios posteriores; si no existe un respaldo complementario recuperable, renovar la exportación privada antes de instalar refuerzos. Conservar el archivo anterior y su copia cifrada. No transferir archivos privados a GitHub o al chat. No hubo escrituras ni cambios de configuración.
+
 ## 1. Selección de entorno y controles previos
 
 - Identificar el proyecto DEMO exacto cotejando su referencia con la configuración de la candidata y el inventario revisado de 42 tablas; no confundirlo con el laboratorio financiero separado.
