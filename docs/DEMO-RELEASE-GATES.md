@@ -16,6 +16,14 @@ Esta sección reemplaza los estados históricos contradictorios de este document
 | Aceptación física de APK exacta | PENDIENTE de autorización del propietario; conservar pruebas anteriores, no desinstalar ni borrar datos |
 | Instalación de refuerzos de sesión alojados, publicación, dinero real | NO AUTORIZADAS |
 
+### Actualización de cierre — controles suplementarios y módulo comercial
+
+- [CI 47224341177](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47224341177): 12 casos de regresión del manifiesto y captura con dependencias simuladas aprobados.
+- [CI 47225167207](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47225167207): 31 resultados de las tres consultas de seguridad en PostgreSQL 17 desechable y detección de alteraciones de permisos, roles y sesiones huérfanas aprobados.
+- [CI 47228788281](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47228788281): candidato combinado de vínculo comercial y sesión vigente, revisión fb9226ef0b1b1174bcd03c3cc8a2b8c8d7894803, trabajo merchant-fixture completado/success. PostgreSQL 17 real, tablas, identidades y dependencia de transferencia sintéticas. Rechaza instalación con pagos históricos, sesiones false/null, acceso anónimo y directo, segundo pagador; confirma reintento del mismo titular, un solo vínculo y operación, aislamiento del historial y conservación de saldos de fixture. No certifica la autenticación real, el motor de transferencia alojado ni la conciliación histórica.
+- La consulta agregada de comercio del 3/12 encontró tres pagos históricos con una transferencia candidata cada uno, cronología compatible y asientos equilibrados. No inferir vínculo histórico ni insertar registros de liquidación por coincidencias; el candidato mantiene bloqueada su instalación. Si se decide diferir el módulo comercial, esa decisión de alcance debe aprobarse expresamente, y su aislamiento debe verificarse antes del cierre; no eliminar datos ni desactivar funciones por inferencia.
+- Prioridad operativa: respaldo completo y vigente en destino privado compatible, aprobación de los refuerzos de sesión no comerciales, aceptación diferencial de la APK y autenticación con cuentas propias, decisión explícita sobre conciliación o aplazamiento del comercio. No repetir las pruebas anteriores sin cambio material ni anunciar cierre integral con puertas pendientes. No habilitar fondos reales.
+
 ### Evidencia adicional comprobada el 3 de diciembre
 
 - Captura privada reforzada: revisión `00ea378641668748fd8e09f152e6a0916c47a2a2`, [CI 47126032859](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47126032859) completado/success.
