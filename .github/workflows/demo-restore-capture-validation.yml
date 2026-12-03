@@ -1,0 +1,27 @@
+name: DEMO restore capture validation
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/capture-demo-restore.cjs
+      - scripts/compare-demo-restore.cjs
+      - .github/workflows/demo-restore-capture-validation.yml
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify syntax and synthetic inventory controls only
+        run: |
+          node --check scripts/capture-demo-restore.cjs
+          node --check scripts/compare-demo-restore.cjs
+          node scripts/capture-demo-restore.cjs --self-test
+          node scripts/compare-demo-restore.cjs --self-test

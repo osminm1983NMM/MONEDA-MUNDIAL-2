@@ -94,13 +94,13 @@ const EXPECTED_STRUCTURE = Object.freeze({
   "public:relation": 6,
   "public:routine": 62
 });
-function compare(source, restored) {
+function validateSnapshot(snapshot) {
   const fail = message => { throw new Error(message); };
   const count = v => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
   const hex = (v,n) => typeof v === 'string' && v.length === n && /^[0-9a-f]+$/.test(v);
   const checks = ['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'];
   const metadata = ['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'];
-  function normalize(snapshot) {
+  {
     if (!snapshot || typeof snapshot !== 'object' || snapshot.contractVersion !== 3 || !hex(snapshot.captureSqlSha256,64) || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point or incompatible capture contract (requires version 3 and SQL digest)');
     const out = new Map();
     function add(key, value) { if (out.has(key)) fail('Duplicate result key'); out.set(key, JSON.stringify(value)); }
@@ -130,8 +130,11 @@ function compare(source, restored) {
     for (const name of metadata) if (!out.has('metadata:'+name)) fail('Missing metadata check');
     return out;
   }
+}
+function compare(source, restored) {
+  const fail = message => { throw new Error(message); };
   if (!source || !restored || source===restored || source.recoveryPoint!==restored.recoveryPoint || source.environment!=='source' || restored.environment!=='isolated_restore') fail('Distinct source and isolated restore at same declared recovery point required');
-  const a=normalize(source), b=normalize(restored);
+  const a=validateSnapshot(source), b=validateSnapshot(restored);
   if(source.captureSqlSha256!==restored.captureSqlSha256) fail('Different capture SQL; recapture both environments using the same revision');
   const keys=new Set([...a.keys(),...b.keys()]);
   const differences=[...keys].filter(k=>a.get(k)!==b.get(k)).sort();
@@ -143,6 +146,7 @@ function selfTest(){
   const fresh=()=>({...JSON.parse(JSON.stringify(source)),environment:'isolated_restore'});
   function assert(v){if(!v)throw Error('Self-test failed');}
   function rejected(mutate){const b=fresh();mutate(b);try{compare(source,b);}catch{return true;}return false;}
+  assert(validateSnapshot(source).size===Object.keys(EXPECTED_STRUCTURE).length+EXPECTED_TABLES.length+12);
   assert(compare(source,fresh()).pass);
   let b=fresh();b.data.reverse();assert(compare(source,b).pass);
   b=fresh();b.data[0].comparison_digest='b'.repeat(64);assert(!compare(source,b).pass);
@@ -179,7 +183,7 @@ function selfTest(){
   assert(rejected(b=>b.structure[0].object_count++));
   assert(rejected(b=>b.structure[0].schema_name='public_unexpected'));
   assert(rejected(b=>b.structure[1]=b.structure[0]));
-  return 24;
+  return 25;
 }
 if(require.main===module){try{const args=process.argv.slice(2);if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}else{if(args.length!==2)throw Error('Usage: node compare-demo-restore.cjs source.json restored.json');const fs=require('node:fs');if(fs.realpathSync(args[0])===fs.realpathSync(args[1]))throw Error('Distinct files required');const r=compare(...args.map(p=>JSON.parse(fs.readFileSync(p,'utf8'))));console.log(JSON.stringify(r,null,2));if(!r.pass)process.exitCode=1;}}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
-module.exports={compare,selfTest};
+module.exports={compare,validateSnapshot,selfTest};

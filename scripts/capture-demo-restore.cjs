@@ -1,4 +1,5 @@
 'use strict';
+const {validateSnapshot}=require('./compare-demo-restore.cjs');
 // Local operator tool. Read-only, one repeatable-read transaction per capture.
 // Keep snapshots outside Git. Use configured PostgreSQL service definitions and local credential store.
 // A common recovery-point label is not proof of a shared snapshot: freeze writes during source export.
@@ -47,6 +48,11 @@ function parse(raw,expected) {
   if(next!==4||sections.structure.length===0||sections.security.length!==12||expected.length!==42||new Set(expected).size!==42||JSON.stringify(sections.data.map(x=>x.table_name).sort())!==JSON.stringify([...expected].sort()))throw Error('Incomplete result inventory');
   return sections;
 }
+function makeSnapshot(environment,recoveryPoint,captureSqlSha256,sections){
+  const snapshot={contractVersion:3,captureSqlSha256,environment,recoveryPoint,...sections};
+  validateSnapshot(snapshot);
+  return snapshot;
+}
 function selfTest(){
  const h='a'.repeat(64), tables=Array.from({length:42},(_,i)=>'public.fixture_'+i);
  const raw='MWD_SECTION_structure\nschema_name,kind,object_count,comparison_digest\npublic,relation,6,'+h.slice(0,32)+'\nMWD_SECTION_data\ntable_name,row_count,comparison_digest\n'+tables.map(t=>t+',1,'+h).join('\n')+'\nMWD_SECTION_security\ncategory,item,object_count,issues,comparison_digest\n'+Array.from({length:12},(_,i)=>'integrity,fixture,1,0,').join('\n')+'\nMWD_SECTION_end\n';
@@ -64,6 +70,9 @@ function selfTest(){
  const sql=buildSql({structure:fixture,data:fixture,security:fixture},tables);
  assert((sql.match(/^BEGIN /gm)||[]).length===1&&(sql.match(/^COMMIT;/gm)||[]).length===1);
  assert(sql.includes('SET LOCAL row_security = off;')&&sql.includes('Unexpected application table'));
+ let incompleteRejected=false;
+ try{makeSnapshot('source','fixture',h,parse(raw,tables));}catch{incompleteRejected=true;}
+ assert(incompleteRejected);
  return checks;
 }
 if(require.main===module){try{
@@ -84,7 +93,7 @@ if(require.main===module){try{
   const captureSqlSha256=require('node:crypto').createHash('sha256').update(sql,'utf8').digest('hex');
   const r=cp.spawnSync('psql',['-X','-q','--csv','--no-password','-v','ON_ERROR_STOP=1','--dbname=service='+service],{input:sql,encoding:'utf8',maxBuffer:8*1024*1024,timeout:120000});
   if(r.error||r.status!==0)throw Error('psql capture failed; inspect connection and SQL privately');
-  const snapshot={contractVersion:3,captureSqlSha256,environment,recoveryPoint,...parse(r.stdout,expected)};
+  const snapshot=makeSnapshot(environment,recoveryPoint,captureSqlSha256,parse(r.stdout,expected));
   fs.writeFileSync(path.join(parent,path.basename(output)),JSON.stringify(snapshot,null,2)+'\n',{flag:'wx',mode:0o600});
   console.log('Capture complete; keep snapshot private. This is not a database backup.');
  }
