@@ -28,6 +28,12 @@ Esta sección reemplaza los estados históricos contradictorios de este document
 
 La [ejecución 47231553206](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47231553206) completó success en la revisión 040509feeedc958e5c9a30536b230eacd02a09c7. El trabajo pickup-expiry-fixture confirmó las huellas de las cuatro definiciones originales y ejecutó el candidato exacto en PostgreSQL 17 desechable. Se observó el bloqueo de fila con transacción iniciada antes del vencimiento; el cuerpo original consumió el código después de esperar y el candidato devolvió expired, accepted=false, conservando el estado terminal y un único evento. Se verificaron metadatos y permisos de las cuatro RPC y se detuvieron los contenedores. El ensayo usa esquema, usuarios y autorización sintéticos; no acredita Auth real ni ejecución diferencial de los otros tres caminos temporales. Quedan pendientes los casos específicos de emisión, cancelación e identidad tras bloqueo y la revisión de instalación/reversión antes de promover. No se modificó el servidor alojado ni el APK. No repetir el ensayo aprobado sin cambio material.
 
+### Preflight de catálogo para vencimiento de retiro — DEMO, 3/12
+
+Se ejecutó exclusivamente en lectura el archivo scripts/audit/demo-pickup-expiry-preflight.sql de la revisión c7e1313b3f984069d570c6bf95ffe88539cf32df (blob 89e9fa3bace26a462d29ed00f69d9b9bf85881ee). Resultado agregado: cuatro funciones presentes; definiciones originales, atributos y permisos coincidentes; cinco relaciones presentes; acceso directo de anon/authenticated denegado; helper administrativo restringido; catalog_gate_pass=true. No se leyeron registros de clientes ni se aplicaron cambios. Es una condición necesaria, no autorización de instalación; sigue vigente la puerta de recuperación privada.
+
+La [ejecución ampliada 47231869824](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47231869824) terminó success: emisión, cancelación e identidad bajo bloqueo observados, además de consumo tras vencimiento y no reemisión del secreto en fixture sintético. No equivale a autenticación real ni a instalación.
+
 ### Evidencia adicional comprobada el 3 de diciembre
 
 - Captura privada reforzada: revisión `00ea378641668748fd8e09f152e6a0916c47a2a2`, [CI 47126032859](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47126032859) completado/success.
