@@ -1,5 +1,30 @@
 # Cierre técnico DEMO — Android
 
+## Estado vigente — 3 de diciembre de 2026
+
+Esta sección reemplaza los estados históricos contradictorios de este documento. No es autorización de despliegue.
+
+| Puerta | Estado |
+| --- | --- |
+| Android LAB: preflight, APK, firma y emulador API 35 (ambos modos) | APROBADA para revisión ejecutable `68d4fc1650a706aa9bc225041505b178577109dd`, [CI 46996148465](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465) |
+| Artefacto Android | [APK ZIP verificado](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465/artifacts/15667676635), disponible hasta 2026-12-09 23:45:51 UTC; no usar artefacto interno |
+| Comparador de restauración v4 y recuperación LAB aislada | APROBADA en [CI 47110898072](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47110898072); revisión `43bb50da2a4edb3958f8961e597c3cca8f10dd71` |
+| SQL de huellas de identidad: PostgreSQL desechable, sustitución con igual recuento, referencias huérfanas y almacenamiento vacío | APROBADA en [CI 47111197212](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47111197212); revisión `eb54461f7656d1763770ad21b0f5f4d041df5b37` |
+| Supabase DEMO, consulta agregada BEGIN READ ONLY / COMMIT del 3 de diciembre | Cero identidades, billeteras y perfiles huérfanos; cero buckets y objetos de Storage al consultar. No se exportaron datos personales ni huellas privadas. |
+| Respaldo completo y restauración independiente | BLOQUEADA: no se dispone de un export recuperable ni destino de restauración autorizado y comprobado. El conector SQL no sustituye un export. |
+| Aceptación física de APK exacta | PENDIENTE de autorización del propietario; conservar pruebas anteriores, no desinstalar ni borrar datos |
+| Instalación de refuerzos de sesión alojados, publicación, dinero real | NO AUTORIZADAS |
+
+### Secuencia de cierre sin repetir pruebas anteriores
+
+1. Mantener congelado el APK verificado y su [evidencia de procedencia](LAB-APK-VERIFIED-20261202.md). No recompilar por cambios exclusivos de herramientas de restauración o documentación.
+2. Preparar un entorno autorizado de exportación y restauración aislada, con acceso privado, sin integrar proveedores, correos, cron, webhooks o sistemas externos. No crear un servicio de pago sin autorización.
+3. Fijar un punto de recuperación consistente, conservar un respaldo privado recuperable y comprobar su integridad. El respaldo de PostgreSQL no incluye los archivos binarios de Storage; estaban vacíos en la consulta actual, pero volver a verificar al exportar. Referencia oficial: https://supabase.com/docs/guides/platform/backups y https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore .
+4. Restaurar exclusivamente en el destino aislado; capturar origen y restauración con la misma revisión del SQL y contrato v4, usando los servicios PostgreSQL distintos definidos en `scripts/capture-demo-restore.cjs`. Congelar escrituras durante la captura/exportación consistente. Mantener los archivos fuera del repositorio y comparar con `scripts/compare-demo-restore.cjs`. La etiqueta de recuperación no acredita por sí sola la procedencia; verificar independientemente los destinos.
+5. Comprobar autenticación, permisos, conciliación y recuperación en el destino aislado. Una igualdad de huellas no prueba acceso real ni archivos binarios; no usarla como único criterio de respaldo.
+6. Cuando se autorice la intervención física, seguir únicamente la sección vigente de [aceptación Android](ANDROID-LAB-ACCEPTANCE.md). Confirmar revisión, apertura y cambios de privacidad y sesión; repetir solo casos necesarios para esa candidata.
+7. Revisar evidencia y autorizar por separado cualquier instalación alojada. Cerrar DEMO antes de habilitar un corredor real. Ninguna puerta anterior autoriza fondos reales.
+
 ## Estado consolidado de aceptación — 26 de noviembre de 2026
 
 Esta sección prevalece sobre los estados históricos conservados más abajo. [Registro de aceptación Android](ANDROID-LAB-ACCEPTANCE.md).
