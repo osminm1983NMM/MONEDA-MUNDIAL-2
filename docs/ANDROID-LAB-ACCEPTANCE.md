@@ -10,6 +10,24 @@
 - La protección de sesión del servidor no se declara instalada por el éxito del APK. Antes de cualquier despliegue hospedado, conservar el requisito de respaldo recuperable y restauración aislada verificada; los ensayos sintéticos no lo sustituyen.
 - Estado: APK candidato aprobado en CI, Samsung pendiente. Sin autorización de producción, publicación en tiendas o cambios de base de datos.
 
+## Aceptación física parcial — 3 de diciembre de 2026, 18:40–18:47 EST
+
+Evidencia visual aportada por el titular, sin publicar capturas, correos, identificadores de cuenta, importes individuales ni credenciales:
+
+| Control diferencial | Resultado |
+| --- | --- |
+| Descarga y extracción del artefacto verificado | Observadas; archivo APK de tamaño visible compatible con el artefacto |
+| Apertura física del selector unificado | Aprobada visualmente |
+| Identidad de la revisión | Compilación visible completa 68d4fc1650a706aa9bc225041505b178577109dd coincide con candidata congelada |
+| Entrada DEMO y visualización del saldo | Aprobada visualmente, sin fondos reales |
+| Cierre de sesión | Aprobada visualmente: formulario de acceso sin correo ni saldo anterior |
+| Acceso a segunda cuenta existente | Intento rechazado con Invalid login credentials; causa no establecida. No confirma fallo del código ni prueba aislamiento entre cuentas |
+| Reentrada en primera cuenta | Aprobada visualmente; saldo mostrado sin cambio respecto de la captura inicial |
+| LAB financiero en dispositivo | Pendiente de apertura y comprobación |
+| Ocultación de datos ante fallo de verificación de sesión | Pendiente; el rechazo de credenciales al iniciar sesión no sustituye esta prueba |
+
+El titular decidió aplazar las pruebas restantes al 4 de diciembre y continuar exclusivamente el trabajo técnico. No repetir instalación, apertura inicial, cierre de sesión ni movimientos ya aprobados sin motivo material. Al reanudar, comprobar acceso a segunda cuenta propia sin crear otra, aislamiento de datos, LAB financiero y fallo de verificación de sesión. No solicitar contraseñas ni enlaces de recuperación; no cambiar credenciales por inferencia. La identidad visible no es una nueva verificación criptográfica del archivo instalado. No autorizar despliegue de refuerzos, producción ni dinero real por esta evidencia. La recuperación privada integral sigue pendiente.
+
 ## Evidencia histórica (no usar para identificar la candidata vigente)
 
 Estado: CI anterior aprobado; validación física parcial; nueva compilación en curso. Identidad exacta del APK instalado pendiente. Exclusivamente créditos ficticios.
