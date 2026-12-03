@@ -1,5 +1,17 @@
 # Aceptación Android LAB — Moneda Mundial
 
+## Candidata vigente — 2 de diciembre de 2026 (prevalece sobre las instrucciones históricas)
+
+- Revisión ejecutable `68d4fc1650a706aa9bc225041505b178577109dd`; [CI 46996148465](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465) con preflight, APK y emulador aprobados.
+- [Descarga verificada](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465/artifacts/15667676635), vence el 9 de diciembre a las 23:45 UTC. No usar el artefacto interno no validado.
+- Paquete actual: `com.monedamundial.unifiedlab`, firma de desarrollo. No confundir con `com.monedamundial.lab.samsung` de las instrucciones anteriores; no asumir actualización compatible, no desinstalar ni borrar datos.
+- Huella SHA-256 del APK: `27fd9989dd6e9dff9bd66baed716c3ba2359fa40be983a460dbf99e7def30732`. [Evidencia técnica detallada](LAB-APK-VERIFIED-20261202.md).
+- Aceptación física diferencial, solo cuando el propietario autorice: confirmar instalación, identidad de la revisión y ambos modos; verificar aislamiento al cerrar sesión o cambiar de cuenta y ocultación de datos cuando falla la comprobación de sesión. Conservar evidencia previa de transferencias, conversiones, aportaciones y retiros; repetir únicamente flujos afectados o necesarios para certificar esta revisión. No utilizar dinero real.
+- La protección de sesión del servidor no se declara instalada por el éxito del APK. Antes de cualquier despliegue hospedado, conservar el requisito de respaldo recuperable y restauración aislada verificada; los ensayos sintéticos no lo sustituyen.
+- Estado: APK candidato aprobado en CI, Samsung pendiente. Sin autorización de producción, publicación en tiendas o cambios de base de datos.
+
+## Evidencia histórica (no usar para identificar la candidata vigente)
+
 Estado: CI anterior aprobado; validación física parcial; nueva compilación en curso. Identidad exacta del APK instalado pendiente. Exclusivamente créditos ficticios.
 
 ## Evidencia de compilación
