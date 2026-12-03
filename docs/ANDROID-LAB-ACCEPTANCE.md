@@ -10,6 +10,14 @@
 - La protección de sesión del servidor no se declara instalada por el éxito del APK. Antes de cualquier despliegue hospedado, conservar el requisito de respaldo recuperable y restauración aislada verificada; los ensayos sintéticos no lo sustituyen.
 - Estado: APK candidato aprobado en CI, Samsung pendiente. Sin autorización de producción, publicación en tiendas o cambios de base de datos.
 
+### Controles posteriores al APK — 2 de diciembre
+
+- [CI 47014354296](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47014354296): captura y comparación de restauración con rechazo anticipado de inventarios incompletos, aprobadas en controles sintéticos.
+- [CI 47019415566](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47019415566): controles anteriores y 13 escenarios simulados de recuperación de contraseña sobre el código DEMO preparado para el paquete unificado, aprobados. No certifica entrega real de correo ni recuperación física.
+- El LAB unificado bloquea deliberadamente el envío de correo de recuperación; la DEMO independiente es el entorno indicado por la interfaz. No autorizar el nuevo esquema de redirección ni exigir recuperación por correo desde el LAB como si ya estuviera habilitada.
+- [Procedimiento privado de respaldo y restauración](DEMO-RECOVERY-RUNBOOK-20261202.md). Sigue pendiente la exportación real, la restauración aislada y su evidencia independiente.
+- Cambios posteriores limitados a herramientas, pruebas y documentación; la revisión binaria sigue siendo 68d4fc1. No se necesita recompilar por estas modificaciones. No confundir aceptación de CI con liberación de producción.
+
 ## Evidencia histórica (no usar para identificar la candidata vigente)
 
 Estado: CI anterior aprobado; validación física parcial; nueva compilación en curso. Identidad exacta del APK instalado pendiente. Exclusivamente créditos ficticios.
