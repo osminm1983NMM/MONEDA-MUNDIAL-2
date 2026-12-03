@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Private supplemental audit capture. No writes to PostgreSQL."""
 import io
+import hashlib
+import json
 import os
 import re
 import runpy
@@ -69,7 +71,7 @@ def private_parent(target):
 
 
 def main(args):
-    if len(args) != 2 or args[0] not in SERVICES or os.name != 'posix':
+    if len(args) != 3 or args[0] not in SERVICES or os.name != 'posix' or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', args[2]):
         raise ValueError('Invalid arguments')
     if os.environ.get('CODESPACES') == 'true' or os.environ.get('GITHUB_ACTIONS') == 'true':
         raise ValueError('Cloud environment prohibited for private capture')
@@ -86,10 +88,24 @@ def main(args):
     if private_parent(Path(args[1])) != target:
         raise ValueError('Output parent changed')
     target.mkdir(mode=0o700)
+    digests = {}
     for name, data in sections.items():
+        payload = data.encode('utf-8')
         fd = os.open(target / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as out:
-            out.write(data)
+        with os.fdopen(fd, 'wb') as out:
+            out.write(payload)
+            out.flush()
+            os.fsync(out.fileno())
+        digests[name] = hashlib.sha256(payload).hexdigest()
+    manifest = {'version': 1, 'environment': args[0], 'recovery_point': args[2],
+                'sql_sha256': hashlib.sha256(sql.encode('utf-8')).hexdigest(),
+                'files': digests}
+    fd = os.open(target / 'capture.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as out:
+        json.dump(manifest, out, sort_keys=True)
+        out.write('\n')
+        out.flush()
+        os.fsync(out.fileno())
     print('Captured 31 controls in one read-only transaction; keep private. Not a recovery certificate.')
 
 
