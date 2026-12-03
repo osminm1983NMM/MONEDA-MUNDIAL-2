@@ -15,7 +15,7 @@ function privateDirectory(dir) {
   const real=fs.realpathSync(dir), root=fs.realpathSync(path.join(__dirname,'..'));
   if(inside(root,real)) throw Error('Backup must remain outside repository');
   const st=fs.statSync(real);
-  if(!st.isDirectory() || (st.mode & 0o077)!==0) throw Error('Private directory required (0700)');
+  if(!st.isDirectory() || st.uid!==process.getuid() || (st.mode & 0o777)!==0o700) throw Error('Private directory required (0700)');
   return real;
 }
 function inspect(dir,name,readJson=false) {
@@ -23,7 +23,7 @@ function inspect(dir,name,readJson=false) {
   const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
   try {
     const a=fs.fstatSync(fd,{bigint:true});
-    if(!a.isFile() || (a.mode & 0o077n)!==0n || a.nlink!==1n || a.size<=0n || a.size>BigInt(Number.MAX_SAFE_INTEGER)) throw Error('Invalid or non-private backup file');
+    if(!a.isFile() || a.uid!==BigInt(process.getuid()) || (a.mode & 0o777n)!==0o600n || a.nlink!==1n || a.size<=0n || a.size>BigInt(Number.MAX_SAFE_INTEGER)) throw Error('Invalid or non-private backup file');
     if(readJson && a.size>8388608n) throw Error('Snapshot or manifest exceeds limit');
     const hash=crypto.createHash('sha256'), chunks=[], buf=Buffer.alloc(65536);
     let total=0;
@@ -56,13 +56,22 @@ function inventory(dir) {
   }
   return {version:1,files};
 }
-function run(mode,input) {
+function run(mode,input,trustedInput) {
   const dir=privateDirectory(input), manifest=path.join(dir,'manifest.json');
   const current=inventory(dir);
   if(mode==='seal') {
     fs.writeFileSync(manifest,JSON.stringify(current,null,2)+'\n',{flag:'wx',mode:0o600});
-  } else if(mode==='verify') {
-    const expected=inspect(dir,'manifest.json',true).json;
+  } else if(mode==='verify'||mode==='verify-trusted') {
+    const local=inspect(dir,'manifest.json',true);
+    if(mode==='verify-trusted') {
+      if(!trustedInput) throw Error('Independent trusted manifest directory required');
+      const trusted=privateDirectory(trustedInput);
+      const a=fs.statSync(dir), b=fs.statSync(trusted);
+      if(a.dev===b.dev && a.ino===b.ino) throw Error('Distinct trusted manifest directory required');
+      const saved=inspect(trusted,'manifest.json',true);
+      if(local.bytes!==saved.bytes || local.sha256!==saved.sha256) throw Error('Trusted manifest mismatch');
+    }
+    const expected=local.json;
     if(!expected || expected.version!==1 || !expected.files || Object.keys(expected.files).length!==names.length) throw Error('Invalid manifest');
     for(const name of names) {
       const a=expected.files[name], b=current.files[name];
@@ -73,10 +82,11 @@ function run(mode,input) {
 }
 if(require.main===module) {
   try {
-    const [mode,dir,...extra]=process.argv.slice(2);
-    if(!['seal','verify'].includes(mode)||!dir||extra.length) throw Error('Usage: node verify-demo-backup.cjs seal|verify PRIVATE_DIR');
-    const result=run(mode,dir);
+    const [mode,dir,trusted,...extra]=process.argv.slice(2);
+    if(!['seal','verify','verify-trusted'].includes(mode)||!dir||extra.length||(mode==='verify-trusted'?!trusted:!!trusted)) throw Error('Usage: node verify-demo-backup.cjs seal|verify PRIVATE_DIR or verify-trusted PRIVATE_DIR TRUSTED_MANIFEST_DIR');
+    const result=run(mode,dir,trusted);
     console.log('PASS: '+result.files+' private files inspected; restoration and provenance NOT established.');
+    if(mode==='verify-trusted') console.log('Trusted manifest bytes match; independent custody must be confirmed by operator.');
   } catch { console.error('FAIL: backup package incomplete, insecure, altered or invalid. Inspect locally; no contents printed.'); process.exitCode=1; }
 }
 module.exports={run};
