@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path
 import subprocess
+import re
 
 if os.environ.get("GITHUB_ACTIONS") != "true":
     raise SystemExit("Disposable GitHub Actions PostgreSQL fixture only")
@@ -33,6 +34,18 @@ CREATE TABLE auth.identities (id uuid PRIMARY KEY, user_id uuid, provider text);
 CREATE TABLE public.mwd_wallets (user_id uuid);
 CREATE TABLE public.mwd_profiles (user_id uuid);
 CREATE TABLE storage.objects (id uuid PRIMARY KEY, bucket_id text, name text);
+CREATE SCHEMA mwd_restore_fixture_private;
+CREATE SEQUENCE mwd_restore_fixture_private.reference_seq;
+SELECT setval('mwd_restore_fixture_private.reference_seq', 53, true);
+CREATE VIEW public.fixture_wallet_view WITH (security_invoker=true) AS
+ SELECT user_id FROM public.mwd_wallets;
+CREATE FUNCTION mwd_restore_fixture_private.fixture_trigger() RETURNS trigger
+ LANGUAGE plpgsql SET search_path=pg_catalog AS $ BEGIN RETURN NEW; END; $;
+CREATE TRIGGER fixture_trigger BEFORE UPDATE ON public.mwd_wallets
+ FOR EACH ROW EXECUTE FUNCTION mwd_restore_fixture_private.fixture_trigger();
+ALTER TABLE public.mwd_wallets ENABLE ROW LEVEL SECURITY;
+CREATE POLICY fixture_wallet_policy ON public.mwd_wallets FOR SELECT TO PUBLIC USING (false);
+REVOKE ALL ON FUNCTION mwd_restore_fixture_private.fixture_trigger() FROM PUBLIC;
 INSERT INTO auth.users VALUES ('00000000-0000-0000-0000-000000000001'),
                               ('00000000-0000-0000-0000-000000000002');
 INSERT INTO auth.identities VALUES ('00000000-0000-0000-0000-000000000011',
@@ -88,3 +101,51 @@ sql("DELETE FROM auth.users WHERE id='00000000-0000-0000-0000-000000000001';"
     "INSERT INTO auth.users VALUES ('00000000-0000-0000-0000-000000000001');")
 check(snapshot() == original, "row insertion order does not affect fingerprints")
 print("PASS: real SQL, equal-count substitutions, orphan, empty storage and deterministic equality")
+
+# A separate cluster is required. No hosted credentials, connection strings, or
+# customer data are accepted. The dump only exists in this CI process memory.
+source = os.environ.get("SOURCE_CONTAINER", "")
+target = os.environ.get("RECOVERY_CONTAINER", "")
+check(re.fullmatch(r"[0-9a-f]{64}", source) is not None and
+      re.fullmatch(r"[0-9a-f]{64}", target) is not None and source != target,
+      "two distinct disposable service containers")
+
+def docker_exec(container, args, payload=None):
+    return subprocess.run(["docker", "exec", "-i", container, *args],
+                          input=payload, capture_output=True, timeout=60, check=True).stdout
+
+def local_sql(container, db, query):
+    return docker_exec(container, ["psql", "-X", "-q", "--csv", "-v", "ON_ERROR_STOP=1",
+                                   "-U", "postgres", "-d", db], query.encode()).decode()
+
+source_db = "mwd_restore_fixture"
+target_db = "mwd_restore_recovered"
+check(local_sql(source, source_db, "SELECT current_database();").splitlines()[-1] == source_db,
+      "source service database")
+check(local_sql(target, target_db, "SELECT current_database();").splitlines()[-1] == target_db,
+      "recovery service database")
+check(local_sql(target, target_db, "SELECT to_regclass('public.mwd_wallets') IS NULL AS empty;").splitlines()[-1] == "t",
+      "empty recovery database")
+
+def full_snapshot(container, db):
+    rows = list(csv.DictReader(io.StringIO(local_sql(container, db, AUDIT))))
+    keyed = {(row["category"], row["item"]): row for row in rows}
+    check(len(keyed) == len(rows) == 12, "all five integrity and seven metadata controls")
+    return keyed
+
+before = full_snapshot(source, source_db)
+structure_sql = (ROOT / "scripts/audit/demo-restore-structure-comparison.sql").read_text()
+before_structure = local_sql(source, source_db, structure_sql)
+seq_query = "SELECT last_value,is_called FROM mwd_restore_fixture_private.reference_seq;"
+before_seq = local_sql(source, source_db, seq_query)
+dump = docker_exec(source, ["pg_dump", "-U", "postgres", "-Fc", source_db])
+check(dump.startswith(b"PGDMP"), "custom-format PostgreSQL archive")
+# Stop the source service before recovery so verification cannot silently use it.
+subprocess.run(["docker", "stop", source], capture_output=True, timeout=45, check=True)
+docker_exec(target, ["pg_restore", "--exit-on-error", "-U", "postgres", "-d", target_db], dump)
+check(full_snapshot(target, target_db) == before, "all security fingerprints restored")
+check(local_sql(target, target_db, structure_sql) == before_structure, "structure restored")
+check(local_sql(target, target_db, seq_query) == before_seq, "exact sequence position restored")
+local_sql(target, target_db, "ALTER VIEW public.fixture_wallet_view SET (security_invoker=false);")
+check(local_sql(target, target_db, structure_sql) != before_structure, "unsafe view change detected")
+print("PASS: actual synthetic pg_dump/pg_restore across separate clusters, source stopped, structure and security equality")

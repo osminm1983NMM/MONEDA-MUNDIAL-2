@@ -48,9 +48,23 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      recovery:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_restore_recovered
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_restore_recovered"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Execute exact read-only audit against disposable synthetic PostgreSQL
+      - name: Execute actual read-only audit and independent synthetic dump/restore
+        env:
+          SOURCE_CONTAINER: ${{ job.services.postgres.id }}
+          RECOVERY_CONTAINER: ${{ job.services.recovery.id }}
         run: python3 tests/financial/demo-restore-security-postgres.py
