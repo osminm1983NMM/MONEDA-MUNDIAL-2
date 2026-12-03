@@ -24,3 +24,24 @@ test('detect same-size corruption',t=>{const d=fixture(t);run('seal',d);fs.write
 test('reject missing, empty, exposed and linked files',t=>{const d=fixture(t), f=path.join(d,'data.sql');fs.unlinkSync(f);assert.throws(()=>run('seal',d));fs.writeFileSync(f,'',{mode:0o600});assert.throws(()=>run('seal',d));fs.writeFileSync(f,'fixture');fs.chmodSync(f,0o644);assert.throws(()=>run('seal',d));fs.unlinkSync(f);fs.symlinkSync('schema.sql',f);assert.throws(()=>run('seal',d));fs.unlinkSync(f);fs.linkSync(path.join(d,'schema.sql'),f);assert.throws(()=>run('seal',d));});
 test('reject invalid source capture and public directory',t=>{const d=fixture(t);fs.writeFileSync(path.join(d,'source.json'),'{}');assert.throws(()=>run('seal',d));fs.chmodSync(d,0o755);assert.throws(()=>run('seal',d),/Private directory/);});
 test('reject malformed manifest',t=>{const d=fixture(t);run('seal',d);fs.writeFileSync(path.join(d,'manifest.json'),'{}');assert.throws(()=>run('verify',d));});
+
+test('verify against a separately preserved trusted manifest; reject resealing',t=>{
+  const d=fixture(t), trusted=fixture(t);
+  run('seal',d);
+  fs.copyFileSync(path.join(d,'manifest.json'),path.join(trusted,'manifest.json'));
+  fs.chmodSync(path.join(trusted,'manifest.json'),0o600);
+  assert.equal(run('verify-trusted',d,trusted).files,4);
+  assert.throws(()=>run('verify-trusted',d,d),/Distinct/);
+  assert.throws(()=>run('verify-trusted',d),/required/);
+  fs.writeFileSync(path.join(d,'data.sql'),'-- altered fixture\n');
+  fs.unlinkSync(path.join(d,'manifest.json'));run('seal',d);
+  assert.equal(run('verify',d).files,4);
+  assert.throws(()=>run('verify-trusted',d,trusted),/Trusted manifest mismatch/);
+});
+test('reject executable backup files and non-0700 directories',t=>{
+  const d=fixture(t), f=path.join(d,'data.sql');
+  fs.chmodSync(f,0o700);assert.throws(()=>run('seal',d));
+  fs.chmodSync(f,0o600);fs.chmodSync(d,0o500);
+  assert.throws(()=>run('seal',d),/Private directory/);
+  fs.chmodSync(d,0o700);
+});
