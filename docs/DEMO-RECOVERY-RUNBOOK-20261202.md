@@ -138,6 +138,10 @@ python3 scripts/compare-demo-restore-permissions.py "$SOURCE_AUDIT_DIR" "$RESTOR
 
 Si un comando falla, detenerse y conservar los originales sin reutilizar el directorio incompleto. Un manifiesto local comprueba consistencia interna, no es una firma de autenticidad ni acredita la identidad de los servidores o un punto de recuperación común. No sustituye las pruebas funcionales de Auth/RLS, la recuperación de extensiones y servicios ni el comparador v4. El contrato nuevo está guardado en GitHub; falta verificar su ejecución completa sobre un entorno PostgreSQL compatible y con respaldo privado autorizado. No desplegar todavía.
 
+### Evidencia de validación del contrato de captura suplementaria
+
+La [ejecución 47224341177](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47224341177) terminó con success para la revisión b6da66f6f4311f45430ed7b0bf54d8523d64475d. Se aprobaron los 12 casos de regresión del manifiesto y la captura con archivos sintéticos y psql simulado; no se ejecutaron consultas al servidor alojado. La comparación de esa revisión con la candidata Android congelada 68d4fc1650a706aa9bc225041505b178577109dd registra 39 commits por delante, ninguno por detrás y 23 archivos exclusivamente de auditoría, CI, documentación y pruebas. No recompilar Android ni repetir pruebas aprobadas por esta actualización. El control de restauración integral continúa bloqueado por la necesidad de un destino privado compatible con extensiones y una exportación recuperable vigente. El manifiesto no autentica la procedencia ni certifica Auth/RLS funcional.
+
 ## 4. Puertas de cierre
 
 | Puerta | Estado |
