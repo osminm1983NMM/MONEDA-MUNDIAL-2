@@ -6,6 +6,8 @@ on:
       - scripts/capture-demo-restore.cjs
       - scripts/compare-demo-restore.cjs
       - scripts/verify-demo-backup.cjs
+      - scripts/verify-private-backup-copy.sh
+      - scripts/tests/private-backup-copy.test.sh
       - tests/financial/demo-backup-manifest.test.cjs
       - scripts/audit/demo-restore-security-comparison.sql
       - tests/financial/demo-restore-security-postgres.py
@@ -32,6 +34,8 @@ jobs:
           node scripts/compare-demo-restore.cjs --self-test
       - name: Verify private backup manifest integrity offline
         run: node --test tests/financial/demo-backup-manifest.test.cjs
+      - name: Verify encrypted backup copy comparison (synthetic files only)
+        run: bash scripts/tests/private-backup-copy.test.sh
       - name: Verify unified LAB recovery isolation without network
         run: node --test tests/financial/unified-lab-stage.test.cjs
 

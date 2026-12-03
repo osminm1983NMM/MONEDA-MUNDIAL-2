@@ -6,6 +6,18 @@ Estado reconciliado el 3 de diciembre: **existe evidencia histórica de exportac
 
 La evidencia del titular registra archivo custom cifrado, TOC legible, digest coincidente al descifrar, copia en Descargas y restauración parcial PostgreSQL 18.2 con exclusiones de Vault, publicaciones/suscripciones y roles sustitutos. Ambas copias estaban en el mismo Samsung. No repetir la consulta del panel, la exportación ni el ensayo parcial por rutina. Verificar custodia independiente cifrada, compatibilidad con PostgreSQL 17 y extensiones reales, alcance y punto de recuperación; confirmar rotación de credenciales potencialmente expuestas. No pedir ni recibir archivo, hashes privados o secretos en chat. Una nueva exportación solo es necesaria si la antigüedad, alcance, seguridad o ausencia del archivo lo exige. El verificador de roles.sql/schema.sql/data.sql/source.json corresponde a un formato distinto: no tratar el archivo custom histórico como si fuese ese paquete ni renombrarlo para superar el control. No reemplazar el archivo histórico por una copia no comprobada.
 
+### Custodia independiente del archivo cifrado existente
+
+Se incorpora sin modificar el comparador de copias y su prueba de la rama de auditoría del 30/11 (revisión 2314d7e5c5654dcda55d1ea77c29a6a8503df413). En Termux o estación privada compatible, si ambos archivos son accesibles, ejecutar:
+
+```sh
+bash scripts/verify-private-backup-copy.sh "$ORIGINAL_CIFRADO" "$COPIA_CIFRADA_EXTERNA"
+```
+
+Copiar (no mover) el archivo .dump.gpg de Descargas a almacenamiento independiente privado ya disponible, conservando los originales. No formatear medios ni adquirir servicios. PASS significa únicamente igualdad binaria de dos archivos distintos; no acredita que sean soportes físicos independientes, cifrado válido, alcance o restauración integral. Si Android no permite acceder a la copia externa desde Termux, verificar posteriormente en estación privada autorizada. No enviar archivos, claves ni hashes por chat o GitHub. El ensayo automatizado utiliza exclusivamente archivos sintéticos.
+
+El verificador de restauración custom anterior permanece disponible en [la revisión de auditoría](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/2314d7e5c5654dcda55d1ea77c29a6a8503df413/scripts/verify-private-demo-backup.sh), con sus SQL asociados; requiere entorno compatible. No usar PostgreSQL estándar como sustituto de las extensiones gestionadas de Supabase ni confundir su PASS limitado con restauración integral.
+
 ## 1. Selección de entorno y controles previos
 
 - Identificar el proyecto DEMO exacto cotejando su referencia con la configuración de la candidata y el inventario revisado de 42 tablas; no confundirlo con el laboratorio financiero separado.
