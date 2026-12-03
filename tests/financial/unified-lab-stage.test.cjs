@@ -56,3 +56,22 @@ test('runtime mode latch survives a root remount and rejects switching',()=>{
   a.equal(createModeLatch().current(),null);
  }
 });
+
+test('staged unified LAB recovery remains isolated and email initiation disabled',async t=>{
+ const root=fixture(t);
+ stage(root,revision);
+ const source=fs.readFileSync(path.join(root,'DemoApp.jsx'),'utf8');
+ const {run}=require('../../scripts/test-password-recovery.cjs');
+ const count=await run(source,URL,scheme);
+ a.equal(count,13);
+ const start=source.indexOf('  async function requestPasswordReset() {');
+ const end=source.indexOf('  async function saveNewPassword() {',start);
+ a.ok(start>=0&&end>start);
+ const messages=[];
+ const request=Function('message',source.slice(start,end)+'\nreturn requestPasswordReset;')((...args)=>messages.push(args));
+ await request();
+ a.equal(messages.length,1);
+ a.match(messages[0][1],/no tiene redirección autorizada/);
+ a.doesNotMatch(source,/resetPasswordForEmail\(/);
+ a.doesNotMatch(source,/com\.monedamundial\.lab\.samsung:\/\//);
+});

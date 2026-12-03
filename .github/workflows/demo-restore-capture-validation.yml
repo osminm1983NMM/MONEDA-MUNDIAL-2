@@ -5,6 +5,7 @@ on:
     paths:
       - scripts/capture-demo-restore.cjs
       - scripts/compare-demo-restore.cjs
+      - tests/financial/unified-lab-stage.test.cjs
       - .github/workflows/demo-restore-capture-validation.yml
 permissions:
   contents: read
@@ -25,3 +26,5 @@ jobs:
           node --check scripts/compare-demo-restore.cjs
           node scripts/capture-demo-restore.cjs --self-test
           node scripts/compare-demo-restore.cjs --self-test
+      - name: Verify unified LAB recovery isolation without network
+        run: node --test tests/financial/unified-lab-stage.test.cjs
