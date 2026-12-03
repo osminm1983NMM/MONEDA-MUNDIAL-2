@@ -6,6 +6,10 @@ Estado reconciliado el 3 de diciembre: **existe evidencia histórica de exportac
 
 La evidencia del titular registra archivo custom cifrado, TOC legible, digest coincidente al descifrar, copia en Descargas y restauración parcial PostgreSQL 18.2 con exclusiones de Vault, publicaciones/suscripciones y roles sustitutos. Ambas copias estaban en el mismo Samsung. No repetir la consulta del panel, la exportación ni el ensayo parcial por rutina. Verificar custodia independiente cifrada, compatibilidad con PostgreSQL 17 y extensiones reales, alcance y punto de recuperación; confirmar rotación de credenciales potencialmente expuestas. No pedir ni recibir archivo, hashes privados o secretos en chat. Una nueva exportación solo es necesaria si la antigüedad, alcance, seguridad o ausencia del archivo lo exige. El verificador de roles.sql/schema.sql/data.sql/source.json corresponde a un formato distinto: no tratar el archivo custom histórico como si fuese ese paquete ni renombrarlo para superar el control. No reemplazar el archivo histórico por una copia no comprobada.
 
+### Custodia externa verificada — 3 de diciembre, 09:50 EST
+
+Según capturas del titular, dos cargas de archivo cifrado a Google Drive finalizaron. La primera copia tiene acceso restringido y propietario único. La descarga de retorno finalizó y Termux comparó dos copias locales de 199996 bytes con el original mediante cmp: ambas PASS. [Registro de evidencia](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/pull/162#issuecomment-7382141700). Se cumple el control de custodia externa e igualdad de bytes para la copia comprobada, según evidencia visual del titular. No repetir la comparación por rutina. Comprobar también el acceso de la segunda carga; no publicar nombres, cuentas, enlaces privados, huellas ni contenido. No eliminar archivos. Esta evidencia no acredita vigencia ni restauración integral.
+
 ### Custodia independiente del archivo cifrado existente
 
 Se incorpora sin modificar el comparador de copias y su prueba de la rama de auditoría del 30/11 (revisión 2314d7e5c5654dcda55d1ea77c29a6a8503df413). En Termux o estación privada compatible, si ambos archivos son accesibles, ejecutar:
@@ -107,7 +111,7 @@ node scripts/compare-demo-restore.cjs "$PRIVATE_DIR/source.json" "$PRIVATE_DIR/r
 | Captura y comparación, contrato v4, controles sintéticos | [Aprobado en CI 47110898072](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47110898072) |
 | SQL de huellas de seguridad sobre PostgreSQL 17 sintético | [Aprobado en CI 47111197212](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47111197212) |
 | Exportación y recuperación independiente de fixture PostgreSQL 17 | [Aprobado en CI 47112053621](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47112053621), origen apagado; no incluye las 42 tablas del proyecto alojado ni Auth real |
-| Exportación privada | Evidencia histórica del 30/11; alcance integral, vigencia y custodia independiente pendientes |
+| Exportación privada | Evidencia histórica del 30/11; custodia externa e igualdad binaria comprobadas el 3/12; alcance integral y vigencia pendientes |
 | Restauración aislada con evidencia independiente | Pendiente |
 | Aceptación física de APK exacto | Pendiente de autorización del propietario |
 | Protección contra contraseñas filtradas | Pendiente de resolución según disponibilidad del plan |
