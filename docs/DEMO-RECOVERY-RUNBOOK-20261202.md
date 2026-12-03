@@ -97,6 +97,20 @@ El nuevo modo rechaza una ubicación idéntica, un manifiesto diferente y permis
 
 ## 3. Restauración aislada — pendiente
 
+### Evidencia complementaria reconciliada de la rama de inventario
+
+La [evidencia de recuperación parcial del 3/12](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/9ba428c814d494caf896b90fc4422a4f0dddf917/docs/DEMO-PARTIAL-RESTORE-EVIDENCE-20261203.md) registra restauración local PostgreSQL 18.2, 42 tablas de aplicación con coincidencia agregada SHA-256 respecto del origen consultado, 5 usuarios, 5 billeteras, 32 operaciones y 23 conversiones. No constituye recuperación transaccional integral: se excluyó Vault, se usaron roles sustitutos y opciones sin propietario ni ACL. No repetir la comparación parcial por rutina.
+
+La [revisión de Vault y acceso](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/9ba428c814d494caf896b90fc4422a4f0dddf917/docs/DEMO-VAULT-ACCESS-REVIEW-20261203.md) registra cero secretos de Vault al consultar; no demuestra equivalencia de la extensión ni de otros servicios. Para la recuperación completa, usar los controles complementarios ya disponibles de [privilegios efectivos](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/9ba428c814d494caf896b90fc4422a4f0dddf917/scripts/audit/demo-restore-effective-privilege-comparison.sql), [metadatos de roles](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/9ba428c814d494caf896b90fc4422a4f0dddf917/scripts/audit/demo-restore-role-metadata-comparison.sql) y [Auth/Storage](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/9ba428c814d494caf896b90fc4422a4f0dddf917/scripts/audit/demo-restore-auth-storage-role-baseline.sql). Son auditorías suplementarias; no están integradas en el contrato v4. Ejecutar solo cuando exista destino compatible autorizado, comparar en privado las capturas de origen y destino del mismo punto de recuperación, exigir todas las categorías esperadas (incluidos los 20 grupos de privilegios) y resolver diferencias. No publicar huellas ni considerar los recuentos y ACL como sustitutos de pruebas funcionales de RLS y Auth.
+
+No fusionar automáticamente las ramas divergentes: conservar referencias inmutables y revisar explícitamente los cambios antes de cualquier integración. La equivalencia de datos de aplicación no elimina el control de vigencia ante la actividad Auth posterior al respaldo.
+
+### Verificación independiente del preflight
+
+Se reconstruyeron las dos versiones exactas del verificador y su prueba a partir del repositorio; las huellas Git de los blobs coincidieron (2fbaf4a82eb075c730bcc011283af285b6f77845 y addd103e790879aeee9f0ddc8d156755f7653c37). Bash validó sintaxis y los siete casos sintéticos se ejecutaron con resultado PASS. No hubo conexiones a base, CI nueva, ni ejecución en el Samsung. El control de nube es un diagnóstico por variables de entorno, no una barrera que impida técnicamente subir un archivo. No usar Codespaces para recuperación privada.
+
+
+
 - Preparar un entorno Supabase compatible y desechable, verificar que no sea el proyecto origen ni un proyecto operativo; no restaurar sobre una base activa.
 - Restaurar roles, esquema y datos según la guía oficial, verificando extensiones, roles personalizados, políticas y tratamiento de esquemas administrados. Registrar errores y resolverlos antes de comparar. Nunca ignorar errores para obtener un PASS.
 - Los respaldos de base de datos no contienen los archivos físicos de Storage; si existen, exportar y verificar esos objetos por separado. Revisar configuración de Auth, URL de retorno, proveedores, Edge Functions y secretos fuera del volcado. Mantener correo externo desactivado en el ensayo. No reutilizar secretos reales.
