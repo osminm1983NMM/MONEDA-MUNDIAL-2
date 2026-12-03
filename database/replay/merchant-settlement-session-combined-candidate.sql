@@ -72,7 +72,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $history$
 BEGIN
   IF auth.uid() IS NULL OR mwd_pickup_private.has_live_reservation_session_v1() IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Debes iniciar sesion' USING ERRCODE='42501';
@@ -106,7 +106,7 @@ BEGIN
     limit 50
   ) h);
 END;
-$;
+$history$;
 DO $contract$
 BEGIN
  IF (SELECT count(*) FROM merchant_acl_before b JOIN pg_proc p USING(oid)
