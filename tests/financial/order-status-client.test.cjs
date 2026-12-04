@@ -122,3 +122,16 @@ test('external cancellation stops caller wait, aborts transport and preserves ad
  complete(response(value));await new Promise(resolve=>setImmediate(resolve));
  a.deepEqual(await client.read(req),{ok:true,value});
 });
+
+test('hosted RPC 404 is service unavailable, never an order denial',async()=>{
+ const origin='https://tfamyuqqpenilnovqjpp.supabase.co';
+ const sessionToken='e30.'+Buffer.from(JSON.stringify({iss:origin+'/auth/v1',role:'authenticated',is_anonymous:false})).toString('base64url')+'.test';
+ const request={orderId,sessionToken};
+ const hosted=fetchImpl=>create({environment:'sandbox',sandboxOrigin:origin,transport:'hosted-rpc',publishableKey:'sb_publishable_synthetic_test_only',fetchImpl});
+ for(const [status,code] of [[404,'UNAVAILABLE'],[401,'AUTH_REQUIRED'],[403,'AUTH_REQUIRED'],[500,'UNAVAILABLE']]){
+  a.deepEqual(await hosted(()=>new Response('private detail',{status})).read(request),{ok:false,code});
+ }
+ a.deepEqual(await hosted(()=>response(null)).read(request),{ok:false,code:'NOT_FOUND'});
+ a.deepEqual(await hosted(()=>response(value)).read(request),{ok:true,value});
+ a.deepEqual(await make(()=>new Response('missing',{status:404})).read(req),{ok:false,code:'NOT_FOUND'});
+});
