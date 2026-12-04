@@ -73,18 +73,18 @@ ROLLBACK;
 SELECT :'rejected_state'='25P02' AS refused \gset
 \if :refused
 \else
-DO $ BEGIN RAISE EXCEPTION 'Expected transaction abort on drifted candidate'; END $;
+DO $$ BEGIN RAISE EXCEPTION 'Expected transaction abort on drifted candidate'; END $$;
 \endif
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT provolatile FROM pg_proc WHERE oid='public.mwd_history_demo()'::regprocedure)<>'v'
  OR pg_temp.financial_snapshot() IS DISTINCT FROM (SELECT snapshot FROM preserved_data)
  THEN RAISE EXCEPTION 'Refused rollback modified fixture data or drift'; END IF;
-END $;
+END $$;
 ALTER FUNCTION public.mwd_history_demo() STABLE;
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT count(*) FROM candidate_state c JOIN pg_proc p USING(oid) WHERE c.metadata=to_jsonb(p))<>13
  THEN RAISE EXCEPTION 'Candidate not restored after synthetic drift'; END IF;
-END $;
+END $$;
 \echo PASS drifted candidate refused without financial mutation
 
 BEGIN;
@@ -118,13 +118,13 @@ ROLLBACK;
 SELECT :'rejected_state'='25P02' AS refused \gset
 \if :refused
 \else
-DO $ BEGIN RAISE EXCEPTION 'Expected transaction abort on repeated rollback'; END $;
+DO $$ BEGIN RAISE EXCEPTION 'Expected transaction abort on repeated rollback'; END $$;
 \endif
-DO $ BEGIN
+DO $$ BEGIN
  IF (SELECT count(*) FROM expected_original e JOIN pg_proc p ON p.oid=to_regprocedure(e.signature) WHERE CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) END=e.digest)<>13
  OR pg_temp.financial_snapshot() IS DISTINCT FROM (SELECT snapshot FROM preserved_data)
  THEN RAISE EXCEPTION 'Repeated rollback changed original state'; END IF;
-END $;
+END $$;
 \echo PASS repeated reversal refused without financial mutation
 BEGIN;
 \ir ../proposals/demo-joint-session-ddl.sql
