@@ -28,6 +28,25 @@ Evidencia visual aportada por el titular, sin publicar capturas, correos, identi
 
 El titular decidió aplazar las pruebas restantes al 4 de diciembre y continuar exclusivamente el trabajo técnico. No repetir instalación, apertura inicial, cierre de sesión ni movimientos ya aprobados sin motivo material. Al reanudar, comprobar acceso a segunda cuenta propia sin crear otra, aislamiento de datos, LAB financiero y fallo de verificación de sesión. No solicitar contraseñas ni enlaces de recuperación; no cambiar credenciales por inferencia. La identidad visible no es una nueva verificación criptográfica del archivo instalado. No autorizar despliegue de refuerzos, producción ni dinero real por esta evidencia. La recuperación privada integral sigue pendiente.
 
+## Próxima candidata de privacidad integrada — en construcción, no instalar todavía
+
+[CI 47258272917](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917), revisión ejecutable `aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e`. Preflight job 144791036819 completado/success: lockfile, auditoría npm sin hallazgos reportados, Expo y export Android aprobados; APK job 144791278183 en curso al registrar. La revisión 68d4fc1 continúa como último artefacto aprobado hasta que terminen los controles siguientes.
+
+### Condiciones de entrega y aceptación diferencial
+
+| Control | Evidencia requerida | Estado |
+| --- | --- | --- |
+| Regresiones Node | 222/222 en CI 47258100645, padre exacto de la compilación | Aprobado |
+| Compilación y seguridad binaria | Job APK success, paquete unificado, firma, manifest y SHA256 | Pendiente |
+| Emulador | Job smoke success, ambos modos e identidad, artefacto final (no interno) | Pendiente |
+| Compatibilidad de actualización | Comparar certificado de candidata con APK anterior verificada; no inferir certificado del teléfono | Pendiente |
+| Instalación física | Solo después de aprobación anterior y autorización del titular; conservar datos | Pendiente |
+| Privacidad de cuenta | Verificar que una consulta fallida oculta datos privados, muestra reintento y permite cerrar sesión; recuperación al volver a verificar | Pendiente |
+| Segunda cuenta | Acceso legítimo a cuenta existente y ausencia de datos de la primera; no registrar otra para sustituir esta prueba | Pendiente |
+| LAB financiero | Abrir modo de solo lectura y confirmar aislamiento respecto de DEMO | Pendiente |
+
+No repetir movimientos ficticios aprobados salvo defecto material que los afecte. No solicitar credenciales, códigos, correos ni capturas con información financiera personal. Para comprobar fallo de consulta en el teléfono, con autorización, usar una interrupción de conectividad reversible y restablecerla inmediatamente después de observar la puerta de privacidad; no revocar sesiones de terceros ni modificar el servidor. Esto prueba fallo de red, no revocación real de JWT. Si no se reproduce, registrar pendiente, no declarar aprobado. No provocar operaciones pendientes ni borrar referencias existentes. Si Android rechaza actualización, detener sin desinstalar, limpiar datos ni cambiar firma. La recuperación integral privada y autorización de instalación alojada siguen separadas de la aceptación móvil.
+
 ### Controles posteriores al APK — 2 de diciembre
 
 - [CI 47014354296](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47014354296): captura y comparación de restauración con rechazo anticipado de inventarios incompletos, aprobadas en controles sintéticos.
