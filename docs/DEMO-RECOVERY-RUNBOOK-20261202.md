@@ -162,6 +162,10 @@ La [clonación gestionada](https://supabase.com/docs/guides/platform/clone-proje
 
 Resultado: ruta nativa identificada, pendiente de comprobar su viabilidad real; no se instaló software, creó un proyecto, transfirió información ni contrató un servicio. La puerta de recuperación integral sigue BLOQUEADA. Se conserva el respaldo cifrado y la APK actual.
 
+### Diagnóstico nativo sin conexión — validación del 3 de diciembre
+
+El archivo [preflight-demo-native-lab.sh](../scripts/preflight-demo-native-lab.sh), revisión e9bf8791f434652f47a46e3670ac83ceeb25932b, blob f528f9b7462f47dc265ee619f2a8a22d86ac6a4b, se reconstruyó localmente y se verificó la huella Git exacta. Bash aprobó la sintaxis; diez escenarios con comandos simulados aprobaron la detección ARM64/glibc compatible, indicadores Android, glibc insuficiente y desconocida, PostgreSQL incompatible y versión desconocida, Supabase ausente, Codespaces, Actions y argumento inválido. No se conectó a una base ni se usaron datos privados. Código 4 indica diagnóstico informativo, nunca autorización de recuperación; 3 indica nube detectada; 2 argumentos inválidos. No se verificó ejecución en Samsung ni compatibilidad del runtime. No repetir validaciones sintéticas sin cambios materiales. Próximo paso operativo: ejecutar diagnóstico en el entorno privado del titular y evaluar un destino compatible, sin acceder al respaldo ni instalar servicios hasta verificar requisitos. Mantener bloqueada la promoción.
+
 ## 4. Puertas de cierre
 
 | Puerta | Estado |
