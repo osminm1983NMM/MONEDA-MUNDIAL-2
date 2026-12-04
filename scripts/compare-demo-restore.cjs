@@ -192,5 +192,50 @@ function selfTest(){
   assert(rejected(b=>b.contractVersion=3));
   return 32;
 }
-if(require.main===module){try{const args=process.argv.slice(2);if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}else{if(args.length!==2)throw Error('Usage: node compare-demo-restore.cjs source.json restored.json');const fs=require('node:fs');if(fs.realpathSync(args[0])===fs.realpathSync(args[1]))throw Error('Distinct files required');const r=compare(...args.map(p=>JSON.parse(fs.readFileSync(p,'utf8'))));console.log(JSON.stringify(r,null,2));if(!r.pass)process.exitCode=1;}}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
+// Operational reader: capture artifacts are private even when compared offline.
+// Synthetic callers can use compare() directly without opening private files.
+function readPrivateSnapshot(input) {
+  const fs=require('node:fs'), path=require('node:path');
+  if(typeof process.getuid!=='function'||typeof fs.constants.O_NOFOLLOW!=='number'||typeof fs.constants.O_NONBLOCK!=='number') throw Error('POSIX private input required');
+  const parent=fs.realpathSync(path.dirname(path.resolve(input)));
+  const root=fs.realpathSync(path.join(__dirname,'..'));
+  const relative=path.relative(root,parent);
+  if(relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative))) throw Error('Input must be outside repository');
+  const dir=fs.statSync(parent);
+  if(!dir.isDirectory()||dir.uid!==process.getuid()||(dir.mode&0o777)!==0o700) throw Error('Private input directory required');
+  const fd=fs.openSync(path.join(parent,path.basename(input)),fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+  try {
+    const before=fs.fstatSync(fd,{bigint:true});
+    const limit=1048576n;
+    if(!before.isFile()||before.uid!==BigInt(process.getuid())||(before.mode&0o777n)!==0o600n||before.nlink!==1n||before.size<=0n||before.size>limit) throw Error('Private regular snapshot required');
+    const bytes=Buffer.alloc(Number(before.size)+1);
+    let n=0;
+    while(n<bytes.length) {
+      const read=fs.readSync(fd,bytes,n,bytes.length-n,null);
+      if(read===0) break;
+      n+=read;
+    }
+    const after=fs.fstatSync(fd,{bigint:true});
+    if(BigInt(n)!==before.size||before.size!==after.size||before.mtimeNs!==after.mtimeNs||before.ctimeNs!==after.ctimeNs) throw Error('Snapshot changed during read');
+    const snapshot=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,n)));
+    return {snapshot,dev:before.dev,ino:before.ino};
+  } finally {fs.closeSync(fd);}
+}
+if(require.main===module){
+  const args=process.argv.slice(2);
+  if(args.length===1&&args[0]==='--self-test'){
+    try{console.log('PASS '+selfTest()+' synthetic checks');}
+    catch{console.error('FAIL: synthetic checks');process.exitCode=1;}
+  }else{
+    try{
+      if(args.length!==2)throw Error('Invalid arguments');
+      if(process.env.CODESPACES==='true'||process.env.GITHUB_ACTIONS==='true')throw Error('Cloud environment: synthetic checks only');
+      const [a,b]=args.map(readPrivateSnapshot);
+      if(a.dev===b.dev&&a.ino===b.ino)throw Error('Distinct snapshots required');
+      const r=compare(a.snapshot,b.snapshot);
+      console.log(JSON.stringify(r,null,2));
+      if(!r.pass)process.exitCode=1;
+    }catch{console.error('FAIL: incomplete, insecure or incompatible private snapshot; inspect locally.');process.exitCode=1;}
+  }
+}
 module.exports={compare,validateSnapshot,selfTest,EXPECTED_TABLES,EXPECTED_STRUCTURE};
