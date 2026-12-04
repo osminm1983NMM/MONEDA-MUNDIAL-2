@@ -170,6 +170,12 @@ El archivo [preflight-demo-native-lab.sh](../scripts/preflight-demo-native-lab.s
 
 [CI 47250970170](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47250970170), revisión `b67a77cee41b272d23cd3740b344be7628f31962`, trabajos 144766281163 y 144766281555 completed/success. La captura principal ahora rechaza los indicadores CODESPACES=true y GITHUB_ACTIONS=true antes de comprobar rutas privadas o conectar por psql, tanto para origen como para destino. Logs: 19 controles de captura, 32 de comparación, 7 del manifiesto, 9 de copias cifradas y 5 de aislamiento LAB aprobados (72 controles sintéticos); además, SQL y pg_dump/pg_restore de fixture en dos clústeres PostgreSQL 17 distintos con origen detenido, aprobados. El rechazo por variables no certifica privacidad del equipo. No se comprobó identidad de servidores privados reales, no se recuperó el respaldo del titular ni se usaron datos privados. Mantener bloqueo de promoción y no repetir estas validaciones sin cambios materiales.
 
+### Identidad independiente de clústeres — control preventivo
+
+Antes de cualquier restauración lógica, en el entorno privado autorizado y con los servicios PostgreSQL `mwd_demo_source` y `mwd_demo_isolated_restore` previamente configurados y verificados por el operador, ejecutar `python3 scripts/check-demo-recovery-identity.py`. El diagnóstico consulta `pg_control_system()` en transacciones de solo lectura; exige identificadores de clúster distintos y PostgreSQL 17 en ambos extremos. No imprime identificadores ni credenciales. Si no hay permisos para la consulta, falla la conexión, hay discrepancias o no se puede confirmar el destino, detenerse; no ampliar permisos del origen automáticamente. Un PASS es un control adicional, no una autorización: verificar por separado proyecto, host, destino vacío, aislamiento, extensiones y servicios, y comprobar de nuevo la configuración efectiva inmediatamente antes de restaurar. No usar el LAB financiero. La herramienta no ejecuta pg_restore ni impide por sí sola una restauración manual.
+
+Validación [CI 47251419205](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47251419205), revisión `6b657aa23a1be26f0828e9a6dc09c7120c86ecca`, job 144767819431: completed/success, 7/7 pruebas con psql simulado. No acredita acceso a pg_control_system() en el DEMO alojado ni identidad de servidores reales. No se consultó el respaldo privado. No repetir sin cambios materiales.
+
 ## 4. Puertas de cierre
 
 | Puerta | Estado |
