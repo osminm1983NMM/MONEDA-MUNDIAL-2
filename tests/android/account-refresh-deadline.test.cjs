@@ -17,6 +17,7 @@ function fixture(){
   recoveryActorRef:{current:null},verifiedWalletRef:verified,refreshAccountVersionRef:version,availableWalletCents,
   setSyncing:v=>sync.push(v),setSyncNotice:v=>notices.push(v),supabase,
   setWallet:v=>updates.push(['wallet',v]),setOperations:v=>updates.push(['operations',v]),setAdminRole:v=>updates.push(['role',v]),
+  accountPrivacyRef:{current:{blocked:false}},setAccountPrivacyBlocked:()=>{},confirmationRef:{current:null},swapQuoteRef:{current:null},setSwapWallet:()=>{},setSwapQuote:()=>{},setPickupOrders:()=>{},setPickupResult:()=>{},setScreen:()=>{},
   message:(...v)=>messages.push(v),syncErrorMessage:e=>e?.message,readAccountWithDeadline:fn=>read(fn,25)};
  const refresh=new Function(...Object.keys(values),source.slice(start,end)+'return refreshAccount;')(...Object.values(values));
  const complete=(offset,w={user_id:'A',balance_cents:100,reserved_cents:20})=>{calls[offset].resolve({data:w});calls[offset+1].resolve({data:[]});calls[offset+2].resolve({data:null});};

@@ -6,6 +6,7 @@
 // This is NOT a verified APK baseline. Existing hosted/unified hashes are unchanged.
 // Candidate 30 Nov: remittance selection and reservation read consistency inputs repinned; new CI and physical acceptance required. Historical APK remains frozen.
 // Dec 2 candidate: reviewed App.js changes in 95bae861 and c85c8816; new CI and APK acceptance required.
+// Dec 3: privacy gate and delayed-response fence reviewed; CI 47257643955 passed 27 handler cases. New integrated validation and APK required.
 // Dependency repair run 46993946534: zero audit findings, Expo install check and Android export passed.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -15,7 +16,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const expected={
-  "App.js": "51dc5d2adddfb96f39a2e7f833e68ccb4d521dbd",
+  "App.js": "a2debe0d12d42f34d4e6c4abc3904cb0e78720a1",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
   "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
