@@ -1,0 +1,32 @@
+name: DEMO session financial preservation
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/tests/demo-session-financial-preservation.sql
+      - scripts/tests/demo-session-committed-rollback-fixture.sql
+      - scripts/proposals/demo-joint-session-ddl.sql
+      - scripts/proposals/demo-session-captured-rollback.sql
+      - .github/workflows/demo-session-financial-preservation.yml
+permissions:
+  contents: read
+jobs:
+  preservation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_joint_session_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check financial preservation of committed session reversal on isolated synthetic database
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -X -h 127.0.0.1 -U postgres -d mwd_joint_session_fixture -v ON_ERROR_STOP=1 -f scripts/tests/demo-session-financial-preservation.sql
