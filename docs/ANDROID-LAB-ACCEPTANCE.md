@@ -1,6 +1,14 @@
 # Aceptación Android LAB — Moneda Mundial
 
-## Candidata vigente — 2 de diciembre de 2026 (prevalece sobre las instrucciones históricas)
+## Candidata integrada — 3 de diciembre de 2026 (prevalece sobre estados anteriores)
+
+- Revisión ejecutable `aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e`, [CI 47258272917](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917): preflight 144791036819, APK 144791278183 y smoke 144794272370 completed/success. Padre exacto f7575cc con 222/222 pruebas aprobadas; no cambios ejecutables posteriores a esa revisión para esta compilación.
+- [Artefacto final aprobado en CI 15805906747](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917/artifacts/15805906747), expira 2026-12-11 03:28:50 UTC (10 de diciembre 22:28:50 EST). ZIP: 25,394,082 bytes, SHA-256 informado por GitHub 2144b1a0631d9568272fa9d10f51ad7d9bba9071e1fda20cb09b143a104a96ed. No usar artefacto interno 15804653989.
+- Logs confirman paquete com.monedamundial.unifiedlab, versión 2.0.0, firma v2 válida, manifiesto binario y permisos aprobados, ABI arm64-v8a y x86_64 (además de armeabi-v7a y x86), SHA256SUMS verificado antes y después del ensayo, apertura de ambos modos y retorno al selector al reiniciar en emulador API 35.
+- No se ha descargado ni comparado independientemente el ZIP nuevo ni el certificado con la candidata anterior en esta intervención. El hash informado por GitHub no equivale a comparación local ni certifica compatibilidad de actualización con el teléfono. Mantener instalada la anterior hasta autorizar comprobación diferencial; no desinstalar ni borrar datos.
+- Aceptación física con cuentas propias, aislamiento y fallo de verificación siguen pendientes. La prueba de emulador solo cubre pantallas de acceso y selector, sin autenticación real. Recuperación integral privada, instalación alojada, publicación y dinero real no autorizados.
+
+## Candidata histórica — 2 de diciembre de 2026
 
 - Revisión ejecutable `68d4fc1650a706aa9bc225041505b178577109dd`; [CI 46996148465](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465) con preflight, APK y emulador aprobados.
 - [Descarga verificada](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465/artifacts/15667676635), vence el 9 de diciembre a las 23:45 UTC. No usar el artefacto interno no validado.
