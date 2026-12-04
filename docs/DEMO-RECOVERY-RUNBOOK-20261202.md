@@ -176,6 +176,10 @@ Antes de cualquier restauración lógica, en el entorno privado autorizado y con
 
 Validación [CI 47251419205](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47251419205), revisión `6b657aa23a1be26f0828e9a6dc09c7120c86ecca`, job 144767819431: completed/success, 7/7 pruebas con psql simulado. No acredita acceso a pg_control_system() en el DEMO alojado ni identidad de servidores reales. No se consultó el respaldo privado. No repetir sin cambios materiales.
 
+### Disponibilidad del diagnóstico de identidad en origen alojado — 3/12
+
+Consulta agregada BEGIN READ ONLY / COMMIT en DEMO mediante conector SQL: current_user=postgres, major=17, EXECUTE de pg_catalog.pg_control_system() disponible. La llamada efectiva devolvió identity_read_ok=true, read_only=true, expected_major=true sin devolver el identificador. Los roles anon y authenticated también tienen EXECUTE de esta función de catálogo; este dato no acredita exposición mediante Data API y no justifica modificar permisos de catálogo del sistema. No se consultaron filas de clientes, credenciales ni identificadores de clúster. No se comprobó conexión mediante psql desde el equipo privado, identidad del destino o igualdad/diferencia entre servidores reales. No ampliar permisos ni repetir la consulta sin cambios materiales. La recuperación integral sigue bloqueada.
+
 ## 4. Puertas de cierre
 
 | Puerta | Estado |
