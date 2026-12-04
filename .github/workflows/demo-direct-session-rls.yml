@@ -4,6 +4,7 @@ on:
     branches: [fix/demo-restore-capture-validation-20261202]
     paths:
       - scripts/proposals/demo-direct-session-rls*.sql
+      - scripts/audit/demo-direct-session-rls-preflight.sql
       - scripts/tests/demo-direct-session-rls-fixture.sql
       - .github/workflows/demo-direct-session-rls.yml
 permissions:

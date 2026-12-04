@@ -29,7 +29,12 @@ WITH expected(table_name,policy_name,cmd,qual,with_check) AS (VALUES
  AND has_table_privilege('authenticated',c.oid,'INSERT')=n.can_insert
  AND has_any_column_privilege('authenticated',c.oid,'INSERT')=n.can_insert
  AND NOT has_table_privilege('authenticated',c.oid,'UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
- AND NOT has_any_column_privilege('authenticated',c.oid,'UPDATE,REFERENCES'),false) AS matches
+ AND NOT has_any_column_privilege('authenticated',c.oid,'REFERENCES')
+ AND (CASE WHEN n.name='mwd_merchants' THEN
+   (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a
+    WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+    AND has_column_privilege('authenticated',c.oid,a.attnum,'UPDATE'))=ARRAY['business_name','country_code']::text[]
+ ELSE NOT has_any_column_privilege('authenticated',c.oid,'UPDATE') END),false) AS matches
  FROM names n LEFT JOIN pg_class c ON c.oid=to_regclass(format('public.%I',n.name))
 ), helper AS (
  SELECT coalesce(CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) END='444c0074c04712edb97ae03cefafeb02'

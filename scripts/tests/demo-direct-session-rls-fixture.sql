@@ -14,7 +14,7 @@ GRANT USAGE ON SCHEMA auth TO authenticated;
 CREATE TABLE public.mwd_wallets(user_id uuid PRIMARY KEY,balance_cents bigint);
 CREATE TABLE public.mwd_operations(id integer PRIMARY KEY,source_user_id uuid,destination_user_id uuid,amount_cents bigint);
 CREATE TABLE public.mwd_admin_roles(user_id uuid PRIMARY KEY,role text);
-CREATE TABLE public.mwd_merchants(owner_user_id uuid,business_name text);
+CREATE TABLE public.mwd_merchants(owner_user_id uuid,business_name text,country_code text DEFAULT 'US',created_at timestamptz DEFAULT now());
 CREATE TABLE public.mwd_payment_requests(id integer PRIMARY KEY,merchant_user_id uuid,status text);
 ALTER TABLE public.mwd_wallets ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.mwd_wallets TO authenticated;
@@ -27,6 +27,7 @@ GRANT SELECT ON public.mwd_merchants TO authenticated;
 ALTER TABLE public.mwd_payment_requests ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.mwd_payment_requests TO authenticated;
 GRANT INSERT ON public.mwd_merchants,public.mwd_payment_requests TO authenticated;
+GRANT UPDATE(business_name,country_code) ON public.mwd_merchants TO authenticated;
 CREATE POLICY mwd_wallets_read_own ON public.mwd_wallets FOR SELECT TO authenticated USING ((SELECT auth.uid())=user_id);
 CREATE POLICY mwd_operations_read_participant ON public.mwd_operations FOR SELECT TO authenticated USING ((SELECT auth.uid())=source_user_id OR (SELECT auth.uid())=destination_user_id);
 CREATE POLICY mwd_admin_roles_read_own ON public.mwd_admin_roles FOR SELECT TO authenticated USING ((SELECT auth.uid())=user_id);
@@ -40,10 +41,11 @@ INSERT INTO auth.sessions VALUES ('10000000-0000-4000-8000-000000000001','000000
 INSERT INTO public.mwd_wallets VALUES ('00000000-0000-4000-8000-000000000001',1000),('00000000-0000-4000-8000-000000000002',2000),('00000000-0000-4000-8000-000000000003',3000);
 INSERT INTO public.mwd_operations VALUES (1,'00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',100),(2,'00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000003',200);
 INSERT INTO public.mwd_admin_roles VALUES ('00000000-0000-4000-8000-000000000001','owner'),('00000000-0000-4000-8000-000000000002','agent');
-INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','fixture A'),('00000000-0000-4000-8000-000000000002','fixture B');
+INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','fixture A'),('00000000-0000-4000-8000-000000000002','fixture B');
 INSERT INTO public.mwd_payment_requests VALUES (1,'00000000-0000-4000-8000-000000000001','pending'),(2,'00000000-0000-4000-8000-000000000002','paid');
 CREATE TEMP TABLE original_policies AS SELECT * FROM pg_policies WHERE schemaname='public';
 CREATE TEMP TABLE original_acl AS SELECT oid,relacl FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r';
+CREATE TEMP TABLE original_column_acl AS SELECT a.attrelid,a.attnum,a.attacl FROM pg_attribute a JOIN original_acl c ON c.oid=a.attrelid WHERE a.attnum>0 AND NOT a.attisdropped;
 SET ROLE authenticated;
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',false),set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"10000000-0000-4000-8000-000000000001"}',false);
 DO $$ BEGIN IF (SELECT count(*) FROM public.mwd_wallets)<>1 THEN RAISE EXCEPTION 'Baseline invalid'; END IF; END $$;
@@ -59,17 +61,22 @@ DO $$ BEGIN IF has_schema_privilege('authenticated','mwd_pickup_private','USAGE'
 SET ROLE authenticated;
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)+(SELECT count(*) FROM public.mwd_operations)+(SELECT count(*) FROM public.mwd_admin_roles)+(SELECT count(*) FROM public.mwd_merchants)+(SELECT count(*) FROM public.mwd_payment_requests)<>0 THEN RAISE EXCEPTION 'Revoked or invalid session read allowed'; END IF;
- BEGIN INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.mwd_merchants SET business_name='blocked update'; IF FOUND THEN RAISE EXCEPTION 'Merchant update allowed'; END IF;
+ BEGIN INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (999,'00000000-0000-4000-8000-000000000001','pending'); RAISE EXCEPTION 'Payment request write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
-\echo PASS revoked session denied all five reads and two writes
+\echo PASS revoked session denied all five reads, two inserts and merchant update
 INSERT INTO auth.sessions VALUES ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001',NULL);
 SET ROLE authenticated;
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',false),set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"10000000-0000-4000-8000-000000000001"}',false);
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)<>1 OR (SELECT balance_cents FROM public.mwd_wallets)<>1000 OR (SELECT count(*) FROM public.mwd_operations)<>1 OR (SELECT count(*) FROM public.mwd_admin_roles)<>1 OR (SELECT count(*) FROM public.mwd_merchants)<>1 OR (SELECT count(*) FROM public.mwd_payment_requests)<>1 THEN RAISE EXCEPTION 'Valid session or ownership regression'; END IF;
- INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','new valid merchant');
+ UPDATE public.mwd_merchants SET business_name='updated A',country_code='HN' WHERE owner_user_id='00000000-0000-4000-8000-000000000001'; IF NOT FOUND THEN RAISE EXCEPTION 'Authorized merchant update denied'; END IF;
+ UPDATE public.mwd_merchants SET business_name='cross owner' WHERE owner_user_id='00000000-0000-4000-8000-000000000002'; IF FOUND THEN RAISE EXCEPTION 'Cross-owner merchant update allowed'; END IF;
+ BEGIN UPDATE public.mwd_merchants SET owner_user_id='00000000-0000-4000-8000-000000000002'; RAISE EXCEPTION 'Ownership update allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN UPDATE public.mwd_merchants SET created_at=clock_timestamp(); RAISE EXCEPTION 'Timestamp update allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','new valid merchant');
  INSERT INTO public.mwd_payment_requests VALUES (3,'00000000-0000-4000-8000-000000000001','pending');
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (4,'00000000-0000-4000-8000-000000000002','pending'); RAISE EXCEPTION 'Cross-owner insertion accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (5,'00000000-0000-4000-8000-000000000001','paid'); RAISE EXCEPTION 'Paid insertion accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -81,19 +88,22 @@ DO $$ BEGIN IF (SELECT balance_cents FROM public.mwd_wallets)<>2000 OR (SELECT c
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',false),set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"10000000-0000-4000-8000-000000000002"}',false);
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)+(SELECT count(*) FROM public.mwd_operations)+(SELECT count(*) FROM public.mwd_admin_roles)+(SELECT count(*) FROM public.mwd_merchants)+(SELECT count(*) FROM public.mwd_payment_requests)<>0 THEN RAISE EXCEPTION 'Revoked or invalid session read allowed'; END IF;
- BEGIN INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.mwd_merchants SET business_name='blocked update'; IF FOUND THEN RAISE EXCEPTION 'Merchant update allowed'; END IF;
+ BEGIN INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (999,'00000000-0000-4000-8000-000000000001','pending'); RAISE EXCEPTION 'Payment request write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',false),set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"malformed"}',false);
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)+(SELECT count(*) FROM public.mwd_operations)+(SELECT count(*) FROM public.mwd_admin_roles)+(SELECT count(*) FROM public.mwd_merchants)+(SELECT count(*) FROM public.mwd_payment_requests)<>0 THEN RAISE EXCEPTION 'Revoked or invalid session read allowed'; END IF;
- BEGIN INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.mwd_merchants SET business_name='blocked update'; IF FOUND THEN RAISE EXCEPTION 'Merchant update allowed'; END IF;
+ BEGIN INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (999,'00000000-0000-4000-8000-000000000001','pending'); RAISE EXCEPTION 'Payment request write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',false),set_config('fixture.jwt','{"role":"authenticated","is_anonymous":true,"session_id":"10000000-0000-4000-8000-000000000001"}',false);
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)+(SELECT count(*) FROM public.mwd_operations)+(SELECT count(*) FROM public.mwd_admin_roles)+(SELECT count(*) FROM public.mwd_merchants)+(SELECT count(*) FROM public.mwd_payment_requests)<>0 THEN RAISE EXCEPTION 'Revoked or invalid session read allowed'; END IF;
- BEGIN INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.mwd_merchants SET business_name='blocked update'; IF FOUND THEN RAISE EXCEPTION 'Merchant update allowed'; END IF;
+ BEGIN INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (999,'00000000-0000-4000-8000-000000000001','pending'); RAISE EXCEPTION 'Payment request write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
@@ -103,7 +113,8 @@ SET ROLE authenticated;
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',false),set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"10000000-0000-4000-8000-000000000001"}',false);
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)+(SELECT count(*) FROM public.mwd_operations)+(SELECT count(*) FROM public.mwd_admin_roles)+(SELECT count(*) FROM public.mwd_merchants)+(SELECT count(*) FROM public.mwd_payment_requests)<>0 THEN RAISE EXCEPTION 'Revoked or invalid session read allowed'; END IF;
- BEGIN INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.mwd_merchants SET business_name='blocked update'; IF FOUND THEN RAISE EXCEPTION 'Merchant update allowed'; END IF;
+ BEGIN INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (999,'00000000-0000-4000-8000-000000000001','pending'); RAISE EXCEPTION 'Payment request write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
@@ -112,7 +123,8 @@ UPDATE auth.users SET banned_until=clock_timestamp()+interval '1 hour' WHERE id=
 SET ROLE authenticated;
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)+(SELECT count(*) FROM public.mwd_operations)+(SELECT count(*) FROM public.mwd_admin_roles)+(SELECT count(*) FROM public.mwd_merchants)+(SELECT count(*) FROM public.mwd_payment_requests)<>0 THEN RAISE EXCEPTION 'Revoked or invalid session read allowed'; END IF;
- BEGIN INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.mwd_merchants SET business_name='blocked update'; IF FOUND THEN RAISE EXCEPTION 'Merchant update allowed'; END IF;
+ BEGIN INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (999,'00000000-0000-4000-8000-000000000001','pending'); RAISE EXCEPTION 'Payment request write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
@@ -120,7 +132,8 @@ UPDATE auth.users SET banned_until=NULL,deleted_at=clock_timestamp() WHERE id='0
 SET ROLE authenticated;
 DO $$ BEGIN
  IF (SELECT count(*) FROM public.mwd_wallets)+(SELECT count(*) FROM public.mwd_operations)+(SELECT count(*) FROM public.mwd_admin_roles)+(SELECT count(*) FROM public.mwd_merchants)+(SELECT count(*) FROM public.mwd_payment_requests)<>0 THEN RAISE EXCEPTION 'Revoked or invalid session read allowed'; END IF;
- BEGIN INSERT INTO public.mwd_merchants VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE public.mwd_merchants SET business_name='blocked update'; IF FOUND THEN RAISE EXCEPTION 'Merchant update allowed'; END IF;
+ BEGIN INSERT INTO public.mwd_merchants(owner_user_id,business_name) VALUES ('00000000-0000-4000-8000-000000000001','blocked'); RAISE EXCEPTION 'Merchant write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN INSERT INTO public.mwd_payment_requests VALUES (999,'00000000-0000-4000-8000-000000000001','pending'); RAISE EXCEPTION 'Payment request write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
@@ -131,6 +144,7 @@ DO $$ BEGIN IF (SELECT count(*) FROM public.mwd_payment_requests)<>3 OR (SELECT 
 DO $$ BEGIN
  IF EXISTS((SELECT * FROM original_policies EXCEPT SELECT * FROM pg_policies WHERE schemaname='public') UNION ALL (SELECT * FROM pg_policies WHERE schemaname='public' EXCEPT SELECT * FROM original_policies))
  OR EXISTS(SELECT 1 FROM original_acl a JOIN pg_class c USING(oid) WHERE a.relacl IS DISTINCT FROM c.relacl)
+ OR EXISTS(SELECT 1 FROM original_column_acl a JOIN pg_attribute b USING(attrelid,attnum) WHERE a.attacl IS DISTINCT FROM b.attacl)
  OR to_regprocedure('mwd_pickup_private.direct_live_session_v1()') IS NOT NULL THEN RAISE EXCEPTION 'Rollback did not preserve original policy and ACL'; END IF;
 END $$;
-\echo PASS rollback preserves original eight policies and table grants
+\echo PASS rollback preserves original eight policies and table and column grants
