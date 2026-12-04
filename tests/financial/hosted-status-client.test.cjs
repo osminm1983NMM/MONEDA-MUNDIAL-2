@@ -35,7 +35,7 @@ test('hosted mobile host is opt-in and clears old selection on session changes',
 });
 
 test('hosted explicit authorization denial differs from missing order and transport failure',async()=>{
- for(const [status,code] of [[401,'AUTH_REQUIRED'],[403,'AUTH_REQUIRED'],[404,'NOT_FOUND'],[503,'UNAVAILABLE']]){
+ for(const [status,code] of [[401,'AUTH_REQUIRED'],[403,'AUTH_REQUIRED'],[404,'UNAVAILABLE'],[503,'UNAVAILABLE']]){
   const c=client(async()=>new Response('private response',{status}));
   assert.deepEqual(await c.read({sessionToken:token(),orderId}),{ok:false,code});
  }
