@@ -15,9 +15,9 @@ function harness(){
 test('A-B-A obsolete wallet response cannot replace newer wallet or unlock',async()=>{
  const h=harness(),old=h.loadSwapWallet();h.cycle();const fresh=h.loadSwapWallet();
  h.calls[0].resolve({data:{balance:'old'}});await old;
- assert.equal(h.wallets.length,0);assert.ok(h.token.current);
+ assert.deepEqual(h.wallets,[null,null]);assert.ok(h.token.current);
  h.calls[1].resolve({data:{balance:'new'}});await fresh;
- assert.deepEqual(h.wallets,[{balance:'new'}]);assert.equal(h.token.current,null);
+ assert.deepEqual(h.wallets,[null,null,{balance:'new'}]);assert.equal(h.token.current,null);
 });
 test('A-B-A obsolete quote response cannot replace new quote or unlock',async()=>{
  const h=harness(),old=h.requestSwapQuote();await Promise.resolve();h.cycle();const fresh=h.requestSwapQuote();await Promise.resolve();
@@ -37,7 +37,7 @@ test('A-B-A obsolete conversion success preserves reference for current recovery
  assert.equal(h.calls[1].args.p_quote_id,q.quoteId);
  h.calls[1].resolve({data:{status:'already_processed'}});await Promise.resolve();await Promise.resolve();
  h.calls[2].resolve({data:{balance:'new'}});await confirm;
- assert.equal(h.removed.length,1);assert.equal(h.saved(),null);assert.deepEqual(h.wallets,[{balance:'new'}]);
+ assert.equal(h.removed.length,1);assert.equal(h.saved(),null);assert.deepEqual(h.wallets,[null,null,{balance:'new'}]);
 });
 test('A-B-A obsolete conversion rejection cannot report an error or release new request',async()=>{
  const h=harness(),old=h.confirmSwap(q.quoteId);await Promise.resolve();await Promise.resolve();h.cycle();
