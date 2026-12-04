@@ -84,7 +84,76 @@ INSERT INTO public.mwd_operations(id,actor_id,request_id,kind,source_user_id,des
  ('00000000-0000-0000-0000-000000000020','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000010','transfer','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',100,clock_timestamp()),
  ('00000000-0000-0000-0000-000000000021','00000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000010','transfer','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',100,clock_timestamp());
 """)
+# Fixture-only reversal rehearsal: capture exact pre-install definitions and rows.
+# Never use this dynamic capture as a hosted rollback artifact.
+sql("""
+CREATE SCHEMA fixture_rollback;
+REVOKE ALL ON SCHEMA fixture_rollback FROM PUBLIC,anon,authenticated,service_role;
+CREATE TABLE fixture_rollback.baseline AS
+ SELECT oid,pg_get_functiondef(oid) AS definition,to_jsonb(p)-'prosrc' AS metadata
+ FROM pg_proc p WHERE oid IN (to_regprocedure('public.mwd_pay_merchant_demo(uuid)'),
+                              to_regprocedure('public.mwd_history_demo()'));
+CREATE TABLE fixture_rollback.rows_before AS
+ SELECT (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM public.mwd_payment_requests p) AS requests,
+ (SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM public.mwd_operations o) AS operations,
+ (SELECT jsonb_agg(to_jsonb(w) ORDER BY user_id) FROM public.mwd_wallets w) AS wallets;
+""")
 sql("BEGIN;\n" + candidate + "\nCOMMIT;")
+sql("""
+CREATE TABLE fixture_rollback.installed AS
+ SELECT oid,pg_get_functiondef(oid) AS definition,to_jsonb(p)-'prosrc' AS metadata
+ FROM pg_proc p WHERE oid IN (to_regprocedure('public.mwd_pay_merchant_demo(uuid)'),
+ to_regprocedure('public.mwd_history_demo()'),to_regprocedure('public.mwd_history_receipts_v2_demo()'));
+""")
+rollback = """
+BEGIN;
+SET LOCAL lock_timeout='2s';
+DO $rollback$
+DECLARE baseline_row record;
+BEGIN
+ IF current_database()<>'mwd_merchant_session_fixture' OR
+ (SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname=current_database())
+ IS DISTINCT FROM 'MWD_DISPOSABLE_MERCHANT_SESSION_20261130'
+ THEN RAISE EXCEPTION 'DISPOSABLE_DATABASE_REQUIRED'; END IF;
+ LOCK TABLE public.mwd_payment_requests IN SHARE ROW EXCLUSIVE MODE;
+ LOCK TABLE mwd_finance_private.demo_merchant_settlements IN ACCESS EXCLUSIVE MODE;
+ LOCK TABLE mwd_finance_private.demo_merchant_legacy_unverified IN ACCESS EXCLUSIVE MODE;
+ IF EXISTS(SELECT 1 FROM mwd_finance_private.demo_merchant_settlements)
+ THEN RAISE EXCEPTION 'ROLLBACK_WOULD_LOSE_VERIFIED_RECEIPTS'; END IF;
+ IF EXISTS(SELECT id FROM public.mwd_payment_requests WHERE status='paid'
+ EXCEPT SELECT payment_id FROM mwd_finance_private.demo_merchant_legacy_unverified)
+ OR EXISTS(SELECT payment_id FROM mwd_finance_private.demo_merchant_legacy_unverified
+ EXCEPT SELECT id FROM public.mwd_payment_requests WHERE status='paid')
+ THEN RAISE EXCEPTION 'ROLLBACK_LEGACY_SET_CHANGED'; END IF;
+ IF (SELECT count(*) FROM fixture_rollback.installed i JOIN pg_proc p USING(oid)
+ WHERE i.definition=pg_get_functiondef(p.oid) AND i.metadata=to_jsonb(p)-'prosrc')<>3
+ THEN RAISE EXCEPTION 'ROLLBACK_CANDIDATE_DRIFT'; END IF;
+ FOR baseline_row IN SELECT * FROM fixture_rollback.baseline LOOP
+  EXECUTE baseline_row.definition;
+ END LOOP;
+ IF (SELECT count(*) FROM fixture_rollback.baseline b JOIN pg_proc p USING(oid)
+ WHERE b.definition=pg_get_functiondef(p.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>2
+ THEN RAISE EXCEPTION 'ROLLBACK_BASELINE_MISMATCH'; END IF;
+END $rollback$;
+DROP FUNCTION public.mwd_history_receipts_v2_demo();
+DROP TABLE mwd_finance_private.demo_merchant_settlements;
+DROP TABLE mwd_finance_private.demo_merchant_legacy_unverified;
+COMMIT;
+"""
+sql(rollback)
+check(sql("SELECT to_regprocedure('public.mwd_history_receipts_v2_demo()') IS NULL AND to_regclass('mwd_finance_private.demo_merchant_settlements') IS NULL;").splitlines()[-1]=="t","Fixture rollback removes only new objects")
+check(sql("""SELECT requests IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM public.mwd_payment_requests p)
+ AND operations IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM public.mwd_operations o)
+ AND wallets IS NOT DISTINCT FROM (SELECT jsonb_agg(to_jsonb(w) ORDER BY user_id) FROM public.mwd_wallets w)
+ FROM fixture_rollback.rows_before;""").splitlines()[-1]=="t","Rollback preserves all fixture business rows")
+sql("BEGIN;\n" + candidate + "\nCOMMIT;")
+# Refresh installation snapshot only after successful exact fixture restoration.
+sql("""TRUNCATE fixture_rollback.installed;
+INSERT INTO fixture_rollback.installed
+ SELECT oid,pg_get_functiondef(oid),to_jsonb(p)-'prosrc'
+ FROM pg_proc p WHERE oid IN (to_regprocedure('public.mwd_pay_merchant_demo(uuid)'),
+ to_regprocedure('public.mwd_history_demo()'),to_regprocedure('public.mwd_history_receipts_v2_demo()'));""")
+
 def scalar(query):
     return sql(query).splitlines()[-1].strip('"')
 a="SET ROLE authenticated; SET fixture.uid='00000000-0000-0000-0000-000000000001';"
@@ -130,3 +199,10 @@ check(scalar(active+"SELECT jsonb_array_length(public.mwd_history_receipts_v2_de
 check(scalar(active+"SELECT public.mwd_history_receipts_v2_demo()->0->>'id';")=="10000000-0000-0000-0000-000000000051","Tie newest first")
 check(scalar(active+"SELECT public.mwd_history_receipts_v2_demo()->49->>'id';")=="10000000-0000-0000-0000-000000000002","Stable page boundary")
 print("PASS wrong operation rollback and stable 50-row history boundary")
+
+# Once a verified receipt exists, reversal is unsafe and must not delete its link.
+sql(rollback,"ROLLBACK_WOULD_LOSE_VERIFIED_RECEIPTS")
+check(scalar("SELECT count(*) FROM mwd_finance_private.demo_merchant_settlements;")=="1","Verified receipt preserved")
+check(scalar(active+"SELECT count(*) FROM jsonb_array_elements(public.mwd_history_demo()) e;")=="50","History remains callable after rejected rollback")
+check(scalar("SELECT string_agg(balance::text,',' ORDER BY account_code) FROM public.mwd_wallets;")=="900,1100,1000","Rejected rollback preserves balances")
+print("PASS pre-payment committed rollback and reapply; post-payment rollback refused without deleting receipt")
