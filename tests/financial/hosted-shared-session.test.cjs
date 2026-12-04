@@ -83,3 +83,27 @@ test('selection feedback distinguishes missing or invalid order from network fai
  f.remittance.setSession(null);a.equal(f.r().selectionRequired,false);a.equal(render().children.at(-1).props.disabled,true);
  f.fence.disarm();f.remittance.dispose();f.wallet.dispose();
 });
+
+
+test('hosted endpoint 404 does not imitate missing order or revoke shared wallet session',async()=>{
+ const f=fixture();
+ const {createRemittanceStatusPanel}=require('../../financial-sandbox/mobile/remittance-status-panel.js');
+ const Panel=createRemittanceStatusPanel(React,Native);
+ try{
+  f.signIn();await f.refreshR();await f.refreshW();
+  a.equal(f.r().view.state,'ready');a.equal(f.w().state,'ready');
+  const priorWallet=f.w();
+  f.replyR(()=>new Response('private gateway details',{status:404}));await f.refreshR();
+  a.equal(f.r().view.state,'error');a.equal(f.r().view.code,'UNAVAILABLE');
+  a.equal(f.lost(),0);a.strictEqual(f.w(),priorWallet);
+  for(const locale of ['es','en']){
+   const ui=JSON.stringify(Panel({...f.r(),locale,onRefresh:()=>{}}));
+   a.match(ui,locale==='es'?/No se pudo consultar/:/Unable to check/);
+   a.doesNotMatch(ui,/Remesa no disponible|Remittance unavailable|private gateway details/);
+  }
+  f.replyR(()=>json(null));await f.refreshR();a.equal(f.r().view.code,'NOT_FOUND');a.equal(f.lost(),0);
+  f.replyR(()=>json(status));await f.refreshR();a.equal(f.r().view.state,'ready');a.equal(f.lost(),0);
+  f.replyR(()=>new Response('',{status:403}));await f.refreshR();
+  a.equal(f.lost(),1);a.equal(f.r().view.state,'signed_out');a.equal(f.w().state,'signed_out');
+ }finally{f.fence.disarm();f.remittance.dispose();f.wallet.dispose();}
+});
