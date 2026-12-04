@@ -48,6 +48,13 @@ La [ejecución ampliada 47231869824](https://github.com/osminm1983NMM/MONEDA-MUN
 - Comparación de la revisión ejecutable congelada con la rama de recuperación antes de esta nota: 20 commits por delante, cero por detrás, 14 archivos exclusivamente de documentación, CI, herramientas de respaldo/auditoría y pruebas; sin cambios ejecutables de Android. No recompilar por rutina.
 - Los únicos pasos de recuperación y aceptación pendientes requieren evidencia operativa privada del respaldo alojado y del teléfono; las pruebas sintéticas ya aprobadas no sustituyen esos controles. No desplegar ni fusionar automáticamente.
 
+### Candidata Android congelada y expediente de retiro — 3 de diciembre
+
+- Comparación de GitHub de 68d4fc1650a706aa9bc225041505b178577109dd a d80d06dd7b9932c99a97dd4eefdba072097a9a48: 74 commits por delante, 0 por detrás, 42 archivos en la lista de diferencias. Distribución: 7 CI, 1 candidatos SQL aislados, 6 documentación, 18 herramientas y propuestas, 10 ensayos. No aparecen cambios en fuentes ejecutables Android ni dependencias del cliente. Conservar APK verificada; no recompilar por esta comparación. La clasificación de rutas no sustituye revisión funcional de candidatos SQL.
+- [Expediente de revisión del vencimiento administrativo](DEMO-PICKUP-REVIEW-PACKAGE-20261203.md): evidencias fijadas de CI 47231869824 (vencimiento), 47232376444 (reversión) y 47233602871 (52 rechazos de autorización sintética); preflight reforzado con dos helpers exactos aprobado en lectura del DEMO. No es instalador.
+- [Matriz de integración](DEMO-CANDIDATE-INTEGRATION-20261203.md): tres candidatos, 18 nombres distintos, un solapamiento de historial; conciliación comercial pendiente. No instalar candidato comercial por coincidencias históricas.
+- Próximo punto operativo indispensable: recuperación privada integral compatible y vigente. La APK, los ensayos sintéticos y los controles de catálogo no resuelven ese requisito. La aceptación física se reanudará el 4/12 conforme a la decisión del titular; no pedir más comprobaciones físicas hoy. Ninguna instalación alojada, cambio de plan o gasto autorizado por este registro.
+
 ### Control de exposición RPC y autenticación — 3 de diciembre
 
 Consulta agregada del catálogo de Supabase DEMO en transacción repetible de solo lectura y revisión del asesor de seguridad, sin invocar RPC ni consultar datos personales:
