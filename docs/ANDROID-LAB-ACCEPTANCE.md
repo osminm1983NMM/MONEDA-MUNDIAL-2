@@ -1,5 +1,14 @@
 # Aceptación Android LAB — Moneda Mundial
 
+## Verificación independiente de actualización — 4 de diciembre de 2026 (vigente)
+
+- Descargados los ZIP finales 15805906747 y 15667676635 mediante GitHub Actions; sus tamaños y SHA-256 coinciden con los metadatos publicados. Ambos ZIP pasan CRC y sus APK coinciden con SHA256SUMS.
+- Candidata nueva aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e: 58,273,176 bytes, SHA-256 c748fde6989700870c2b5765531acd519be7b6f63efc21d0f618986714660da1. Anterior 68d4fc1650a706aa9bc225041505b178577109dd: 58,271,516 bytes, SHA-256 27fd9989dd6e9dff9bd66baed716c3ba2359fa40be983a460dbf99e7def30732.
+- Extracción independiente de certificados DER del bloque v2: ambas APK tienen huella SHA-256 fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c. Verificación independiente con Python/cryptography: clave pública coincide con certificado, firma RSA PKCS#1 SHA-256 (0x0103) y digest v2 de contenido por segmentos coinciden en ambas APK. No sustituye una nueva ejecución completa de apksigner; CI ya registró apksigner success.
+- AndroidManifest.xml binario idéntico en ambas APK (SHA-256 bca075b95fb861eb6052ff328f64ab33781c5661c7f36f8e19832287da33b94a); también idénticos lockfile digest, badging, manifest, permisos y reporte de firma incluidos. Identidad de paquete/version y firma de los dos archivos compatibles para intentar actualización; no demuestra firma del APK instalado ni éxito de actualización física.
+- [APK nueva verificada](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917/artifacts/15805906747), vence el 10 de diciembre a las 22:28 EST. No se instala sin autorización física; si Android rechaza actualización, conservar la anterior sin desinstalar ni borrar datos. Pendientes exclusivamente los controles físicos diferenciales, incluido aislamiento de cuentas, LAB financiero y fallo de verificación de sesión. Recuperación privada integral y despliegue siguen bloqueados. Sin recompilación ni dinero real.
+
+
 ## Candidata integrada — 3 de diciembre de 2026 (prevalece sobre estados anteriores)
 
 - Revisión ejecutable `aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e`, [CI 47258272917](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917): preflight 144791036819, APK 144791278183 y smoke 144794272370 completed/success. Padre exacto f7575cc con 222/222 pruebas aprobadas; no cambios ejecutables posteriores a esa revisión para esta compilación.
