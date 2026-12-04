@@ -91,6 +91,9 @@ function createOrderStatusClient({environment,sandboxOrigin,fetchImpl=globalThis
     // An explicit hosted permission denial invalidates the shared LAB session.
     // Keep a missing order distinct from an authorization failure.
     if(hosted&&response.status===403)return fail('AUTH_REQUIRED');
+    // Hosted RPC returns 200/null for absent or inaccessible orders. A 404
+    // can mean the RPC itself is missing; never count it as denial/revocation.
+    if(hosted&&response.status===404)return fail('UNAVAILABLE');
     return fail(({400:'INVALID_REQUEST',401:'AUTH_REQUIRED',404:'NOT_FOUND'})[response.status]??'UNAVAILABLE');
    }
    if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json'||
