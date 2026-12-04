@@ -15,6 +15,18 @@ BEGIN
  LOCK TABLE public.mwd_payment_requests IN SHARE ROW EXCLUSIVE MODE;
  -- Alternative: freeze paid request identities, never infer a historical payer.
 END $guard$;
+CREATE TEMP TABLE merchant_acl_before ON COMMIT DROP AS
+ SELECT oid,proacl,proowner,provolatile,prosecdef,proconfig,prorettype
+ FROM pg_proc WHERE oid IN (to_regprocedure('public.mwd_pay_merchant_demo(uuid)'),
+                           to_regprocedure('public.mwd_history_demo()'));
+DO $contract$
+BEGIN
+ IF to_regprocedure('mwd_pickup_private.has_live_reservation_session_v1()') IS NULL OR
+    (SELECT count(*) FROM merchant_acl_before WHERE prosecdef AND proconfig=ARRAY['search_path=""']::text[]
+     AND NOT has_function_privilege('anon',oid,'EXECUTE')
+     AND has_function_privilege('authenticated',oid,'EXECUTE')) <> 2
+ THEN RAISE EXCEPTION 'MERCHANT_SESSION_CONTRACT_MISMATCH'; END IF;
+END $contract$;
 CREATE TABLE mwd_finance_private.demo_merchant_legacy_unverified(
  payment_id uuid PRIMARY KEY REFERENCES public.mwd_payment_requests(id)
 );
@@ -134,3 +146,15 @@ END;
 $receipt_v2$;
 REVOKE ALL ON FUNCTION public.mwd_history_receipts_v2_demo() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.mwd_history_receipts_v2_demo() TO authenticated;
+
+DO $contract$
+BEGIN
+ IF (SELECT count(*) FROM merchant_acl_before b JOIN pg_proc p USING(oid)
+     WHERE b.proacl IS NOT DISTINCT FROM p.proacl AND b.proowner=p.proowner
+       AND b.provolatile=p.provolatile AND b.prosecdef=p.prosecdef
+       AND b.proconfig IS NOT DISTINCT FROM p.proconfig AND b.prorettype=p.prorettype
+       AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+       AND has_function_privilege('authenticated',p.oid,'EXECUTE')) <> 2
+ THEN RAISE EXCEPTION 'MERCHANT_RPC_METADATA_CHANGED'; END IF;
+END $contract$;
+
