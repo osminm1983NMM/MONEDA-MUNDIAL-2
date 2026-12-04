@@ -26,6 +26,7 @@ const requestId = '469bea32-c0b9-43bd-b2e4-cadcaf0a3883';
 function device(storage, rpc) {
   const noop = () => {};
   const ctx = vm.createContext({
+    DEMO_RECEIPT_HISTORY_ENABLED: false,
     LIMIT_CENTS: 100000000, AbortController, setTimeout, clearTimeout,
     userId: 'sender', currentUserRef: { current: 'sender' }, busyRef: { current: false },
     pendingRef: { current: null }, isCurrentUser: id => id === 'sender',
@@ -182,6 +183,7 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
   };
   const noop = () => {};
   const ctx = vm.createContext({
+    DEMO_RECEIPT_HISTORY_ENABLED: false,
     AbortController, currentUserRef: { current: 'A' }, refreshAccountVersionRef: { current: 0 },
     recoveryActorRef: { current:null }, verifiedWalletRef: { current:null }, availableWalletCents,
     isCurrentUser: id => id === ctx.currentUserRef.current,

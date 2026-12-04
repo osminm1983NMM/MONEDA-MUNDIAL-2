@@ -22,9 +22,12 @@ import { createQuoteReader } from './remittance-quote';
 import ReservationReadScreen from './ReservationReadScreen';
 import { createReservationReader } from './reservation-reader';
 import { availableWalletCents, canStartVerifiedWalletOperation } from './wallet-availability';
+import { createReceiptHistoryReader, receiptLabel } from './merchant-receipt-reader';
 
 // Keep disabled until hosted DEMO RPCs and session security pass integration tests.
 const DEMO_RESERVATION_READ_ENABLED = true;
+// Requires approved hosted receipt RPC, recovery evidence and release authorization.
+const DEMO_RECEIPT_HISTORY_ENABLED = false;
 
 // Separate capacity for wallet reads; remittance quotes cannot consume it.
 const readAccountWithDeadline = createQuoteReader(2);
@@ -274,6 +277,14 @@ export default function App() {
       getSessionRevision: () => reservationSessionRevisionRef.current,
     });
   }
+  const receiptHistoryReaderRef = useRef(null);
+  if (receiptHistoryReaderRef.current === null) {
+    receiptHistoryReaderRef.current = createReceiptHistoryReader({
+      client: supabase, enabled: DEMO_RECEIPT_HISTORY_ENABLED,
+      isCurrentUser: id => !!id && id === currentUserRef.current && id === authEventUserRef.current,
+      getSessionRevision: () => reservationSessionRevisionRef.current,
+    });
+  }
   // Las confirmaciones nativas pueden quedar abiertas después de cambiar de sesión.
   function confirmSessionAction(title, detail, action) {
     const actorId = userId;
@@ -483,7 +494,9 @@ export default function App() {
         supabase.from('mwd_wallets')
           .select('user_id,account_code,balance_cents,reserved_cents')
           .eq('user_id', id).abortSignal(signal).single(),
-        supabase.from('mwd_operations')
+        DEMO_RECEIPT_HISTORY_ENABLED
+          ? receiptHistoryReaderRef.current(id, signal).then(data => ({data}))
+          : supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
           .or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)
           .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50).abortSignal(signal),
@@ -1407,7 +1420,8 @@ export default function App() {
               {operations.length === 0 && <Text style={styles.muted}>{syncing ? 'Verificando historial...' : wallet ? 'Todavía no hay movimientos en línea.' : 'Historial no verificado. Actualiza saldo e historial desde Inicio.'}</Text>}
               {operations.map(op => {
                 const sent = op.kind === 'contribution' || op.source_user_id === userId;
-                const label = op.kind === 'contribution' ? 'Aportación ficticia' :
+                const label = DEMO_RECEIPT_HISTORY_ENABLED ? receiptLabel(op, userId) :
+                  op.kind === 'contribution' ? 'Aportación ficticia' :
                   sent ? 'Transferencia enviada' : 'Transferencia recibida';
                 return (
                   <View style={styles.entry} key={op.id}>

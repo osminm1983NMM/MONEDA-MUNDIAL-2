@@ -5,7 +5,7 @@ const {availableWalletCents}=require('../../wallet-availability');
 const source=fs.readFileSync('App.js','utf8');
 const start=source.indexOf('  async function refreshAccount('),end=source.indexOf('  async function authenticate(',start);
 a.ok(start>=0&&end>start);
-function fixture(){
+function fixture({receiptEnabled=false,receiptRead=()=>{throw Error('Unexpected receipt read');}}={}){
  const calls=[],updates=[],notices=[],messages=[],sync=[],version={current:0},current={current:'A'};
  const supabase={from(table){
   const q={select(){return q;},eq(){return q;},or(){return q;},order(){return q;},limit(){return q;},single(){return q;},maybeSingle(){return q;},abortSignal(signal){q.signal=signal;return q;},then(resolve,reject){return new Promise((ok,no)=>calls.push({table,signal:q.signal,resolve:ok,reject:no})).then(resolve,reject);}};
@@ -13,7 +13,7 @@ function fixture(){
  }};
  const read=createQuoteReader(1);
  const verified={current:{user_id:'A',balance_cents:100,reserved_cents:20}},auth={current:'A'};
- const values={userId:'A',isCurrentUser:id=>id===current.current&&id===auth.current,currentUserRef:current,
+ const values={DEMO_RECEIPT_HISTORY_ENABLED:receiptEnabled,receiptHistoryReaderRef:{current:receiptRead},userId:'A',isCurrentUser:id=>id===current.current&&id===auth.current,currentUserRef:current,
   recoveryActorRef:{current:null},verifiedWalletRef:verified,refreshAccountVersionRef:version,availableWalletCents,
   setSyncing:v=>sync.push(v),setSyncNotice:v=>notices.push(v),supabase,
   setWallet:v=>updates.push(['wallet',v]),setOperations:v=>updates.push(['operations',v]),setAdminRole:v=>updates.push(['role',v]),
@@ -82,4 +82,21 @@ test('rejects cross-account history and roles even with a valid wallet',{timeout
   f.calls[1].resolve({data:history});f.calls[2].resolve({data:role});
   a.equal(await p,false);a.equal(f.verified.current,null);a.deepEqual(f.updates,[['wallet',null],['operations',[]],['role',null]]);
  }
+});
+
+test('enabled receipt history joins protected account snapshot without direct history fallback',async()=>{
+ const rows=[{id:'receipt',source_user_id:'A',receipt_status:'legacy_unverified'}];
+ let calls=0;
+ const f=fixture({receiptEnabled:true,receiptRead:async(id,signal)=>{a.equal(id,'A');a.equal(signal.aborted,false);calls++;return rows;}});
+ const p=f.refresh();await new Promise(resolve=>setImmediate(resolve));
+ a.equal(calls,1);a.deepEqual(f.calls.map(x=>x.table),['mwd_wallets','mwd_admin_roles']);
+ f.calls[0].resolve({data:{user_id:'A',balance_cents:100,reserved_cents:20}});f.calls[1].resolve({data:null});
+ a.equal(await p,true);a.deepEqual(f.updates[1],['operations',rows]);
+});
+test('receipt failure closes account gate without fallback',async()=>{
+ const f=fixture({receiptEnabled:true,receiptRead:async()=>{throw Error('RECEIPT_HISTORY_UNAVAILABLE');}});
+ const p=f.refresh();await new Promise(resolve=>setImmediate(resolve));
+ f.calls[0].resolve({data:{user_id:'A',balance_cents:100,reserved_cents:20}});f.calls[1].resolve({data:null});
+ a.equal(await p,false);a.equal(f.verified.current,null);a.deepEqual(f.updates,[['wallet',null],['operations',[]],['role',null]]);
+ a.deepEqual(f.calls.map(x=>x.table),['mwd_wallets','mwd_admin_roles']);
 });
