@@ -1,7 +1,7 @@
 -- PROPOSAL ONLY: existing historical payments remain unverified; no guessed payer.
 -- Dedicated disposable fixture only. Caller owns transaction; never use in hosted DEMO.
 -- Alternative for explicit owner approval only; not a deployment or scope decision.
--- Supersedes nullable session guards in historical rehearsal. v2 client integration remains pending.
+-- Supersedes nullable session guards in historical rehearsal. v2 client integrated behind a disabled release gate.
 -- CANDIDATE ONLY. Requires outer transaction in disposable PostgreSQL; never deploy.
 DO $guard$
 BEGIN
@@ -67,8 +67,14 @@ begin
  if v_result->>'status' IS DISTINCT FROM 'ok' then
    raise exception 'Identificador ya usado para una transferencia distinta';
  end if;
- insert into mwd_finance_private.demo_merchant_settlements(payment_id,operation_id)
- values(p_payment_id,(v_result->>'operation_id')::uuid);
+ -- Verify the returned operation before asserting a commercial receipt.
+ INSERT INTO mwd_finance_private.demo_merchant_settlements(payment_id,operation_id)
+ SELECT p_payment_id,o.id FROM public.mwd_operations o
+ WHERE o.id=(v_result->>'operation_id')::uuid AND o.actor_id=v_actor AND o.source_user_id=v_actor
+ AND o.kind='transfer' AND o.request_id=p_payment_id
+ AND o.destination_user_id=v_request.merchant_user_id AND o.amount_cents=v_request.amount_cents
+ AND o.created_at>=v_request.created_at;
+ IF NOT FOUND THEN RAISE EXCEPTION 'MERCHANT_SETTLEMENT_OPERATION_MISMATCH'; END IF;
  update public.mwd_payment_requests set status='paid' where id=p_payment_id;
  return jsonb_build_object('status','ok','payment_id',p_payment_id,'transfer',v_result);
 end $$;
@@ -92,7 +98,7 @@ BEGIN
     'amount_cents', h.amount_cents,
     'created_at', h.created_at,
     'is_merchant_payment', h.is_merchant_payment
-  ) order by h.created_at desc), '[]'::jsonb)
+  ) order by h.created_at desc,h.id desc), '[]'::jsonb)
   end
   from (
     select o.id, o.kind, o.source_user_id, o.destination_user_id, o.amount_cents, o.created_at,
@@ -100,6 +106,8 @@ BEGIN
         select 1 from mwd_finance_private.demo_merchant_settlements s
         join public.mwd_payment_requests p on p.id=s.payment_id
         where s.operation_id=o.id and o.kind='transfer' and p.id = o.request_id
+          and o.actor_id=o.source_user_id and o.source_user_id<>p.merchant_user_id
+          and p.currency_code='MWD' and o.created_at>=p.created_at
           and p.merchant_user_id = o.destination_user_id
           and p.amount_cents = o.amount_cents
           and p.status = 'paid'
@@ -116,7 +124,7 @@ BEGIN
     from public.mwd_operations o
     where auth.uid() is not null
       and (o.source_user_id = auth.uid() or o.destination_user_id = auth.uid())
-    order by o.created_at desc
+    order by o.created_at desc,o.id desc
     limit 50
   ) h
  );

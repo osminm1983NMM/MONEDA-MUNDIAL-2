@@ -65,6 +65,9 @@ BEGIN
  UPDATE public.mwd_wallets SET balance=balance+cents WHERE user_id=dest;
  INSERT INTO public.mwd_operations(id,actor_id,request_id,kind,source_user_id,destination_user_id,amount_cents)
  VALUES(op,actor,ref,'transfer',actor,dest,cents);
+ IF current_setting('fixture.wrong_operation',true)='yes' THEN
+  RETURN jsonb_build_object('status','ok','operation_id','00000000-0000-0000-0000-000000000020');
+ END IF;
  RETURN jsonb_build_object('status','ok','operation_id',op);
 END $$;
 INSERT INTO public.mwd_wallets VALUES
@@ -110,3 +113,20 @@ check(scalar("SELECT count(*) FROM public.mwd_operations;")=="3","Only one new o
 check(scalar("SELECT count(*) FROM mwd_finance_private.demo_merchant_settlements;")=="1","Only one verified link")
 check(scalar("SELECT string_agg(balance::text,',' ORDER BY account_code) FROM public.mwd_wallets;")=="900,1100,1000","No extra debit")
 print("PASS legacy preserved without links, false/null session denied, conservative receipt matching, new verified payment and single debit")
+
+# Fault injection: the simulated transfer writes but returns another operation.
+# The merchant RPC must reject and roll back every write in the same statement.
+sql("INSERT INTO public.mwd_payment_requests(id,merchant_user_id,amount_cents,currency_code,status) VALUES ('00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000002',100,'MWD','pending');")
+third="public.mwd_pay_merchant_demo('00000000-0000-0000-0000-000000000012')"
+sql(active+"SET fixture.wrong_operation='yes'; SELECT "+third+";","MERCHANT_SETTLEMENT_OPERATION_MISMATCH")
+check(scalar("SELECT status FROM public.mwd_payment_requests WHERE id='00000000-0000-0000-0000-000000000012';")=="pending","Failed payment remains pending")
+check(scalar("SELECT count(*) FROM public.mwd_operations;")=="3","Fault rolls back transfer")
+check(scalar("SELECT count(*) FROM mwd_finance_private.demo_merchant_settlements;")=="1","No false receipt")
+check(scalar("SELECT string_agg(balance::text,',' ORDER BY account_code) FROM public.mwd_wallets;")=="900,1100,1000","Fault rolls back balances")
+# Equal timestamps across the page boundary: deterministic UUID tie-break.
+sql("""INSERT INTO public.mwd_operations(id,actor_id,request_id,kind,source_user_id,destination_user_id,amount_cents,created_at)
+ SELECT ('10000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,'00000000-0000-0000-0000-000000000001',gen_random_uuid(),'transfer','00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000002',100,'2030-01-01T00:00:00Z'::timestamptz FROM generate_series(1,51) n;""")
+check(scalar(active+"SELECT jsonb_array_length(public.mwd_history_receipts_v2_demo());")=="50","History cap")
+check(scalar(active+"SELECT public.mwd_history_receipts_v2_demo()->0->>'id';")=="10000000-0000-0000-0000-000000000051","Tie newest first")
+check(scalar(active+"SELECT public.mwd_history_receipts_v2_demo()->49->>'id';")=="10000000-0000-0000-0000-000000000002","Stable page boundary")
+print("PASS wrong operation rollback and stable 50-row history boundary")
