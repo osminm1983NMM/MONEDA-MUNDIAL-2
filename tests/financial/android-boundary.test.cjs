@@ -31,7 +31,7 @@ const expected={
   "package-lock.json": "1d56d406edaeeceb1d948d3977ced2103f5eb45d",
   "package.json": "94970755e6e13ac9e7ed965e7f1543dbc7e17019",
   "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e",
-  "merchant-receipt-reader.js": "4ffb88769ff5bd90a138e322866163f0c6771cad"
+  "merchant-receipt-reader.js": "50508fc63da77ed60fec0de851e7627f93e4d43b"
 };
 // Reviewed hosted artifacts only. Pin the manual HTTPS proof separately by exact blob; arbitrary files remain forbidden.
 const hostedArtifacts={

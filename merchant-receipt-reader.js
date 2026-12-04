@@ -11,15 +11,15 @@ function parseReceiptHistory(data,actor){
  return data.map(row=>{
   if(!row||!isId(row.id)||seen.has(row.id.toLowerCase())||
     !['transfer','contribution'].includes(row.kind)||
-    !(row.source_user_id===null||isId(row.source_user_id))||
+    !isId(row.source_user_id)||
     !(row.destination_user_id===null||isId(row.destination_user_id))||
     (row.source_user_id!==actor&&row.destination_user_id!==actor)||
-    !Number.isSafeInteger(row.amount_cents)||row.amount_cents<=0||
+    !Number.isSafeInteger(row.amount_cents)||row.amount_cents<=0||row.amount_cents>100000000||
     typeof row.created_at!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(row.created_at)||
     !Number.isFinite(Date.parse(row.created_at))||
     !RECEIPTS.has(row.receipt_status))throw Error('RECEIPT_HISTORY_INVALID');
   if(row.kind==='transfer'&&(!isId(row.source_user_id)||!isId(row.destination_user_id)||row.source_user_id===row.destination_user_id))throw Error('RECEIPT_HISTORY_INVALID');
-  if(row.kind==='contribution'&&(row.source_user_id!==actor||row.receipt_status!=='ordinary'))throw Error('RECEIPT_HISTORY_INVALID');
+  if(row.kind==='contribution'&&(row.source_user_id!==actor||row.destination_user_id!==null||row.receipt_status!=='ordinary'))throw Error('RECEIPT_HISTORY_INVALID');
   seen.add(row.id.toLowerCase());
   // Whitelist fields; never retain extra server fields or legacy boolean classification.
   const {id,kind,source_user_id,destination_user_id,amount_cents,created_at,receipt_status}=row;

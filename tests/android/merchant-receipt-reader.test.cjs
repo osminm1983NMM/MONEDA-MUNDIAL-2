@@ -43,3 +43,9 @@ test('reject session rotation, revision change and account switch',async()=>{
 test('pre-aborted request never accesses session or RPC',async()=>{
  const f=fixture(),controller=new AbortController();controller.abort();await assert.rejects(f.reader(A,controller.signal),/SESSION_CHANGED/);assert.equal(f.calls(),0);assert.equal(f.sessions(),0);
 });
+
+test('honors deployed operation shape and integer-cent bounds',()=>{
+ for(const candidate of [{...row,source_user_id:null},{...row,amount_cents:100000001},{...row,kind:'contribution',destination_user_id:B}])assert.throws(()=>parseReceiptHistory([candidate],A),/RECEIPT_HISTORY_INVALID/);
+ for(const amount_cents of [1,100000000])assert.equal(parseReceiptHistory([{...row,amount_cents}],A)[0].amount_cents,amount_cents);
+ assert.equal(parseReceiptHistory([{...row,kind:'contribution',destination_user_id:null}],A)[0].kind,'contribution');
+});
