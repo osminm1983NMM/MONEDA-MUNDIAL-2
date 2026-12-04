@@ -49,3 +49,9 @@ Control de alcance por lectura de los tres archivos exactos. No es una migració
 5. Cualquier candidato futuro debe fijar huellas del estado real anterior, incluir reversión compatible y validarse integralmente en destino privado; no sustituir evidencia de recuperación por los ensayos anteriores.
 
 La APK congelada y el servidor activo permanecen intactos. La comparación no justifica repetir pruebas de transferencia, conversión o retiro ya aprobadas ni autoriza dinero real.
+
+## Auditoría de clasificación histórica — 3 de diciembre
+
+Se ejecutó en DEMO, en transacción de solo lectura, [el SQL de clasificación histórica](../scripts/audit/demo-history-merchant-classification.sql) fijado en f2fd311715b5c128e8f2cf4fced2b18e61d75d6e (blob 8556a946d0ddcb8adaa3f702fe297d502fb401bf). Resultado agregado: tres operaciones clasificadas por el criterio legado; cero coincidencias no transferencias, discrepancias de actor, pagador, moneda o cronología; cero coincidencias sospechosas según estos criterios y cero pagos con múltiples operaciones coincidentes. Tres coincidencias plausibles, no demostradas. No se devolvieron identificadores ni importes y no se ejecutaron escrituras.
+
+Esto complementa la auditoría de candidatos y libro contable anterior, pero no demuestra procedencia de las liquidaciones históricas. La versión comercial requiere vínculo explícito; no usar coincidencias como autorización de backfill, ni ocultar operaciones anteriores por sustituir el historial sin conciliación. El bloqueo de promoción del módulo comercial permanece. No repetir esta auditoría sin cambios materiales.
