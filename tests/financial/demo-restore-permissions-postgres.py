@@ -62,6 +62,8 @@ CREATE POLICY fixture_policy ON public.fixture_wallet FOR SELECT TO authenticate
 
 def snapshot():
     sections = capture['split_output'](sql(audit_sql))
+    identity = capture['extract_identity'](sections)
+    check(re.fullmatch(r'[a-f0-9]{64}', identity) is not None, 'Private identity digest')
     result = {name: compare['parse'](name, io.StringIO(data, newline=''))
               for name, data in sections.items()}
     check(sum(map(len, result.values())) == 31, '31 real SQL controls')
@@ -91,4 +93,4 @@ else:
     raise AssertionError('Orphan session accepted')
 sql('UPDATE auth.sessions SET user_id=1;')
 check(compare['compare'](original, snapshot()) == 0, 'Auth integrity restored')
-print('PASS: 31 real SQL controls, effective grants, role attributes, and orphan-session rejection on disposable PostgreSQL 17')
+print('PASS: same-transaction cluster digest and 31 real SQL controls, effective grants, role attributes, and orphan-session rejection on disposable PostgreSQL 17')

@@ -51,7 +51,8 @@ class ManifestTests(unittest.TestCase):
             f.write_bytes(data.encode())
             f.chmod(0o600)
             digests[name] = hashlib.sha256(data.encode()).hexdigest()
-        self.save_manifest(target, dict(version=1, environment=environment,
+        self.save_manifest(target, dict(version=2, environment=environment,
+                           cluster_digest=('c' if environment == 'source' else 'd') * 64,
                            recovery_point='fixture-1', sql_sha256='a' * 64, files=digests))
 
     def save_manifest(self, target, manifest):
@@ -69,6 +70,19 @@ class ManifestTests(unittest.TestCase):
 
     def test_equal(self):
         self.assertEqual(self.compare(), 0)
+
+    def test_same_cluster(self):
+        self.edit_manifest(cluster_digest='c' * 64)
+        with self.assertRaisesRegex(ValueError, 'Same cluster'):
+            self.compare()
+
+    def test_legacy_or_invalid_identity(self):
+        for changes in ({'version':1}, {'cluster_digest':'bad'}, {'cluster_digest':None}):
+            with self.subTest(changes=changes):
+                self.edit_manifest(**changes)
+                with self.assertRaises(ValueError):
+                    self.compare()
+                self.edit_manifest(version=2, cluster_digest='d' * 64)
 
     def test_missing_manifest(self):
         (self.b / 'capture.json').unlink()
@@ -126,6 +140,11 @@ class ManifestTests(unittest.TestCase):
         for name in SPECS:
             self.assertIn(r'\echo MWD_SECTION_' + name, sql)
 
+    def test_identity_wrong_major_or_shape(self):
+        for raw in ('', 'cluster_digest,major\n'+'c'*64+',18\n', 'cluster_digest,major\n'+'c'*64+',17\nextra\n'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                CAPTURE['extract_identity']({'identity':raw})
+
     def test_capture_missing_section(self):
         raw = ''.join('MWD_SECTION_' + name + '\n' + data
                       for name, data in fixture_csvs().items())
@@ -133,7 +152,7 @@ class ManifestTests(unittest.TestCase):
             CAPTURE['split_output'](raw)
 
     def test_capture_roundtrip_mocked_psql(self):
-        raw = ''.join('MWD_SECTION_' + name + '\n' + data
+        raw = 'MWD_SECTION_identity\ncluster_digest,major\n' + 'c' * 64 + ',17\n' + ''.join('MWD_SECTION_' + name + '\n' + data
                       for name, data in fixture_csvs().items()) + 'MWD_SECTION_end\n'
         target = self.parent / 'new_source'
         with patch.dict(os.environ, {'CODESPACES': 'false', 'GITHUB_ACTIONS': 'false'}), \
@@ -145,6 +164,8 @@ class ManifestTests(unittest.TestCase):
         data, manifest = COMPARE['read_directory'](target, 'source')
         self.assertEqual(sum(map(len, data.values())), 31)
         self.assertEqual(manifest['recovery_point'], 'fixture-1')
+        self.assertEqual(manifest['version'], 2)
+        self.assertEqual(manifest['cluster_digest'], 'c' * 64)
         self.assertEqual(manifest['sql_sha256'],
                          hashlib.sha256(run.call_args.kwargs['input'].encode()).hexdigest())
 

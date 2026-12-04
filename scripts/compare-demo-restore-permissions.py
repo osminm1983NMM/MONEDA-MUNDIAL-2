@@ -88,14 +88,16 @@ def read_directory(directory, environment):
             else:
                 digests[name] = hashlib.sha256(data).hexdigest()
                 result[name] = parse(name, io.StringIO(data.decode('utf-8'), newline=''))
-    if not isinstance(manifest, dict) or set(manifest) != {'version', 'environment', 'recovery_point', 'sql_sha256', 'files'}:
+    if not isinstance(manifest, dict) or set(manifest) != {'version', 'environment', 'recovery_point', 'sql_sha256', 'cluster_digest', 'files'}:
         raise ValueError('Invalid capture manifest')
-    if type(manifest['version']) is not int or manifest['version'] != 1 or manifest['environment'] != environment:
+    if type(manifest['version']) is not int or manifest['version'] != 2 or manifest['environment'] != environment:
         raise ValueError('Invalid capture version or environment')
     if not isinstance(manifest['recovery_point'], str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', manifest['recovery_point']):
         raise ValueError('Invalid recovery point')
     if not isinstance(manifest['sql_sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', manifest['sql_sha256']):
         raise ValueError('Invalid capture SQL digest')
+    if not isinstance(manifest['cluster_digest'], str) or not re.fullmatch(r'[a-f0-9]{64}', manifest['cluster_digest']):
+        raise ValueError('Invalid cluster identity digest')
     if manifest['files'] != digests:
         raise ValueError('Capture file digest mismatch')
     return result, manifest
@@ -105,6 +107,8 @@ def compare_captures(source, restored):
     b, bm = read_directory(restored, 'isolated_restore')
     if am['recovery_point'] != bm['recovery_point'] or am['sql_sha256'] != bm['sql_sha256']:
         raise ValueError('Different recovery point or capture SQL')
+    if am['cluster_digest'] == bm['cluster_digest']:
+        raise ValueError('Same cluster: independent recovery not demonstrated')
     return compare(a, b)
 
 

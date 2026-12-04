@@ -22,7 +22,9 @@ BEGIN = 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;'
 
 
 def build_sql(scripts):
-    result = [BEGIN, 'SET LOCAL search_path=pg_catalog;']
+    result = [BEGIN, 'SET LOCAL search_path=pg_catalog;',
+              r'\echo MWD_SECTION_identity',
+              "SELECT encode(sha256(convert_to(system_identifier::text,'UTF8')),'hex') AS cluster_digest, current_setting('server_version_num')::int / 10000 AS major FROM pg_control_system();"]
     for name in FILES:
         lines = scripts[name].splitlines()
         if lines.count(BEGIN) != 1 or lines.count('COMMIT;') != 1 or lines[-1] != 'COMMIT;':
@@ -35,7 +37,7 @@ def build_sql(scripts):
 
 
 def split_output(raw):
-    expected = ['MWD_SECTION_' + n for n in FILES] + ['MWD_SECTION_end']
+    expected = ['MWD_SECTION_identity'] + ['MWD_SECTION_' + n for n in FILES] + ['MWD_SECTION_end']
     sections = {}
     current = None
     index = 0
@@ -55,6 +57,14 @@ def split_output(raw):
     if index != len(expected):
         raise ValueError('Incomplete audit output')
     return sections
+
+
+def extract_identity(sections):
+    raw = sections.pop('identity', '')
+    match = re.fullmatch(r'cluster_digest,major\r?\n([a-f0-9]{64}),17\r?\n', raw)
+    if not match:
+        raise ValueError('Missing or incompatible cluster identity')
+    return match.group(1)
 
 
 def private_parent(target):
@@ -81,6 +91,7 @@ def main(args):
     sql = build_sql(scripts)
     result = subprocess.run(['psql', '-X', '-q', '--csv', '--no-password', '-v', 'ON_ERROR_STOP=1', '--dbname=service=' + SERVICES[args[0]]], input=sql, text=True, capture_output=True, timeout=120, check=True)
     sections = split_output(result.stdout)
+    cluster_digest = extract_identity(sections)
     for name, data in sections.items():
         if len(data.encode('utf-8')) > 65536:
             raise ValueError('Audit output too large')
@@ -97,7 +108,8 @@ def main(args):
             out.flush()
             os.fsync(out.fileno())
         digests[name] = hashlib.sha256(payload).hexdigest()
-    manifest = {'version': 1, 'environment': args[0], 'recovery_point': args[2],
+    manifest = {'version': 2, 'environment': args[0], 'recovery_point': args[2],
+                'cluster_digest': cluster_digest,
                 'sql_sha256': hashlib.sha256(sql.encode('utf-8')).hexdigest(),
                 'files': digests}
     fd = os.open(target / 'capture.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
