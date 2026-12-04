@@ -1,0 +1,51 @@
+# DEMO — matriz de integración de candidatos (3/12/2026)
+
+Control de alcance por lectura de los tres archivos exactos. No es una migración ni una autorización de despliegue.
+
+| Candidato | Blob Git inspeccionado | Funciones CREATE OR REPLACE | Evidencia |
+| --- | --- | --- | --- |
+| [Sesión conjunta](../scripts/proposals/demo-joint-session-ddl.sql) | `2496305a2b1ac6d66c214b586da9d43e446d0f58` | 13 | [CI 46431954898](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46431954898) |
+| [Vencimiento de códigos administrativos](../scripts/proposals/demo-pickup-expiry-clock-rehearsal.sql) | `302ba7005a7e8a63f6b3f42718886c3969e6494f` | 4 | [CI 47231869824](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47231869824) |
+| [Liquidación comercial combinada](../database/replay/merchant-settlement-session-combined-candidate.sql) | `5bb4c38acbacfdafc247fb6b4818618bb44db14d` | 2 | [CI 47228788281](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47228788281) |
+
+## Inventario y solapamiento
+
+### Sesión conjunta
+
+- `public.mwd_cancel_payment_request_demo`
+- `public.mwd_conversion_reconcile_demo`
+- `public.mwd_conversion_wallet_demo`
+- `public.mwd_operation_status_demo`
+- `public.mwd_pending_recipient_check_demo`
+- `public.mwd_pickup_cancel_demo`
+- `public.mwd_pickup_create_demo`
+- `public.mwd_pickup_my_orders_demo`
+- `public.mwd_agent_my_scope_demo`
+- `public.mwd_get_payment_request_demo`
+- `public.mwd_history_demo`
+- `public.mwd_quote_international_demo`
+- `public.mwd_world_countries_demo`
+
+### Vencimiento administrativo
+
+- `public.mwd_owner_cancel_pickup_code_demo`
+- `public.mwd_owner_issue_pickup_code_demo`
+- `public.mwd_owner_mock_beneficiary_check_demo`
+- `public.mwd_owner_try_pickup_code_demo`
+
+### Liquidación comercial combinada
+
+- `public.mwd_pay_merchant_demo`
+- `public.mwd_history_demo`
+
+19 declaraciones, 18 nombres distintos. Único solapamiento nominal detectado: `public.mwd_history_demo`. No se detectó solapamiento nominal de las cuatro funciones de vencimiento administrativo con las trece de sesión. La comparación de nombres no acredita dependencias transitivas, firmas, semántica, tablas, permisos ni compatibilidad de instalación. Las propuestas tienen marcadores de bases desechables diferentes; no concatenar ni quitar guardas.
+
+## Reglas de promoción y bloqueos
+
+1. Recuperación integral privada, vigente y verificada. Ninguna de las tres propuestas se promueve directamente a DEMO.
+2. Para una futura promoción de sesión, conservar el contrato del helper de sesión, verificar las 13 definiciones originales y los permisos en destino aislado compatible. La separación de los cambios comerciales requiere revisión de contrato, incluso si se decide diferir comercio.
+3. Vencimiento administrativo: verificación de catálogo de solo lectura aprobada el 3/12; ensayos de vencimiento y reversión aprobados. Mantener separado de las RPC de retiro de usuario con nombres distintos. Revisar autorización de titular y dependencias antes de instalación.
+4. Comercio: NO promover el candidato mientras existan pagos históricos sin conciliación acreditada. No inventar vínculos ni usar el orden de ejecución para resolver el solapamiento de historial. Si se autoriza comercio en una etapa posterior, generar una sola definición integrada de historial que conserve simultáneamente el guard de sesión y el vínculo comercial; probarla contra estado previamente instalado. Si se aplaza, conservar historial de sesión y aprobar explícitamente el alcance, sin borrar ni alterar datos existentes.
+5. Cualquier candidato futuro debe fijar huellas del estado real anterior, incluir reversión compatible y validarse integralmente en destino privado; no sustituir evidencia de recuperación por los ensayos anteriores.
+
+La APK congelada y el servidor activo permanecen intactos. La comparación no justifica repetir pruebas de transferencia, conversión o retiro ya aprobadas ni autoriza dinero real.
