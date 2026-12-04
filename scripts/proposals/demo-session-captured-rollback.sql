@@ -1,5 +1,34 @@
 -- Isolated recovery rehearsal only, never an authorized hosted migration.
 DO $$ BEGIN IF current_database()<>'mwd_joint_session_fixture' OR current_setting('mwd.disposable_fixture',true) IS DISTINCT FROM 'joint-session-20261130' THEN RAISE EXCEPTION 'DISPOSABLE_FIXTURE_REQUIRED'; END IF; END $$;
+-- Refuse any drift from the verified session candidate, including a second rollback.
+-- These fingerprints come from the successful PostgreSQL 17 preservation fixture.
+DO $guard$
+BEGIN
+ IF (WITH expected(signature,digest) AS (VALUES
+    ('public.mwd_agent_my_scope_demo()','bcd6253b056fff31c18b93ae6f57c2d5'),
+    ('public.mwd_cancel_payment_request_demo(uuid)','f4371b81f6d2abc70cec0c45f84f049e'),
+    ('public.mwd_conversion_reconcile_demo(uuid)','556e937d46fa296a6829b888298c6664'),
+    ('public.mwd_conversion_wallet_demo()','5226c710fb31fd3719fc0973c5fc2be5'),
+    ('public.mwd_get_payment_request_demo(uuid)','482f0265b3cb19a3bd11c940c2e47998'),
+    ('public.mwd_history_demo()','8512102741e3e69b60c366d887334c5e'),
+    ('public.mwd_operation_status_demo(uuid)','3fb0aa3d5d720a05debf3e9a4cb065ca'),
+    ('public.mwd_pending_recipient_check_demo(uuid,text)','4e3a396fc38c87650414cd532a7c7190'),
+    ('public.mwd_pickup_cancel_demo(uuid)','ae9fe6bb8b6d1333289430bd2115751a'),
+    ('public.mwd_pickup_create_demo(text,bigint,uuid)','f9c2139c3db865f47b5dd4f2bd3b02e7'),
+    ('public.mwd_pickup_my_orders_demo()','955291ffc516c124603e7748cf168fdf'),
+    ('public.mwd_quote_international_demo(text,bigint,text)','3d880d5103f0fece966de8d890e0a60b'),
+    ('public.mwd_world_countries_demo()','e4f41c84857197786f149ba6db06b48b')
+ ), checked AS (
+ SELECT e.signature,coalesce(CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) END=e.digest
+ AND pg_get_userbyid(p.proowner)='postgres'
+ AND p.prosecdef AND p.proconfig=ARRAY['search_path=""']::text[]
+ AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+ AND has_function_privilege('authenticated',p.oid,'EXECUTE'),false) AS matches
+ FROM expected e LEFT JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)
+ ) SELECT count(*) FROM checked WHERE matches)<>13 THEN
+ RAISE EXCEPTION 'SESSION_CANDIDATE_BASELINE_MISMATCH';
+ END IF;
+END $guard$;
 CREATE OR REPLACE FUNCTION public.mwd_agent_my_scope_demo()
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -436,3 +465,30 @@ begin
   from mwd_finance_private.world_country_catalog c;
   return v_countries;
 end $function$;
+
+-- Confirm restoration of the exact originals within the caller's transaction.
+DO $restored$
+BEGIN
+ IF (WITH expected(signature,digest) AS (VALUES
+    ('public.mwd_agent_my_scope_demo()','3c2488f396cca25816e8b76d9dc63836'),
+    ('public.mwd_cancel_payment_request_demo(uuid)','d942758c55108554aab2cfcdad16c126'),
+    ('public.mwd_conversion_reconcile_demo(uuid)','90cb64980034953349412a913968460d'),
+    ('public.mwd_conversion_wallet_demo()','d22313be7853de36e74d6efa749847db'),
+    ('public.mwd_get_payment_request_demo(uuid)','9f8eaf35cd25a27a48e0b52eb13dff19'),
+    ('public.mwd_history_demo()','ffebc25f4a31ce7153b84a8bbbf14796'),
+    ('public.mwd_operation_status_demo(uuid)','49fedde2e382a083535e9d01e6b5ca48'),
+    ('public.mwd_pending_recipient_check_demo(uuid,text)','1b383c86178a689f0c8b11f912540d91'),
+    ('public.mwd_pickup_cancel_demo(uuid)','9c0a386c60cd44a59e9c0a9efc12319d'),
+    ('public.mwd_pickup_create_demo(text,bigint,uuid)','694e2eddb5692a2efe36a3f48f55d731'),
+    ('public.mwd_pickup_my_orders_demo()','b08a4c6c9053b20e20fe944f70d55170'),
+    ('public.mwd_quote_international_demo(text,bigint,text)','10ca7a495ebbb3fe54c44f1c9b7f0b88'),
+    ('public.mwd_world_countries_demo()','9bd1d9b0b5ff5a3ba094346dc1d26049')
+ ) SELECT count(*) FROM expected e JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)
+ WHERE CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) END=e.digest
+ AND pg_get_userbyid(p.proowner)='postgres'
+ AND p.prosecdef AND p.proconfig=ARRAY['search_path=""']::text[]
+ AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+ AND has_function_privilege('authenticated',p.oid,'EXECUTE'))<>13 THEN
+ RAISE EXCEPTION 'SESSION_ORIGINAL_BASELINE_MISMATCH';
+ END IF;
+END $restored$;

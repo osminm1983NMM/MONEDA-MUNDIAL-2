@@ -6,6 +6,7 @@
 // This is NOT a verified APK baseline. Existing hosted/unified hashes are unchanged.
 // Candidate 30 Nov: remittance selection and reservation read consistency inputs repinned; new CI and physical acceptance required. Historical APK remains frozen.
 // Dec 2 candidate: reviewed App.js changes in 95bae861 and c85c8816; new CI and APK acceptance required.
+// Dec 3: privacy gate and delayed-response fence reviewed; CI 47257643955 passed 27 handler cases. New integrated validation and APK required.
 // Dependency repair run 46993946534: zero audit findings, Expo install check and Android export passed.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
@@ -15,7 +16,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 const expected={
-  "App.js": "51dc5d2adddfb96f39a2e7f833e68ccb4d521dbd",
+  "App.js": "5a800ccbfaf473896a63572ae2db4700d6b0d083",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
   "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
@@ -29,7 +30,8 @@ const expected={
   "eas.json": "d338997611e261bc328d9055db9eb387d60721dd",
   "package-lock.json": "1d56d406edaeeceb1d948d3977ced2103f5eb45d",
   "package.json": "94970755e6e13ac9e7ed965e7f1543dbc7e17019",
-  "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e"
+  "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e",
+  "merchant-receipt-reader.js": "50508fc63da77ed60fec0de851e7627f93e4d43b"
 };
 // Reviewed hosted artifacts only. Pin the manual HTTPS proof separately by exact blob; arbitrary files remain forbidden.
 const hostedArtifacts={
@@ -109,7 +111,7 @@ test('boundary rejects changed source and unreviewed new root paths',()=>{
  assert.throws(()=>assertMobileBoundary([...paths,'unreviewed/index.js'],read),/Unreviewed root directory/);
  assert.throws(()=>assertMobileBoundary(paths,p=>p==='App.js'?Buffer.concat([read(p),Buffer.from(' ') ]):read(p)),/Mobile source\/config changed: App.js/);
  assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!=='package-lock.json'),read),/inventory changed/);
- for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js']){
+ for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js','merchant-receipt-reader.js']){
   assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!==file),read),/inventory changed/);
   assert.throws(()=>assertMobileBoundary(paths,p=>p===file?Buffer.concat([read(p),Buffer.from(' ')]):read(p)),/Mobile source\/config changed/);
  }

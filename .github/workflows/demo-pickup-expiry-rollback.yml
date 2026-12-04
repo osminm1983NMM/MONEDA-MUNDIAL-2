@@ -1,0 +1,35 @@
+name: DEMO pickup expiry rollback
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/proposals/demo-pickup-expiry-rollback-rehearsal.sql
+      - tests/financial/pickup-expiry-rollback-postgres.py
+      - .github/workflows/demo-pickup-expiry-rollback.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rollback-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_pickup_expiry_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_pickup_expiry_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate isolated rollback and reapply without data mutation
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 tests/financial/pickup-expiry-rollback-postgres.py

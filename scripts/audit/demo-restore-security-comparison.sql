@@ -11,6 +11,16 @@ WITH checks AS (
  UNION ALL SELECT 'profile_owner_links',count(*),count(*) FILTER (WHERE u.id IS NULL)
  FROM public.mwd_profiles p LEFT JOIN auth.users u ON u.id=p.user_id
  UNION ALL SELECT 'storage_objects',count(*),0::bigint FROM storage.objects
+), integrity_rows AS (
+ -- Private equality fingerprints: never include passwords, tokens or identity_data.
+ SELECT 'auth_users' AS control,jsonb_build_array(id)::text AS payload FROM auth.users
+ UNION ALL SELECT 'auth_identities',jsonb_build_array(id,user_id,provider)::text FROM auth.identities
+ UNION ALL SELECT 'wallet_owner_links',jsonb_build_array(user_id)::text FROM public.mwd_wallets
+ UNION ALL SELECT 'profile_owner_links',jsonb_build_array(user_id)::text FROM public.mwd_profiles
+ UNION ALL SELECT 'storage_objects',jsonb_build_array(id,bucket_id,name)::text FROM storage.objects
+), integrity_digests AS (
+ SELECT control,encode(sha256(convert_to(string_agg(encode(sha256(convert_to(payload,'UTF8')),'hex'),'' ORDER BY encode(sha256(convert_to(payload,'UTF8')),'hex') COLLATE "C"),'UTF8')),'hex') AS digest
+ FROM integrity_rows GROUP BY control
 ), ns AS (
  SELECT oid,nspname FROM pg_namespace WHERE nspname='public' OR left(nspname,4)='mwd_'
 ), records AS (
@@ -28,7 +38,7 @@ WITH checks AS (
  FROM ns n JOIN pg_namespace p ON p.oid=n.oid
  UNION ALL SELECT 'extension',e.extname,concat_ws('|',e.extversion,n.nspname) FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace
 )
-SELECT 'integrity' AS category,control AS item,inspected AS object_count,issues, NULL::text AS comparison_digest FROM checks
+SELECT 'integrity' AS category,c.control AS item,c.inspected AS object_count,c.issues,coalesce(d.digest,encode(sha256(convert_to('','UTF8')),'hex')) AS comparison_digest FROM checks c LEFT JOIN integrity_digests d USING (control)
 UNION ALL SELECT 'metadata',kind,count(*),NULL::bigint,encode(sha256(convert_to(string_agg(encode(sha256(convert_to(jsonb_build_array(identity,definition)::text,'UTF8')),'hex'),'' ORDER BY identity COLLATE "C",definition COLLATE "C"),'UTF8')),'hex') FROM records GROUP BY kind
 ORDER BY category,item;
 COMMIT;

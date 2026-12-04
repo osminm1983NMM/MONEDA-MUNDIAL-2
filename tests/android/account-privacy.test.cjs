@@ -7,7 +7,7 @@ assert.ok(guard,'Missing account render guard');
 const loading=new Function('authLoading','session','userId','preparedUserId','sessionRevision','preparedSessionRevision','return Boolean('+guard[1]+');');
 test('A to B hides private screens before reset',()=>assert.equal(loading(false,{user:{id:'B'}},'B','A',0,0),true));
 test('initial authenticated session waits for reset',()=>assert.equal(loading(false,{user:{id:'A'}},'A',null,0,0),true));
-test('same prepared account can display private screens',()=>assert.equal(loading(false,{user:{id:'A'}},'A','A',0,0),false));
+test('same prepared account passes the account-generation gate',()=>assert.equal(loading(false,{user:{id:'A'}},'A','A',0,0),false));
 test('signed out shows login without waiting for old account',()=>assert.equal(loading(false,null,undefined,'A',1,0),false));
 test('initial loading always hides private screens',()=>assert.equal(loading(true,{user:{id:'A'}},'A','A',0,0),true));
 test('reset clears private data and references before marking account prepared',()=>{
@@ -24,6 +24,8 @@ test('reset clears private data and references before marking account prepared',
  assert.ok(effect.indexOf('refreshAccount(userId);')>ready);
  assert.ok(effect.indexOf('recoverPendingOperation(userId);')>ready);
 });
-test('render does not restore a quote belonging to previous account',()=>assert.ok(source.includes('swapQuoteRef.current = userId === preparedUserId && sessionRevision === preparedSessionRevision && !recoveryActorRef.current ? swapQuote : null;')));
+test('render does not restore a quote belonging to previous account',()=>assert.ok(source.includes('swapQuoteRef.current = !accountPrivacyRef.current.blocked && userId === preparedUserId && sessionRevision === preparedSessionRevision && !recoveryActorRef.current ? swapQuote : null;')));
 
 test('same account with an unprepared session generation hides private screens',()=>assert.equal(loading(false,{user:{id:'A'}},'A','A',2,0),true));
+
+test('private screens also require the current account privacy gate',()=>{assert.match(source,/accountPrivacyBlocked && screen !== 'CambiarContraseña'/);});

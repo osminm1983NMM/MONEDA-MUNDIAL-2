@@ -1,5 +1,86 @@
 # Cierre técnico DEMO — Android
 
+## Estado vigente — 3 de diciembre de 2026
+
+Esta sección reemplaza los estados históricos contradictorios de este documento. No es autorización de despliegue.
+
+| Puerta | Estado |
+| --- | --- |
+| Android LAB: preflight, APK, firma y emulador API 35 (ambos modos) | APROBADA para revisión ejecutable `68d4fc1650a706aa9bc225041505b178577109dd`, [CI 46996148465](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465) |
+| Artefacto Android | [APK ZIP verificado](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465/artifacts/15667676635), disponible hasta 2026-12-09 23:45:51 UTC; no usar artefacto interno |
+| Comparador de restauración v4 y recuperación LAB aislada | APROBADA en [CI 47110898072](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47110898072); revisión `43bb50da2a4edb3958f8961e597c3cca8f10dd71` |
+| SQL de huellas de identidad: PostgreSQL desechable, sustitución con igual recuento, referencias huérfanas y almacenamiento vacío | APROBADA en [CI 47111197212](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47111197212); revisión `eb54461f7656d1763770ad21b0f5f4d041df5b37` |
+| Supabase DEMO, consulta agregada BEGIN READ ONLY / COMMIT del 3 de diciembre | Cero identidades, billeteras y perfiles huérfanos; cero buckets y objetos de Storage al consultar. No se exportaron datos personales ni huellas privadas. |
+| Ensayo real de exportación/restauración PostgreSQL 17 con datos sintéticos | APROBADA en [CI 47112053621](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47112053621), revisión `1e0ec7dcbeff13efe3b7110cb999c00bfd8c8950`. Dos contenedores independientes, pg_dump/pg_restore, origen apagado, huellas de seguridad y estructura iguales, posición de secuencia conservada y cambio inseguro de vista detectado. No certifica exportación de Supabase, las 42 tablas alojadas ni autenticación real. |
+| Respaldo completo y restauración independiente | BLOQUEADA: el [registro del 30/11](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/issues/81) confirma exportación lógica custom cifrada y recuperación parcial por el titular; custodia externa de la primera copia e igualdad binaria de retorno comprobadas según [evidencia del titular del 3/12](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/pull/162#issuecomment-7382141700); faltan vigencia, alcance integral, revisión de acceso de la segunda carga y restauración compatible comprobada. No se dispone de sus bytes en el conector SQL ni de destino compatible autorizado. No repetir exportación por rutina. |
+| Aceptación física de APK exacta | PARCIAL, [evidencia visual del 3/12](ANDROID-LAB-ACCEPTANCE.md): selector, revisión visible, primera cuenta y cierre de sesión aprobados; segunda cuenta, LAB financiero y fallo de verificación de sesión pendientes. El titular aplazó las pruebas restantes al 4/12. |
+| Instalación de refuerzos de sesión alojados, publicación, dinero real | NO AUTORIZADAS |
+
+### Actualización de cierre — controles suplementarios y módulo comercial
+
+- [CI 47224341177](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47224341177): 12 casos de regresión del manifiesto y captura con dependencias simuladas aprobados.
+- [CI 47225167207](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47225167207): 31 resultados de las tres consultas de seguridad en PostgreSQL 17 desechable y detección de alteraciones de permisos, roles y sesiones huérfanas aprobados.
+- [CI 47228788281](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47228788281): candidato combinado de vínculo comercial y sesión vigente, revisión fb9226ef0b1b1174bcd03c3cc8a2b8c8d7894803, trabajo merchant-fixture completado/success. PostgreSQL 17 real, tablas, identidades y dependencia de transferencia sintéticas. Rechaza instalación con pagos históricos, sesiones false/null, acceso anónimo y directo, segundo pagador; confirma reintento del mismo titular, un solo vínculo y operación, aislamiento del historial y conservación de saldos de fixture. No certifica la autenticación real, el motor de transferencia alojado ni la conciliación histórica.
+- La consulta agregada de comercio del 3/12 encontró tres pagos históricos con una transferencia candidata cada uno, cronología compatible y asientos equilibrados. No inferir vínculo histórico ni insertar registros de liquidación por coincidencias; el candidato mantiene bloqueada su instalación. Si se decide diferir el módulo comercial, esa decisión de alcance debe aprobarse expresamente, y su aislamiento debe verificarse antes del cierre; no eliminar datos ni desactivar funciones por inferencia.
+- Prioridad operativa: respaldo completo y vigente en destino privado compatible, aprobación de los refuerzos de sesión no comerciales, aceptación diferencial de la APK y autenticación con cuentas propias, decisión explícita sobre conciliación o aplazamiento del comercio. No repetir las pruebas anteriores sin cambio material ni anunciar cierre integral con puertas pendientes. No habilitar fondos reales.
+
+### Seguridad de códigos de retiro — vencimiento bajo bloqueo
+
+La [ejecución 47231553206](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47231553206) completó success en la revisión 040509feeedc958e5c9a30536b230eacd02a09c7. El trabajo pickup-expiry-fixture confirmó las huellas de las cuatro definiciones originales y ejecutó el candidato exacto en PostgreSQL 17 desechable. Se observó el bloqueo de fila con transacción iniciada antes del vencimiento; el cuerpo original consumió el código después de esperar y el candidato devolvió expired, accepted=false, conservando el estado terminal y un único evento. Se verificaron metadatos y permisos de las cuatro RPC y se detuvieron los contenedores. El ensayo usa esquema, usuarios y autorización sintéticos; no acredita Auth real ni ejecución diferencial de los otros tres caminos temporales. Los otros tres caminos temporales quedaron aprobados en la ejecución ampliada citada en la sección siguiente; la promoción alojada sigue condicionada a recuperación y autorización. No se modificó el servidor alojado ni el APK. No repetir el ensayo aprobado sin cambio material.
+
+### Preflight de catálogo para vencimiento de retiro — DEMO, 3/12
+
+Se ejecutó exclusivamente en lectura el archivo scripts/audit/demo-pickup-expiry-preflight.sql de la revisión c7e1313b3f984069d570c6bf95ffe88539cf32df (blob 89e9fa3bace26a462d29ed00f69d9b9bf85881ee). Resultado agregado: cuatro funciones presentes; definiciones originales, atributos y permisos coincidentes; cinco relaciones presentes; acceso directo de anon/authenticated denegado; helper administrativo restringido; catalog_gate_pass=true. No se leyeron registros de clientes ni se aplicaron cambios. Es una condición necesaria, no autorización de instalación; sigue vigente la puerta de recuperación privada.
+
+La [ejecución ampliada 47231869824](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47231869824) terminó success: emisión, cancelación e identidad bajo bloqueo observados, además de consumo tras vencimiento y no reemisión del secreto en fixture sintético. No equivale a autenticación real ni a instalación.
+
+### Reversión del candidato de vencimiento de retiro — 3/12
+
+- [Procedimiento de reversión](../scripts/proposals/demo-pickup-expiry-rollback-rehearsal.sql), revisión 11c2b103a40e3a37a5332bada617058b8d127c4b, limitado a PostgreSQL desechable. Restaura las definiciones originales con el comportamiento temporal conocido como vulnerable; nunca ejecutar en DEMO alojado.
+- [Ensayo independiente 47232376444](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47232376444), revisión 594bb1dedb8fb2e5ed65856e361946c1c0810931: completado/success. Confirma rechazo atómico en estado original, sin marcador y con permiso anon alterado; restauración de las cuatro huellas originales, conservación de las cinco tablas sintéticas y secuencia de eventos, y reaplicación exacta del catálogo corregido.
+- La validación temporal anterior no requiere repetirse por esta documentación. El candidato y su reversión no constituyen una migración alojada. El paso bloqueante sigue siendo una recuperación privada integral, vigente y verificable, y la autorización expresa de instalación. No convertir un ensayo sintético en evidencia de restauración de datos reales.
+
+### Evidencia adicional comprobada el 3 de diciembre
+
+- Captura privada reforzada: revisión `00ea378641668748fd8e09f152e6a0916c47a2a2`, [CI 47126032859](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47126032859) completado/success.
+- Verificación contra manifiesto independiente y casos negativos de resellado: revisión `d22bae9ba967e56376768695cb425981ca1a3ca9`, [CI 47126399776](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47126399776) completado/success. No acredita la custodia del respaldo privado histórico.
+- Descarga independiente del artefacto 15667676635: ZIP 25,393,102 bytes, SHA-256 `891f7918ae4ae031bde51c484651fc5b398437dddede6588ebd81df3f26e62ec`, coincide con GitHub. APK original extraída sin modificaciones, 58,271,516 bytes, SHA-256 `27fd9989dd6e9dff9bd66baed716c3ba2359fa40be983a460dbf99e7def30732`, coincide con SHA256SUMS y la evidencia anterior. revision.txt y emulator-validation.txt confirman la revisión congelada 68d4fc1, run 46996148465, API 35, smoke=passed. No es una nueva prueba física ni una nueva verificación de firma. No usar el artefacto interno.
+- Comparación de la revisión ejecutable congelada con la rama de recuperación antes de esta nota: 20 commits por delante, cero por detrás, 14 archivos exclusivamente de documentación, CI, herramientas de respaldo/auditoría y pruebas; sin cambios ejecutables de Android. No recompilar por rutina.
+- Los únicos pasos de recuperación y aceptación pendientes requieren evidencia operativa privada del respaldo alojado y del teléfono; las pruebas sintéticas ya aprobadas no sustituyen esos controles. No desplegar ni fusionar automáticamente.
+
+### Candidata Android congelada y expediente de retiro — 3 de diciembre
+
+- Comparación de GitHub de 68d4fc1650a706aa9bc225041505b178577109dd a d80d06dd7b9932c99a97dd4eefdba072097a9a48: 74 commits por delante, 0 por detrás, 42 archivos en la lista de diferencias. Distribución: 7 CI, 1 candidatos SQL aislados, 6 documentación, 18 herramientas y propuestas, 10 ensayos. No aparecen cambios en fuentes ejecutables Android ni dependencias del cliente. Conservar APK verificada; no recompilar por esta comparación. La clasificación de rutas no sustituye revisión funcional de candidatos SQL.
+- [Expediente de revisión del vencimiento administrativo](DEMO-PICKUP-REVIEW-PACKAGE-20261203.md): evidencias fijadas de CI 47231869824 (vencimiento), 47232376444 (reversión) y 47233602871 (52 rechazos de autorización sintética); preflight reforzado con dos helpers exactos aprobado en lectura del DEMO. No es instalador.
+- [Matriz de integración](DEMO-CANDIDATE-INTEGRATION-20261203.md): tres candidatos, 18 nombres distintos, un solapamiento de historial; conciliación comercial pendiente. No instalar candidato comercial por coincidencias históricas.
+- Próximo punto operativo indispensable: recuperación privada integral compatible y vigente. La APK, los ensayos sintéticos y los controles de catálogo no resuelven ese requisito. La aceptación física se reanudará el 4/12 conforme a la decisión del titular; no pedir más comprobaciones físicas hoy. Ninguna instalación alojada, cambio de plan o gasto autorizado por este registro.
+
+### Control de exposición RPC y autenticación — 3 de diciembre
+
+Consulta agregada del catálogo de Supabase DEMO en transacción repetible de solo lectura y revisión del asesor de seguridad, sin invocar RPC ni consultar datos personales:
+
+- 58 funciones MWD públicas `SECURITY DEFINER` ejecutables por `authenticated`, frente a 56 registradas el 26/11. El recuento no demuestra por sí solo un aumento inseguro de permisos ni identifica cambios individuales.
+- Cero funciones MWD públicas privilegiadas ejecutables por `anon`; cero funciones privilegiadas MWD de esquemas privados con `EXECUTE` y `USAGE` efectivos para `authenticated`; cero RPC públicas privilegiadas autenticadas sin `search_path` vacío fijado. Son controles de exposición, no una certificación funcional de autorización por usuario.
+- El asesor de seguridad mantiene la advertencia de [protección contra contraseñas filtradas desactivada](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) y de [RPC privilegiadas accesibles a usuarios autenticados](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable). No revocar permisos en bloque: revisar contrato y autorización de cada RPC; conservar los refuerzos de sesión en espera de recuperación integral y autorización de instalación. No contratar un plan ni alterar Auth sin autorización.
+- Sin cambios de esquema, saldos, configuración, APK o código ejecutable. No repetir pruebas de CI por esta nota documental.
+
+### Controles recientes de recuperación y conversión
+
+- [CI 47249615247](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47249615247): vencimiento de conversión, reversión y aprovisionamiento de saldos con helper exacto aprobados sobre datos y Auth sintéticos. Preflight de catálogo en lectura: 3/3 funciones y 5/5 tablas, según [expediente de integración](DEMO-CANDIDATE-INTEGRATION-20261203.md). No acredita instalación en DEMO.
+- [CI 47250970170](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47250970170): captura privada con bloqueo de indicadores de nube, 72 controles sintéticos y recuperación de fixture en clúster independiente aprobados.
+- [CI 47251419205](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47251419205): 7/7 controles del diagnóstico de identidad de clúster aprobados con psql simulado. Destino real no verificado; sin autorización de restauración.
+- Estos resultados no eliminan las puertas operativas pendientes. No crear nuevos candidatos ni repetir CI sin un defecto concreto o requisito nuevo.
+
+### Secuencia de cierre sin repetir pruebas anteriores
+
+1. Mantener congelado el APK verificado y su [evidencia de procedencia](LAB-APK-VERIFIED-20261202.md). No recompilar por cambios exclusivos de herramientas de restauración o documentación.
+2. Preservar el respaldo cifrado histórico según el [procedimiento reconciliado](DEMO-RECOVERY-RUNBOOK-20261202.md); determinar si se necesita actualizarlo por vigencia, alcance o seguridad. Preparar un entorno autorizado de exportación y restauración aislada, con acceso privado, sin integrar proveedores, correos, cron, webhooks o sistemas externos. No crear un servicio de pago sin autorización.
+3. Fijar un punto de recuperación consistente, conservar un respaldo privado recuperable y comprobar su integridad. El respaldo de PostgreSQL no incluye los archivos binarios de Storage; estaban vacíos en la consulta actual, pero volver a verificar al exportar. Referencia oficial: https://supabase.com/docs/guides/platform/backups y https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore .
+4. Antes de restaurar, ejecutar `python3 scripts/check-demo-recovery-identity.py` en el entorno privado autorizado, con los servicios PostgreSQL configurados y verificados por el operador. Si falla o los identificadores de clúster coinciden, detenerse. Un PASS no acredita privacidad, identidad del proyecto ni autorización; comprobar también el destino vacío y aislado, la configuración efectiva inmediatamente antes de restaurar y los requisitos del [procedimiento de recuperación](DEMO-RECOVERY-RUNBOOK-20261202.md). Restaurar exclusivamente en el destino aislado; capturar origen y restauración con la misma revisión del SQL y contrato v4, usando los servicios PostgreSQL distintos definidos en `scripts/capture-demo-restore.cjs`. Congelar escrituras durante la captura/exportación consistente. Mantener los archivos fuera del repositorio y comparar con `scripts/compare-demo-restore.cjs`. La etiqueta de recuperación no acredita por sí sola la procedencia; verificar independientemente los destinos.
+5. Comprobar autenticación, permisos, conciliación y recuperación en el destino aislado. Una igualdad de huellas no prueba acceso real ni archivos binarios; no usarla como único criterio de respaldo.
+6. Cuando se autorice la intervención física, seguir únicamente la sección vigente de [aceptación Android](ANDROID-LAB-ACCEPTANCE.md). Confirmar revisión, apertura y cambios de privacidad y sesión; repetir solo casos necesarios para esa candidata.
+7. Revisar evidencia y autorizar por separado cualquier instalación alojada. Cerrar DEMO antes de habilitar un corredor real. Ninguna puerta anterior autoriza fondos reales.
+
 ## Estado consolidado de aceptación — 26 de noviembre de 2026
 
 Esta sección prevalece sobre los estados históricos conservados más abajo. [Registro de aceptación Android](ANDROID-LAB-ACCEPTANCE.md).

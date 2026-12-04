@@ -1,0 +1,39 @@
+name: DEMO recovery identity real PostgreSQL protocol
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/check-demo-recovery-identity.py
+      - tests/financial/demo-recovery-identity-postgres.test.py
+      - .github/workflows/demo-recovery-identity-postgres.yml
+permissions:
+  contents: read
+jobs:
+  disposable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      source:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_identity_fixture
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+        ports: ['55431:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+      target:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_identity_fixture
+          POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+        ports: ['55432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate local protocol and refusal paths, no private data
+        env:
+          MWD_IDENTITY_FIXTURE: two-local-pg17
+        run: python3 tests/financial/demo-recovery-identity-postgres.test.py

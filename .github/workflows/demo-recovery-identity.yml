@@ -1,0 +1,20 @@
+name: DEMO recovery identity preflight
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/check-demo-recovery-identity.py
+      - tests/financial/demo-recovery-identity.test.py
+      - .github/workflows/demo-recovery-identity.yml
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate identity refusal paths with mocked psql only
+        run: python3 tests/financial/demo-recovery-identity.test.py
