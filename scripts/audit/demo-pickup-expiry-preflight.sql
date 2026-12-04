@@ -25,12 +25,19 @@ WITH expected(signature,fingerprint) AS (VALUES
  coalesce(NOT has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
    AND NOT has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),false) AS direct_access_denied
  FROM dependencies d LEFT JOIN pg_class c ON c.oid=to_regclass(format('mwd_remittance_demo_private.%I',d.name))
-), owner_check AS (
- SELECT coalesce(p.prorettype='uuid'::regtype
-  AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
-  AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE'),false) AS restricted
- FROM (SELECT to_regprocedure('mwd_remittance_demo_private.assert_owner()') AS oid) x
- LEFT JOIN pg_proc p ON p.oid=x.oid
+), helper_expected(signature,fingerprint,return_type,volatility) AS (VALUES
+ ('mwd_remittance_demo_private.assert_owner()','424cb87d668a9c4f346b435997c92431','uuid','v'),
+ ('mwd_pickup_private.has_live_reservation_session_v1()','444c0074c04712edb97ae03cefafeb02','boolean','s')
+), helper_checks AS (
+ SELECT e.signature,
+ coalesce(md5(pg_get_functiondef(p.oid))=e.fingerprint,false) AS definition_matches,
+ coalesce(p.prorettype=to_regtype(e.return_type)
+   AND p.provolatile::text=e.volatility
+   AND p.prosecdef AND p.proconfig=ARRAY['search_path=""']::text[]
+   AND pg_get_userbyid(p.proowner)='postgres',false) AS attributes_match,
+ coalesce(NOT has_function_privilege('anon',p.oid,'EXECUTE')
+   AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE'),false) AS restricted
+ FROM helper_expected e LEFT JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)
 )
 SELECT jsonb_build_object(
  'function_count', (SELECT count(*) FROM inspected WHERE present),
@@ -39,9 +46,12 @@ SELECT jsonb_build_object(
  'function_grants_match', (SELECT bool_and(grants_match) FROM inspected),
  'required_tables_present', (SELECT bool_and(present) FROM relation_checks),
  'private_direct_access_denied', (SELECT bool_and(direct_access_denied) FROM relation_checks),
- 'owner_helper_restricted', (SELECT restricted FROM owner_check),
+ 'owner_helper_restricted', (SELECT restricted FROM helper_checks WHERE signature='mwd_remittance_demo_private.assert_owner()'),
+ 'session_helper_restricted', (SELECT restricted FROM helper_checks WHERE signature='mwd_pickup_private.has_live_reservation_session_v1()'),
+ 'authorization_definitions_match', (SELECT bool_and(definition_matches) FROM helper_checks),
+ 'authorization_attributes_match', (SELECT bool_and(attributes_match) FROM helper_checks),
  'catalog_gate_pass', (SELECT bool_and(present AND baseline_matches AND attributes_match AND grants_match) FROM inspected)
     AND (SELECT bool_and(present AND direct_access_denied) FROM relation_checks)
-    AND (SELECT restricted FROM owner_check)
+    AND (SELECT bool_and(definition_matches AND attributes_match AND restricted) FROM helper_checks)
 );
 COMMIT;
