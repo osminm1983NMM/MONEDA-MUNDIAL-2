@@ -152,6 +152,16 @@ Por tanto, la restauración local parcial de PostgreSQL 18.2 no satisface la pol
 
 La [ejecución 47225167207](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47225167207), revisión e602c53a2be1a43165a1e800a36cd83966333f00, terminó con success. El trabajo isolated-postgres ejecutó las tres consultas suplementarias en PostgreSQL 17 desechable, con 31 resultados, y verificó detección de cambio de privilegios, atributos de roles y sesión huérfana, además de igualdad tras revertir los cambios. Los contenedores se detuvieron correctamente. Esta evidencia complementa los 12 casos de manifiesto y captura simulada previamente aprobados, pero no demuestra restauración de Supabase ni autenticación funcional. No ejecutar de nuevo estas pruebas sin cambio de alcance. Para la recuperación real aún falta un destino privado compatible y un respaldo vigente y completo. No autorizar instalación hospedada hasta cumplir los controles operativos.
 
+### Alternativa de recuperación sin Docker — investigación del 3 de diciembre
+
+La [documentación oficial de runtimes](https://supabase.com/docs/guides/local-development/docker-and-native-runtimes) describe un runtime nativo experimental, sin Docker, para Linux amd64/arm64 con glibc >= 2.35 y macOS Apple silicon. Android/Termux no aparece como plataforma soportada. El [proyecto PRoot-Distro](https://github.com/termux/proot-distro) permite un entorno Linux de usuario en Android, pero no proporciona aislamiento de red/procesos equivalente a Docker. La compatibilidad de la pila Supabase completa dentro de PRoot en el Samsung no está acreditada.
+
+Posible vía sin coste adicional: evaluar primero un Linux privado compatible con el runtime nativo, o una distribución Linux dentro del teléfono únicamente como ensayo sintético experimental. No relajar el preflight de recuperación vigente, no usar root del teléfono, no copiar respaldos ni credenciales a dicho entorno antes de verificar versión exacta del servidor, extensiones, servicios, permisos, almacenamiento privado, aislamiento de red y funcionamiento de Auth/Storage. La preparación debe usar un proyecto local nuevo, sin vincular al DEMO remoto, sin datos privados y sin acceso externo de los servicios. Si falla un requisito, detenerse; no repetir el ensayo parcial de PostgreSQL 18.2 como prueba integral.
+
+La [clonación gestionada](https://supabase.com/docs/guides/platform/clone-project) exige plan de pago con respaldos físicos y genera coste adicional; la restauración binaria también puede iniciar jobs externos automáticamente. No es una alternativa gratuita demostrada ni autorizada. La [restauración lógica oficial](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore) sigue siendo alternativa con destino separado previamente autorizado, tratamiento de roles, extensiones, Auth, Storage y secretos. No reutilizar el LAB financiero.
+
+Resultado: ruta nativa identificada, pendiente de comprobar su viabilidad real; no se instaló software, creó un proyecto, transfirió información ni contrató un servicio. La puerta de recuperación integral sigue BLOQUEADA. Se conserva el respaldo cifrado y la APK actual.
+
 ## 4. Puertas de cierre
 
 | Puerta | Estado |
@@ -162,7 +172,7 @@ La [ejecución 47225167207](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/ac
 | Exportación y recuperación independiente de fixture PostgreSQL 17 | [Aprobado en CI 47112053621](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47112053621), origen apagado; no incluye las 42 tablas del proyecto alojado ni Auth real |
 | Exportación privada | Evidencia histórica del 30/11; custodia externa e igualdad binaria comprobadas el 3/12; alcance integral y vigencia pendientes |
 | Restauración aislada con evidencia independiente | Pendiente |
-| Aceptación física de APK exacto | Pendiente de autorización del propietario |
+| Aceptación física de APK exacto | Parcial según [registro del 3/12](ANDROID-LAB-ACCEPTANCE.md); reanudar el 4/12 |
 | Protección contra contraseñas filtradas | Pendiente de resolución según disponibilidad del plan |
 | Instalación de refuerzos en servidor DEMO | Bloqueada por respaldo/restauración |
 | Producción y dinero real | No autorizados |
