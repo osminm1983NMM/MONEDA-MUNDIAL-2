@@ -5,6 +5,7 @@ on:
     paths:
       - scripts/tests/demo-session-financial-preservation.sql
       - scripts/tests/demo-session-committed-rollback-fixture.sql
+      - scripts/proposals/demo-session-install-guard-rehearsal.sql
       - scripts/proposals/demo-joint-session-ddl.sql
       - scripts/proposals/demo-session-captured-rollback.sql
       - .github/workflows/demo-session-financial-preservation.yml

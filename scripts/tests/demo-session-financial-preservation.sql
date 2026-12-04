@@ -126,7 +126,28 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'Repeated rollback changed original state'; END IF;
 END $$;
 \echo PASS repeated reversal refused without financial mutation
+-- Refuse an unexpected original definition before installation.
+ALTER FUNCTION public.mwd_history_demo() VOLATILE;
 BEGIN;
+\set ON_ERROR_STOP off
+\ir ../proposals/demo-session-install-guard-rehearsal.sql
+\set rejected_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK;
+SELECT :'rejected_state'='P0001' AS refused \gset
+\if :refused
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Expected original baseline refusal'; END $$;
+\endif
+DO $$ BEGIN
+ IF (SELECT provolatile FROM pg_proc WHERE oid='public.mwd_history_demo()'::regprocedure)<>'v'
+ OR pg_temp.financial_snapshot() IS DISTINCT FROM (SELECT snapshot FROM preserved_data)
+ THEN RAISE EXCEPTION 'Refused installation changed state'; END IF;
+END $$;
+ALTER FUNCTION public.mwd_history_demo() STABLE;
+\echo PASS drifted original refused without financial mutation
+BEGIN;
+\ir ../proposals/demo-session-install-guard-rehearsal.sql
 \ir ../proposals/demo-joint-session-ddl.sql
 COMMIT;
 DO $$ BEGIN
@@ -149,4 +170,22 @@ DO $$ BEGIN
 END $$;
 RESET ROLE;
 SELECT signature,md5(pg_get_functiondef(to_regprocedure(signature))) AS candidate_digest FROM expected_original ORDER BY signature;
+-- A second application must refuse the now-installed candidate.
+BEGIN;
+\set ON_ERROR_STOP off
+\ir ../proposals/demo-session-install-guard-rehearsal.sql
+\set rejected_state :SQLSTATE
+\set ON_ERROR_STOP on
+ROLLBACK;
+SELECT :'rejected_state'='P0001' AS refused \gset
+\if :refused
+\else
+DO $$ BEGIN RAISE EXCEPTION 'Expected repeated installation refusal'; END $$;
+\endif
+DO $$ BEGIN
+ IF (SELECT count(*) FROM candidate_state c JOIN pg_proc p USING(oid) WHERE c.metadata=to_jsonb(p))<>13
+ OR pg_temp.financial_snapshot() IS DISTINCT FROM (SELECT snapshot FROM preserved_data)
+ THEN RAISE EXCEPTION 'Repeated installation check changed state'; END IF;
+END $$;
+\echo PASS repeated installation refused without financial mutation
 \echo PASS 13 exact hosted baseline fingerprints, committed rollback and reapplication after financial activity, complete fixture table snapshots and both legacy histories
