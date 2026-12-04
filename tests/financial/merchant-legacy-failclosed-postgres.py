@@ -90,7 +90,7 @@ sql("""
 CREATE SCHEMA fixture_rollback;
 REVOKE ALL ON SCHEMA fixture_rollback FROM PUBLIC,anon,authenticated,service_role;
 CREATE TABLE fixture_rollback.baseline AS
- SELECT oid,pg_get_functiondef(oid) AS definition,to_jsonb(p)-'prosrc' AS metadata
+ SELECT oid,(CASE WHEN p.prokind='f' THEN pg_get_functiondef(oid) END) AS definition,to_jsonb(p)-'prosrc' AS metadata
  FROM pg_proc p WHERE oid IN (to_regprocedure('public.mwd_pay_merchant_demo(uuid)'),
                               to_regprocedure('public.mwd_history_demo()'));
 CREATE TABLE fixture_rollback.rows_before AS
@@ -101,7 +101,7 @@ CREATE TABLE fixture_rollback.rows_before AS
 sql("BEGIN;\n" + candidate + "\nCOMMIT;")
 sql("""
 CREATE TABLE fixture_rollback.installed AS
- SELECT oid,pg_get_functiondef(oid) AS definition,to_jsonb(p)-'prosrc' AS metadata
+ SELECT oid,(CASE WHEN p.prokind='f' THEN pg_get_functiondef(oid) END) AS definition,to_jsonb(p)-'prosrc' AS metadata
  FROM pg_proc p WHERE oid IN (to_regprocedure('public.mwd_pay_merchant_demo(uuid)'),
  to_regprocedure('public.mwd_history_demo()'),to_regprocedure('public.mwd_history_receipts_v2_demo()'));
 """)
@@ -126,13 +126,13 @@ BEGIN
  EXCEPT SELECT id FROM public.mwd_payment_requests WHERE status='paid')
  THEN RAISE EXCEPTION 'ROLLBACK_LEGACY_SET_CHANGED'; END IF;
  IF (SELECT count(*) FROM fixture_rollback.installed i JOIN pg_proc p USING(oid)
- WHERE i.definition=pg_get_functiondef(p.oid) AND i.metadata=to_jsonb(p)-'prosrc')<>3
+ WHERE i.definition=(CASE WHEN p.prokind='f' THEN pg_get_functiondef(p.oid) END) AND i.metadata=to_jsonb(p)-'prosrc')<>3
  THEN RAISE EXCEPTION 'ROLLBACK_CANDIDATE_DRIFT'; END IF;
  FOR baseline_row IN SELECT * FROM fixture_rollback.baseline LOOP
   EXECUTE baseline_row.definition;
  END LOOP;
  IF (SELECT count(*) FROM fixture_rollback.baseline b JOIN pg_proc p USING(oid)
- WHERE b.definition=pg_get_functiondef(p.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>2
+ WHERE b.definition=(CASE WHEN p.prokind='f' THEN pg_get_functiondef(p.oid) END) AND b.metadata=to_jsonb(p)-'prosrc')<>2
  THEN RAISE EXCEPTION 'ROLLBACK_BASELINE_MISMATCH'; END IF;
 END $rollback$;
 DROP FUNCTION public.mwd_history_receipts_v2_demo();
@@ -150,7 +150,7 @@ sql("BEGIN;\n" + candidate + "\nCOMMIT;")
 # Refresh installation snapshot only after successful exact fixture restoration.
 sql("""TRUNCATE fixture_rollback.installed;
 INSERT INTO fixture_rollback.installed
- SELECT oid,pg_get_functiondef(oid),to_jsonb(p)-'prosrc'
+ SELECT oid,(CASE WHEN p.prokind='f' THEN pg_get_functiondef(oid) END),to_jsonb(p)-'prosrc'
  FROM pg_proc p WHERE oid IN (to_regprocedure('public.mwd_pay_merchant_demo(uuid)'),
  to_regprocedure('public.mwd_history_demo()'),to_regprocedure('public.mwd_history_receipts_v2_demo()'));""")
 
