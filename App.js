@@ -947,13 +947,13 @@ export default function App() {
     }
   }
   async function confirmSwap(expectedQuoteId) {
+    if (accountPrivacyRef.current.blocked) return;
     const quote = swapQuoteRef.current;
     if (!quote?.quoteId || quote.quoteId !== expectedQuoteId || swapBusy) {
       return message('Cotización vencida', 'La cotización cambió o ya no está disponible. Solicita una cotización nueva.');
     }
     const actorId = userId;
     const privacy = accountPrivacyRef.current;
-    if (privacy.blocked) return;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
     if (!isCurrentUser(actorId)) return;
     const busyToken = beginSwapBusy();
@@ -1045,6 +1045,7 @@ export default function App() {
   }
 
   async function createDemoPickup() {
+    if (accountPrivacyRef.current.blocked) return;
     if (pickupBusyRef.current || pickupPendingError) return;
     const cents = amountToCents(pickupAmount);
     if (cents === null || cents < 100 || cents > 100000) {
@@ -1052,7 +1053,6 @@ export default function App() {
     }
     const actorId = userId;
     const privacy = accountPrivacyRef.current;
-    if (privacy.blocked) return;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
     if (!isCurrentUser(actorId)) return;
     const token = {};
