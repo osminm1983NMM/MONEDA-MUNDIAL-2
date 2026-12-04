@@ -39,7 +39,7 @@ function device(storage, rpc) {
     supabase: { rpc }, uniqueRequestId: () => requestId, refreshAccount: noop,
     setBusy: noop, setPendingOperation: noop, setPendingOperationRecoveryError: noop,
     setSyncNotice: noop, setWallet: noop, setOperations: noop, setAdminRole: noop, setSyncing: noop, setAmount: noop, setRecipientCode: noop, setScreen: noop, message: noop,
-    setAccountPrivacyBlocked: noop, confirmationRef:{current:null}, swapQuoteRef:{current:null}, setSwapWallet:noop, setSwapQuote:noop, setPickupOrders:noop, setPickupResult:noop,
+    accountPrivacyRef:{current:{blocked:false}}, setAccountPrivacyBlocked: noop, confirmationRef:{current:null}, swapQuoteRef:{current:null}, setSwapWallet:noop, setSwapQuote:noop, setPickupOrders:noop, setPickupResult:noop,
   });
   vm.runInContext(handlers, ctx);
   return ctx;
@@ -187,7 +187,7 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
     isCurrentUser: id => id === ctx.currentUserRef.current,
     setSyncing: value => { syncing = value; }, setWallet: value => { wallet = value; },
     setSyncNotice: noop, setOperations: noop, setAdminRole: noop, message: noop,
-    setAccountPrivacyBlocked: noop, confirmationRef:{current:null}, swapQuoteRef:{current:null}, setSwapWallet:noop, setSwapQuote:noop, setPickupOrders:noop, setPickupResult:noop, setScreen:noop,
+    accountPrivacyRef:{current:{blocked:false}}, setAccountPrivacyBlocked: noop, confirmationRef:{current:null}, swapQuoteRef:{current:null}, setSwapWallet:noop, setSwapQuote:noop, setPickupOrders:noop, setPickupResult:noop, setScreen:noop,
     readAccountWithDeadline: (() => { const read = createQuoteReader(2); return fn => read(fn, 50); })(),
     supabase: { from: table => Object.assign(Object.create(query), {table}) },
   });
