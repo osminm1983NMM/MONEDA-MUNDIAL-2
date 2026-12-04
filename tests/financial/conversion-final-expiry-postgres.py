@@ -146,3 +146,37 @@ before=snapshot()
 retry=json.loads(confirm(q))
 check(retry["status"]=="already_processed" and retry["conversionId"]==result["conversionId"] and snapshot()==before,"Replay after expiry returns same conversion without writes")
 print("PASS: final expiry differential, valid conversion, foreign account denial and idempotent replay; synthetic auth and balances only")
+
+
+# Targeted committed reversal checks: do not exercise vulnerable late expiry again.
+rollback=(root/"scripts/proposals/demo-conversion-final-expiry-rollback-rehearsal.sql").read_text()
+before=snapshot()
+metadata_query=f"SELECT (to_jsonb(p)-'prosrc')::text FROM pg_proc p WHERE p.oid='{sig}'::regprocedure;"
+metadata=sql(metadata_query)
+candidate_body=sql(f"SELECT pg_get_functiondef('{sig}'::regprocedure);")
+candidate_digest=sql(f"SELECT md5(pg_get_functiondef('{sig}'::regprocedure));")
+check(candidate_digest!="e366f92dbf9487037fb40dba122f44ec","Candidate installed")
+# Refuse drift in function attributes without changing the function body.
+sql(f"ALTER FUNCTION {sig} STABLE;")
+sql(rollback,error="CONFIRMATION_BASELINE_MISMATCH")
+check(sql(f"SELECT provolatile FROM pg_proc WHERE oid='{sig}'::regprocedure;")=="s","Rejected rollback preserves drift")
+check(snapshot()==before,"Rejected rollback leaves financial data unchanged")
+sql(f"ALTER FUNCTION {sig} VOLATILE;")
+# Refuse unexpected body with unchanged attributes; then recover exact candidate.
+sql(candidate_body.replace("  v_locked integer;", "  v_locked integer; -- synthetic drift") + ";")
+check(sql(f"SELECT md5(pg_get_functiondef('{sig}'::regprocedure));")!=candidate_digest,"Body drift established")
+sql(rollback,error="CONFIRMATION_BASELINE_MISMATCH")
+check(snapshot()==before,"Rejected body drift leaves data unchanged")
+sql(candidate_body+";")
+check(sql(metadata_query)==metadata,"Candidate metadata restored")
+sql(rollback)
+check(sql(f"SELECT md5(pg_get_functiondef('{sig}'::regprocedure));")=="e366f92dbf9487037fb40dba122f44ec","Exact original definition restored after commit")
+check(sql(metadata_query)==metadata,"Rollback preserves metadata and ACL")
+check(snapshot()==before,"Rollback preserves all five financial tables")
+sql(rollback,error="CONFIRMATION_BASELINE_MISMATCH")
+check(snapshot()==before,"Repeated rollback rejected without mutation")
+# Leave the disposable fixture with the safer candidate installed.
+sql((root/"scripts/proposals/demo-conversion-final-expiry-rehearsal.sql").read_text())
+check(sql(f"SELECT md5(pg_get_functiondef('{sig}'::regprocedure));")==candidate_digest,"Exact candidate reapplied")
+check(sql(metadata_query)==metadata and snapshot()==before,"Reapply preserves metadata and data")
+print("PASS: committed reversal, drift refusal, exact metadata and five-table preservation, reapply")

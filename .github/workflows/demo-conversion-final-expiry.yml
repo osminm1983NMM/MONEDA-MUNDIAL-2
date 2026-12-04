@@ -6,6 +6,7 @@ on:
       - tests/financial/conversion-final-expiry-baseline.sql
       - tests/financial/conversion-final-expiry-postgres.py
       - scripts/proposals/demo-conversion-final-expiry-rehearsal.sql
+      - scripts/proposals/demo-conversion-final-expiry-rollback-rehearsal.sql
       - .github/workflows/demo-conversion-final-expiry.yml
   workflow_dispatch:
 permissions:
