@@ -199,6 +199,8 @@ export default function App() {
   const [operations, setOperations] = useState([]);
   const [adminRole, setAdminRole] = useState(null);
   const [syncing, setSyncing] = useState(false);
+  // Keep all private screens hidden until the current account snapshot is verified.
+  const [accountPrivacyBlocked, setAccountPrivacyBlocked] = useState(true);
   const [syncNotice, setSyncNotice] = useState('');
   const [swapWallet, setSwapWallet] = useState(null);
   const [swapFrom, setSwapFrom] = useState('COIN');
@@ -258,6 +260,7 @@ export default function App() {
     swapBusyTokenRef.current = null;
     swapQuoteRef.current = null;
     setSessionRevision(reservationSessionRevisionRef.current);
+    setAccountPrivacyBlocked(true);
     setWallet(null);
     setSyncing(false);
   }
@@ -429,6 +432,7 @@ export default function App() {
     verifiedWalletRef.current = null;
     setSyncing(false);
     setSyncNotice('');
+    setAccountPrivacyBlocked(true);
     swapBusyTokenRef.current = null;
     setSwapBusy(false);
     setPickupBusy(false);
@@ -503,6 +507,7 @@ export default function App() {
       setWallet(w.data);
       setOperations(h.data);
       setAdminRole(a.data?.role || null);
+      setAccountPrivacyBlocked(false);
       setSyncNotice('Saldo e historial actualizados correctamente.');
       return true;
     } catch (error) {
@@ -512,6 +517,16 @@ export default function App() {
         // A failed account snapshot must not leave stale history or administrative UI visible.
         setOperations([]);
         setAdminRole(null);
+        // Hide every financial screen, including cached conversion and pickup details.
+        // Do not erase durable operation references or interrupt an uncertain write.
+        setAccountPrivacyBlocked(true);
+        confirmationRef.current = null;
+        setSwapWallet(null);
+        swapQuoteRef.current = null;
+        setSwapQuote(null);
+        setPickupOrders([]);
+        setPickupResult(null);
+        setScreen('Inicio');
         setSyncNotice('Saldo no verificado. Actualiza saldo e historial antes de iniciar otra operación.');
         message('Sincronización', error?.message === 'QUOTE_TIMEOUT' || error?.message === 'QUOTE_BUSY'
           ? 'La consulta tardó demasiado. Vuelve a pulsar Actualizar saldo e historial.'
@@ -1213,6 +1228,14 @@ export default function App() {
             <Btn title="Olvidé mi contraseña" secondary onPress={requestPasswordReset} disabled={authBusy} />
             <Btn title="Crear cuenta de prueba" secondary onPress={() => authenticate('register')} disabled={authBusy} />
             <Text style={styles.muted}>Cada cuenta nueva recibe 10,000 MWD ficticios. Si Supabase solicita confirmar el correo, revisa tu bandeja de entrada.</Text>
+          </View>
+        ) : accountPrivacyBlocked && screen !== 'CambiarContraseña' ? (
+          <View style={styles.card}>
+            <Text style={styles.heading}>Verifica tu cuenta</Text>
+            <Text style={styles.muted}>Por seguridad, ocultamos tus datos financieros hasta comprobar tu cuenta. Las referencias pendientes se conservan.</Text>
+            {!!syncNotice && <Text style={styles.muted}>{syncNotice}</Text>}
+            <Btn title={syncing ? 'Actualizando...' : 'Actualizar saldo e historial'} onPress={() => refreshAccount()} disabled={syncing || authBusy} />
+            <Btn title="Cerrar sesión" secondary onPress={logout} disabled={authBusy} />
           </View>
         ) : (
           <>
