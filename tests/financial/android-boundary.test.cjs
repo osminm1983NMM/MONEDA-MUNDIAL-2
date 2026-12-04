@@ -30,7 +30,8 @@ const expected={
   "eas.json": "d338997611e261bc328d9055db9eb387d60721dd",
   "package-lock.json": "1d56d406edaeeceb1d948d3977ced2103f5eb45d",
   "package.json": "94970755e6e13ac9e7ed965e7f1543dbc7e17019",
-  "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e"
+  "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e",
+  "merchant-receipt-reader.js": "4ffb88769ff5bd90a138e322866163f0c6771cad"
 };
 // Reviewed hosted artifacts only. Pin the manual HTTPS proof separately by exact blob; arbitrary files remain forbidden.
 const hostedArtifacts={
@@ -110,7 +111,7 @@ test('boundary rejects changed source and unreviewed new root paths',()=>{
  assert.throws(()=>assertMobileBoundary([...paths,'unreviewed/index.js'],read),/Unreviewed root directory/);
  assert.throws(()=>assertMobileBoundary(paths,p=>p==='App.js'?Buffer.concat([read(p),Buffer.from(' ') ]):read(p)),/Mobile source\/config changed: App.js/);
  assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!=='package-lock.json'),read),/inventory changed/);
- for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js']){
+ for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js','merchant-receipt-reader.js']){
   assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!==file),read),/inventory changed/);
   assert.throws(()=>assertMobileBoundary(paths,p=>p===file?Buffer.concat([read(p),Buffer.from(' ')]):read(p)),/Mobile source\/config changed/);
  }
