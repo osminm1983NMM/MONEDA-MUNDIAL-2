@@ -102,6 +102,15 @@ function selfTest(){
    fs.writeFileSync(dest,'fixture',{mode:0o600});assert(bad(dest));
    const link=path.join(priv,'link.json');fs.symlinkSync(path.join(priv,'missing.json'),link);assert(bad(link));
  } finally {fs.rmSync(tmp,{recursive:true,force:true});}
+ // CLI guard must precede private path handling and all psql invocations.
+ const cp=require('node:child_process');
+ for(const flag of ['CODESPACES','GITHUB_ACTIONS']){
+   const env={...process.env,CODESPACES:'false',GITHUB_ACTIONS:'false',[flag]:'true',PATH:''};
+   const denied=cp.spawnSync(process.execPath,[__filename,'source','synthetic','/nonexistent-mwd-private-output/capture.json'],{env,encoding:'utf8',timeout:5000});
+   assert(!denied.error&&denied.status===1&&denied.stderr.includes('Cloud environment prohibited for private capture')&&denied.stdout==='');
+   const restoreDenied=cp.spawnSync(process.execPath,[__filename,'isolated_restore','synthetic','/nonexistent-mwd-private-output/capture.json'],{env,encoding:'utf8',timeout:5000});
+   assert(!restoreDenied.error&&restoreDenied.status===1&&restoreDenied.stderr.includes('Cloud environment prohibited for private capture')&&restoreDenied.stdout==='');
+ }
  return checks;
 }
 if(require.main===module){try{
@@ -111,6 +120,7 @@ if(require.main===module){try{
  else{
   const [environment,recoveryPoint,output]=args;
   if(args.length!==3||!['source','isolated_restore'].includes(environment)||!recoveryPoint||!output)throw Error('Usage: node capture-demo-restore.cjs source|isolated_restore recovery-point private-output.json');
+  if(process.env.CODESPACES==='true'||process.env.GITHUB_ACTIONS==='true')throw Error('Cloud environment prohibited for private capture');
   const root=fs.realpathSync(path.join(__dirname,'..'));
   const destination=privateOutput(output,root);
   const scripts=Object.fromEntries(['structure','data','security'].map(n=>[n,fs.readFileSync(path.join(__dirname,'audit','demo-restore-'+n+'-comparison.sql'),'utf8')]));
