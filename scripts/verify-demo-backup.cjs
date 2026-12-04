@@ -31,7 +31,9 @@ function inspect(dir,name,readJson=false) {
       const n=fs.readSync(fd,buf,0,buf.length,null);
       if(!n) break;
       const bytes=buf.subarray(0,n);
-      hash.update(bytes); total+=n;
+      total+=n;
+      if(BigInt(total)>a.size) throw Error('Backup file grew while inspecting');
+      hash.update(bytes);
       if(readJson) {
         if(total>8388608) throw Error('JSON exceeds limit');
         chunks.push(Buffer.from(bytes));
@@ -40,7 +42,7 @@ function inspect(dir,name,readJson=false) {
     const b=fs.fstatSync(fd,{bigint:true}), c=fs.lstatSync(file,{bigint:true});
     if(BigInt(total)!==a.size || ['size','mtimeNs','ctimeNs','ino','dev','mode','nlink'].some(k=>a[k]!==b[k] || b[k]!==c[k])) throw Error('Backup file changed while inspecting');
     const result={bytes:total,sha256:hash.digest('hex')};
-    if(readJson) result.json=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if(readJson) result.json=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
     return result;
   } finally { fs.closeSync(fd); }
 }
@@ -84,6 +86,7 @@ if(require.main===module) {
   try {
     const [mode,dir,trusted,...extra]=process.argv.slice(2);
     if(!['seal','verify','verify-trusted'].includes(mode)||!dir||extra.length||(mode==='verify-trusted'?!trusted:!!trusted)) throw Error('Usage: node verify-demo-backup.cjs seal|verify PRIVATE_DIR or verify-trusted PRIVATE_DIR TRUSTED_MANIFEST_DIR');
+    if(process.env.CODESPACES==='true'||process.env.GITHUB_ACTIONS==='true') throw Error('Cloud environment: synthetic checks only');
     const result=run(mode,dir,trusted);
     console.log('PASS: '+result.files+' private files inspected; restoration and provenance NOT established.');
     if(mode==='verify-trusted') console.log('Trusted manifest bytes match; independent custody must be confirmed by operator.');
