@@ -16,6 +16,7 @@ REQUIRED = {
 SQL = """BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout='15s';
 SET LOCAL search_path=pg_catalog;
+SET LOCAL row_security=off;
 SELECT json_build_object(
  'cluster',system_identifier::text,
  'major',current_setting('server_version_num')::int/10000,
@@ -53,7 +54,7 @@ def validate_observation(x):
     if not isinstance(x,dict) or x.get("major") != 17 or x.get("read_only") is not True:
         raise ValueError("PostgreSQL 17 read-only observation required")
     identity=x.get("cluster")
-    if not isinstance(identity,str) or not identity.isascii() or not identity.isdecimal() or not 0<int(identity)<=2**64-1:
+    if not isinstance(identity,str) or not identity.isascii() or not identity.isdecimal() or len(identity)>20 or not 0<int(identity)<=2**64-1:
         raise ValueError("Invalid cluster identity")
     if not isinstance(x.get("extensions"),dict):
         raise ValueError("Missing extensions")
