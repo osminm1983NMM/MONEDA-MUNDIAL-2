@@ -221,10 +221,48 @@ function readPrivateSnapshot(input) {
     return {snapshot,dev:before.dev,ino:before.ino};
   } finally {fs.closeSync(fd);}
 }
+// Exercise only newly introduced filesystem and cloud guards with synthetic data.
+// Never open operator snapshots or invoke PostgreSQL from this self-test.
+function selfTestPrivateInputs(){
+  const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'mwd-compare-input-'));
+  let checks=0;
+  function check(ok){if(!ok)throw Error('Private input self-test failed');checks++;}
+  function rejects(file){try{readPrivateSnapshot(file);return false;}catch{return true;}}
+  try{
+    fs.chmodSync(root,0o700);
+    const good=path.join(root,'snapshot.json');
+    fs.writeFileSync(good,'{"fixture":true}',{mode:0o600});
+    check(readPrivateSnapshot(good).snapshot.fixture===true);
+    fs.chmodSync(good,0o644);check(rejects(good));fs.chmodSync(good,0o600);
+    fs.chmodSync(root,0o755);check(rejects(good));fs.chmodSync(root,0o700);
+    const symlink=path.join(root,'symlink.json');
+    fs.symlinkSync(good,symlink);check(rejects(symlink));
+    const hardlink=path.join(root,'hardlink.json');
+    fs.linkSync(good,hardlink);check(rejects(hardlink)&&rejects(good));fs.unlinkSync(hardlink);
+    const bad=path.join(root,'bad.json');
+    fs.writeFileSync(bad,Buffer.from([0xff]),{mode:0o600});check(rejects(bad));
+    fs.writeFileSync(bad,'{');check(rejects(bad));
+    fs.writeFileSync(bad,'');check(rejects(bad));
+    fs.truncateSync(bad,1048577);check(rejects(bad));
+    check(rejects(root));check(rejects(path.join(root,'absent.json')));
+    // Cloud guard must fail before touching either path, with no path disclosure.
+    for(const variable of ['CODESPACES','GITHUB_ACTIONS']){
+      const result=cp.spawnSync(process.execPath,[__filename,good,good],{env:{...process.env,CODESPACES:'false',GITHUB_ACTIONS:'false',[variable]:'true'},encoding:'utf8',timeout:5000});
+      check(!result.error&&result.status===1&&result.stdout===''&&result.stderr==='FAIL: incomplete, insecure or incompatible private snapshot; inspect locally.\n');
+    }
+    const same=cp.spawnSync(process.execPath,[__filename,good,good],{env:{...process.env,CODESPACES:'false',GITHUB_ACTIONS:'false'},encoding:'utf8',timeout:5000});
+    check(!same.error&&same.status===1&&same.stdout===''&&!same.stderr.includes(root));
+    // Reusing the read descriptor identity must detect aliases to the same file.
+    const a=readPrivateSnapshot(good),b=readPrivateSnapshot(good);
+    check(a.dev===b.dev&&a.ino===b.ino);
+    return checks;
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+}
 if(require.main===module){
   const args=process.argv.slice(2);
   if(args.length===1&&args[0]==='--self-test'){
-    try{console.log('PASS '+selfTest()+' synthetic checks');}
+    try{console.log('PASS '+(selfTest()+selfTestPrivateInputs())+' synthetic checks');}
     catch{console.error('FAIL: synthetic checks');process.exitCode=1;}
   }else{
     try{
