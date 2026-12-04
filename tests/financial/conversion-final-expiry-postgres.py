@@ -180,3 +180,62 @@ sql((root/"scripts/proposals/demo-conversion-final-expiry-rehearsal.sql").read_t
 check(sql(f"SELECT md5(pg_get_functiondef('{sig}'::regprocedure));")==candidate_digest,"Exact candidate reapplied")
 check(sql(metadata_query)==metadata and snapshot()==before,"Reapply preserves metadata and data")
 print("PASS: committed reversal, drift refusal, exact metadata and five-table preservation, reapply")
+
+
+# Use the exact hosted provisioning helper for a separate disposable regression.
+# Existing auth functions, rows and all other table definitions remain synthetic.
+sql("""
+DROP FUNCTION mwd_swap_private.ensure_demo_balances(uuid);
+ALTER TABLE mwd_swap_private.demo_balances ALTER COLUMN updated_at SET DEFAULT now();
+CREATE OR REPLACE FUNCTION mwd_swap_private.ensure_demo_balances(p_user uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if p_user is null then raise exception 'Sesión requerida' using errcode='42501'; end if;
+  -- Bono ficticio concedido una sola vez a cada usuario de prueba.
+  insert into mwd_swap_private.demo_balances(user_id,asset_code,balance_micro)
+  values (p_user,'COIN',100000000),(p_user,'STABLE',1000000000)
+  on conflict (user_id,asset_code) do nothing;
+end; $function$;
+REVOKE ALL ON FUNCTION mwd_swap_private.ensure_demo_balances(uuid) FROM PUBLIC,anon,authenticated;
+""")
+check(sql("SELECT md5(pg_get_functiondef('mwd_swap_private.ensure_demo_balances(uuid)'::regprocedure));")=="3ffe36ccebb68e4bd87cbe4eb5d17366","Exact hosted provisioning definition")
+fresh,fresh_session,partial,partial_session=map(uid,range(20,24))
+sql(f"INSERT INTO auth.users(id) VALUES('{fresh}'),('{partial}'); INSERT INTO auth.sessions VALUES('{fresh_session}','{fresh}',NULL),('{partial_session}','{partial}',NULL);")
+def provision_quote(n,user,seconds):
+    q=uid(n)
+    sql(f"INSERT INTO {schema}.demo_quotes(id,user_id,status,from_asset,to_asset,amount_in_micro,amount_out_micro,fee_out_micro,stable_per_coin,expires_at) VALUES('{q}','{user}','quoted','COIN','STABLE',1000000,2000000,0,2,clock_timestamp()+interval '{seconds} seconds');")
+    return q
+
+def balances(user):
+    return json.loads(sql(f"SELECT coalesce(jsonb_object_agg(asset_code,balance_micro),'{{}}'::jsonb) FROM {schema}.demo_balances WHERE user_id='{user}';"))
+
+q=provision_quote(24,fresh,5)
+before=snapshot()
+check(balances(fresh)=={},"Fresh account has no provisioned balances")
+with ThreadPoolExecutor(max_workers=2) as executor:
+    holder=executor.submit(sql,f"BEGIN; SELECT asset_code FROM {schema}.demo_pool WHERE asset_code='COIN' FOR UPDATE; SELECT pg_sleep(7); COMMIT;","provision_holder")
+    wait_for("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name='provision_holder' AND wait_event='PgSleep');")
+    attempt=executor.submit(confirm,q,"provision_waiter","Cotización vencida",fresh,fresh_session)
+    wait_for(f"""SELECT EXISTS(SELECT 1 FROM pg_stat_activity a JOIN pg_stat_activity h ON h.pid=ANY(pg_blocking_pids(a.pid))
+      WHERE a.application_name='provision_waiter' AND h.application_name='provision_holder' AND a.wait_event_type='Lock')
+      AND EXISTS(SELECT 1 FROM {schema}.demo_quotes WHERE id='{q}' AND clock_timestamp()<expires_at);""",4)
+    holder.result()
+    attempt.result()
+check(snapshot()==before and balances(fresh)=={},"Expired conversion rolls back newly provisioned bonus and all financial changes")
+q=provision_quote(25,fresh,60)
+result=json.loads(confirm(q,user=fresh,sid=fresh_session))
+check(result["status"]=="ok" and result["realPaymentsEnabled"] is False and journal_ok(q),"Fresh account conversion balances journal")
+check(balances(fresh)=={"COIN":99000000,"STABLE":1002000000},"One-time simulated bonus and conversion amounts")
+before=snapshot()
+retry=json.loads(confirm(q,user=fresh,sid=fresh_session))
+check(retry["status"]=="already_processed" and retry["conversionId"]==result["conversionId"] and snapshot()==before,"Replay does not credit another bonus")
+# Missing one balance must not reset the existing balance.
+sql(f"INSERT INTO {schema}.demo_balances(user_id,asset_code,balance_micro) VALUES('{partial}','COIN',3000000);")
+q=provision_quote(26,partial,60)
+result=json.loads(confirm(q,user=partial,sid=partial_session))
+check(result["status"]=="ok" and journal_ok(q),"Partial account conversion balances journal")
+check(balances(partial)=={"COIN":2000000,"STABLE":1002000000},"Existing balance preserved, missing asset initialized")
+print("PASS: exact provisioning helper; expired bonus rollback, fresh and partial accounts, no duplicate bonus")
