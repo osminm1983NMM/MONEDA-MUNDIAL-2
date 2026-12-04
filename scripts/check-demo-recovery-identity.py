@@ -36,8 +36,13 @@ def inspect(service):
 def check():
     if os.environ.get("CODESPACES") == "true" or os.environ.get("GITHUB_ACTIONS") == "true":
         raise ValueError("Private identity check prohibited in detected cloud environment")
-    source, source_major = inspect(SERVICES[0])
-    target, target_major = inspect(SERVICES[1])
+    validate_pair(inspect(SERVICES[0]), inspect(SERVICES[1]))
+
+
+def validate_pair(source_identity, target_identity):
+    """Validate two observations, not the provenance of their connection."""
+    source, source_major = source_identity
+    target, target_major = target_identity
     if source == target:
         raise ValueError("Same cluster identifier: recovery blocked")
     if source_major != 17 or target_major != source_major:
