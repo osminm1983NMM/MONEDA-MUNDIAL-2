@@ -28,6 +28,16 @@ Evidencia visual aportada por el titular, sin publicar capturas, correos, identi
 
 El titular decidió aplazar las pruebas restantes al 4 de diciembre y continuar exclusivamente el trabajo técnico. No repetir instalación, apertura inicial, cierre de sesión ni movimientos ya aprobados sin motivo material. Al reanudar, comprobar acceso a segunda cuenta propia sin crear otra, aislamiento de datos, LAB financiero y fallo de verificación de sesión. No solicitar contraseñas ni enlaces de recuperación; no cambiar credenciales por inferencia. La identidad visible no es una nueva verificación criptográfica del archivo instalado. No autorizar despliegue de refuerzos, producción ni dinero real por esta evidencia. La recuperación privada integral sigue pendiente.
 
+### Controles posteriores al APK — 2 de diciembre
+
+- [CI 47014354296](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47014354296): captura y comparación de restauración con rechazo anticipado de inventarios incompletos, aprobadas en controles sintéticos.
+- [CI 47019415566](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47019415566): controles anteriores y 13 escenarios simulados de recuperación de contraseña sobre el código DEMO preparado para el paquete unificado, aprobados. No certifica entrega real de correo ni recuperación física.
+- El LAB unificado bloquea deliberadamente el envío de correo de recuperación; la DEMO independiente es el entorno indicado por la interfaz. No autorizar el nuevo esquema de redirección ni exigir recuperación por correo desde el LAB como si ya estuviera habilitada.
+- [Procedimiento privado de respaldo y restauración](DEMO-RECOVERY-RUNBOOK-20261202.md). Sigue pendiente la exportación real, la restauración aislada y su evidencia independiente.
+- Cambios posteriores limitados a herramientas, pruebas y documentación; la revisión binaria sigue siendo 68d4fc1. No se necesita recompilar por estas modificaciones. No confundir aceptación de CI con liberación de producción.
+
+Nota de actualización (3 de diciembre): el estado de exportación y restauración citado en el registro anterior es histórico; ver [evidencia de restauración parcial](DEMO-PARTIAL-RESTORE-EVIDENCE-20261203.md) y [revisión de Vault](DEMO-VAULT-ACCESS-REVIEW-20261203.md). Sigue pendiente la recuperación integral compatible, no la primera exportación.
+
 ## Evidencia histórica (no usar para identificar la candidata vigente)
 
 Estado: CI anterior aprobado; validación física parcial; nueva compilación en curso. Identidad exacta del APK instalado pendiente. Exclusivamente créditos ficticios.
