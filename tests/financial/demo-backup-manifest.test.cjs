@@ -45,3 +45,41 @@ test('reject executable backup files and non-0700 directories',t=>{
   assert.throws(()=>run('seal',d),/Private directory/);
   fs.chmodSync(d,0o700);
 });
+
+test('reject invalid UTF-8 in otherwise valid source JSON',t=>{
+  const d=fixture(t), f=path.join(d,'source.json');
+  const raw=fs.readFileSync(f);
+  const marker=Buffer.from('"recoveryPoint":"fixture"');
+  const start=raw.indexOf(marker);
+  assert.ok(start>=0);
+  const offset=start+Buffer.byteLength('"recoveryPoint":"');
+  raw[offset]=0xff;
+  fs.writeFileSync(f,raw);
+  assert.throws(()=>run('seal',d));
+  assert.equal(fs.existsSync(path.join(d,'manifest.json')),false);
+});
+test('private CLI rejects cloud before sealing or verifying',t=>{
+  const d=fixture(t), cp=require('node:child_process');
+  const script=path.resolve(__dirname,'../../scripts/verify-demo-backup.cjs');
+  for(const flag of ['CODESPACES','GITHUB_ACTIONS']){
+    const env={...process.env,CODESPACES:'false',GITHUB_ACTIONS:'false',[flag]:'true'};
+    const result=cp.spawnSync(process.execPath,[script,'seal',d],{env,encoding:'utf8',timeout:5000});
+    assert.ifError(result.error);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.equal(result.stderr,'FAIL: backup package incomplete, insecure, altered or invalid. Inspect locally; no contents printed.\n');
+    assert.equal(fs.existsSync(path.join(d,'manifest.json')),false);
+  }
+  run('seal',d);
+  const trusted=fixture(t);
+  fs.copyFileSync(path.join(d,'manifest.json'),path.join(trusted,'manifest.json'));
+  fs.chmodSync(path.join(trusted,'manifest.json'),0o600);
+  for(const flag of ['CODESPACES','GITHUB_ACTIONS']){
+    for(const args of [['verify',d],['verify-trusted',d,trusted]]){
+      const result=cp.spawnSync(process.execPath,[script,...args],{env:{...process.env,CODESPACES:'false',GITHUB_ACTIONS:'false',[flag]:'true'},encoding:'utf8',timeout:5000});
+      assert.ifError(result.error);
+      assert.equal(result.status,1);
+      assert.equal(result.stdout,'');
+    }
+  }
+});
