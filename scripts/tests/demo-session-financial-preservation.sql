@@ -32,7 +32,7 @@ INSERT INTO public.mwd_operations(id,actor_id,request_id,kind,source_user_id,des
 -- Restore the synthetic owner session to check both viewpoints.
 INSERT INTO auth.sessions(id,user_id) VALUES ('10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
 CREATE TEMP TABLE candidate_state AS
- SELECT p.oid,to_jsonb(p) AS metadata,md5(pg_get_functiondef(p.oid)) AS digest
+ SELECT p.oid,to_jsonb(p) AS metadata,CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) ELSE NULL END AS digest
  FROM pg_proc p JOIN expected_original e ON p.oid=to_regprocedure(e.signature);
 -- All non-system fixture tables, not a hand-picked count of rows.
 CREATE FUNCTION pg_temp.financial_snapshot() RETURNS jsonb LANGUAGE plpgsql AS $$
@@ -66,7 +66,7 @@ BEGIN;
 \ir ../proposals/demo-session-captured-rollback.sql
 COMMIT;
 DO $$ BEGIN
- IF (SELECT count(*) FROM expected_original e JOIN pg_proc p ON p.oid=to_regprocedure(e.signature) WHERE md5(pg_get_functiondef(p.oid))=e.digest)<>13
+ IF (SELECT count(*) FROM expected_original e JOIN pg_proc p ON p.oid=to_regprocedure(e.signature) WHERE CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) ELSE NULL END=e.digest)<>13
  THEN RAISE EXCEPTION 'Committed rollback failed exact original baseline'; END IF;
  IF pg_temp.financial_snapshot() IS DISTINCT FROM (SELECT snapshot FROM preserved_data)
  THEN RAISE EXCEPTION 'Rollback changed fixture data'; END IF;
@@ -88,7 +88,7 @@ BEGIN;
 COMMIT;
 DO $$ BEGIN
  IF (SELECT count(*) FROM candidate_state c JOIN pg_proc p USING(oid)
- WHERE c.metadata=to_jsonb(p) AND c.digest=md5(pg_get_functiondef(p.oid)))<>13
+ WHERE c.metadata=to_jsonb(p) AND c.digest=CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) ELSE NULL END)<>13
  THEN RAISE EXCEPTION 'Reapplication changed candidate definitions or metadata'; END IF;
  IF pg_temp.financial_snapshot() IS DISTINCT FROM (SELECT snapshot FROM preserved_data)
  THEN RAISE EXCEPTION 'Reapplication changed fixture data'; END IF;
