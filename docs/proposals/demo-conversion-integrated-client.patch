@@ -1,0 +1,333 @@
+diff --git a/App.js b/App.js
+--- a/App.js
++++ b/App.js
+@@ -146,1 +146,46 @@
+-function uniqueRequestId() {
++const SWAP_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++const swapUuid=x=>typeof x==='string'&&SWAP_UUID.test(x);
++const swapPositive=x=>Number.isSafeInteger(x)&&x>0;
++const swapNonnegative=x=>Number.isSafeInteger(x)&&x>=0;
++const swapObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
++const swapAmountKeys=['fromAsset','toAsset','amountInMicro','amountOutMicro','feeOutMicro'];
++function validAmounts(q){
++ return swapObject(q)&&['COIN','STABLE'].includes(q.fromAsset)&&
++ ['COIN','STABLE'].includes(q.toAsset)&&q.fromAsset!==q.toAsset&&
++ swapPositive(q.amountInMicro)&&q.amountInMicro>=1000000&&q.amountInMicro<=10000000000&&
++ swapPositive(q.amountOutMicro)&&swapNonnegative(q.feeOutMicro);
++}
++function validQuote(q){
++ return validAmounts(q)&&swapUuid(q.quoteId)&&q.realPaymentsEnabled===false&&q.priceIsReal===false&&
++ q.provider==='synthetic_sandbox'&&['quoted','executed'].includes(q.status)&&
++ swapPositive(q.grossOutMicro)&&Number.isSafeInteger(q.amountOutMicro+q.feeOutMicro)&&
++ q.amountOutMicro+q.feeOutMicro===q.grossOutMicro&&
++ typeof q.expiresAt==='string'&&Number.isFinite(Date.parse(q.expiresAt));
++}
++function validPending(p,actorId){
++ return swapObject(p)&&swapUuid(actorId)&&p.userId===actorId&&validQuote(p.quote);
++}
++function classifyRecovery(p,actorId,response){
++ // Never delete a reference based on the local clock, transport failure,
++ // wrong actor, malformed response, mismatched quote, or unknown status.
++ const retain={action:'retain_and_review',mayConfirm:false,mayClear:false};
++ if(!validPending(p,actorId)||!validAmounts(response)||
++ response.mode!=='sandbox_only'||response.realPaymentsEnabled!==false||
++ response.quoteId!==p.quote.quoteId||
++ !swapAmountKeys.every(k=>response[k]===p.quote[k]))return retain;
++ if(response.status==='executed'&&swapUuid(response.conversionId))
++  return {action:'already_executed_refresh',mayConfirm:false,mayClear:true};
++ if(response.status==='expired'&&response.conversionId===null&&p.quote.status==='quoted')
++  return {action:'expired_no_execution',mayConfirm:false,mayClear:true};
++ if(response.status==='quoted'&&response.conversionId===null&&p.quote.status==='quoted')
++  return {action:'show_original_and_request_consent',mayConfirm:true,mayClear:false};
++ return retain;
++}
++function validConfirmation(q,response){
++ if(!validQuote(q)||!swapObject(response)||response.realPaymentsEnabled!==false||
++ response.quoteId!==q.quoteId||!swapUuid(response.conversionId))return false;
++ if(response.status==='already_processed')return true;
++ return response.status==='ok'&&swapAmountKeys.every(k=>response[k]===q[k]);
++}
++
++function uniqueRequestId() {
+@@ -916,118 +961,131 @@
+-  async function requestSwapQuote() {
+-    const actorId = userId;
+-    const privacy = accountPrivacyRef.current;
+-    if (privacy.blocked) return;
+-    const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
+-    if (!isCurrentUser(actorId)) return;
+-    const busyToken = beginSwapBusy();
+-    if (!busyToken) return;
+-    const isActive = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken;
+-    swapQuoteRef.current = null;
+-    setSwapQuote(null);
+-    try {
+-      const saved = await AsyncStorage.getItem('mwd:pending-swap:' + actorId);
+-      if (!isActive() || !privacyCurrent()) return;
+-      if (saved) {
+-        const pending = JSON.parse(saved);
+-        if (!pending || pending.userId !== actorId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pending.quote?.quoteId || '')) {
+-          throw new Error('Referencia de conversión pendiente inválida. No se iniciará otra conversión.');
+-        }
+-        swapQuoteRef.current = pending.quote;
+-        setSwapQuote(pending.quote);
+-        message('Conversión pendiente', 'Confirma nuevamente la misma referencia para recuperar su resultado.');
+-        return;
+-      }
+-      const normalized = swapAmount.trim().replace(',', '.');
+-      if (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(normalized)) {
+-        return message('Cantidad inválida', 'Usa hasta seis decimales.');
+-      }
+-      const [whole, fraction = ''] = normalized.split('.');
+-      const micro = Number(whole) * 1000000 + Number(fraction.padEnd(6, '0'));
+-      if (!Number.isSafeInteger(micro) || micro < 1000000 || micro > 10000000000) {
+-        return message('Cantidad inválida', 'Introduce entre 1 y 10,000 unidades de prueba.');
+-      }
+-      const { data, error } = await supabase.rpc('mwd_conversion_quote_demo', {
+-        p_from_asset: swapFrom, p_amount_micro: micro, p_client_request_id: uniqueRequestId(),
+-      });
+-      if (!isActive() || !privacyCurrent()) return;
+-      if (error) throw error;
+-      swapQuoteRef.current = data;
+-      setSwapQuote(data);
+-    } catch (error) {
+-      if (isActive() && privacyCurrent()) message('Cotización', error.message || 'No se pudo cotizar.');
+-    } finally {
+-      endSwapBusy(busyToken, actorId);
+-    }
+-  }
+-  async function confirmSwap(expectedQuoteId) {
+-    if (accountPrivacyRef.current.blocked) return;
+-    const quote = swapQuoteRef.current;
+-    if (!quote?.quoteId || quote.quoteId !== expectedQuoteId || swapBusy) {
+-      return message('Cotización vencida', 'La cotización cambió o ya no está disponible. Solicita una cotización nueva.');
+-    }
+-    const actorId = userId;
+-    const privacy = accountPrivacyRef.current;
+-    const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
+-    if (!isCurrentUser(actorId)) return;
+-    const busyToken = beginSwapBusy();
+-    if (!busyToken) return;
+-    const isActive = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken;
+-    try {
+-      const key = 'mwd:pending-swap:' + actorId;
+-      const saved = await AsyncStorage.getItem(key);
+-      if (!isActive() || !privacyCurrent()) return;
+-      if (saved) {
+-        const pending = JSON.parse(saved);
+-        if (!pending || pending.userId !== actorId || pending.quote?.quoteId !== quote.quoteId) {
+-          throw new Error('Existe otra conversión pendiente. Recupera primero su referencia.');
+-        }
+-      } else {
+-        await AsyncStorage.setItem(key, JSON.stringify({userId: actorId, quote}));
+-      }
+-      if (!isActive() || !privacyCurrent()) return;
+-      // A timeout or a failed follow-up read can leave the actual balance unknown.
+-      setSwapWallet(null);
+-      const { data, error, status } = await supabase.rpc('mwd_conversion_confirm_demo', {
+-        p_quote_id: quote.quoteId,
+-      });
+-      if (!isActive() || !privacyCurrent()) return;
+-      if (error) {
+-        if (isDefinitiveRpcRejection(error, status)) {
+-          await AsyncStorage.removeItem(key);
+-          if (!isActive() || !privacyCurrent()) return;
+-          swapQuoteRef.current = null;
+-          setSwapQuote(null);
+-          message('Cotización rechazada',
+-            (error.message || 'La cotización ya no se puede usar.') +
+-            '\nLa conversión no se registró. Solicita una cotización nueva.');
+-          return;
+-        }
+-        throw error;
+-      }
+-      if (!['ok', 'already_processed'].includes(data?.status)) throw new Error('Confirmación no reconocida.');
+-      await AsyncStorage.removeItem(key);
+-      if (!isActive() || !privacyCurrent()) return;
+-      swapQuoteRef.current = null;
+-      setSwapQuote(null);
+-      setSwapAmount('');
+-      message('Conversión ficticia', 'Operación registrada correctamente.');
+-      try {
+-        const walletResponse = await supabase.rpc('mwd_conversion_wallet_demo');
+-        if (!isActive() || !privacyCurrent()) return;
+-        if (walletResponse.error) throw walletResponse.error;
+-        setSwapWallet(walletResponse.data);
+-      } catch (syncError) {
+-        if (isActive() && privacyCurrent()) {
+-          message('Saldo pendiente de actualizar',
+-            'La conversión se confirmó. Pulsa Consultar saldos para actualizar la pantalla.');
+-        }
+-      }
+-    } catch (error) {
+-      if (isActive() && privacyCurrent()) {
+-        message('Conversión no confirmada', (error.message || 'Error desconocido') +
+-          '\nConsulta los saldos antes de intentar otra conversión.');
+-      }
+-    } finally {
+-      endSwapBusy(busyToken, actorId);
+-    }
+-  }
++  // Draft integration: deploy only after the reconciliation RPC enforces live sessions.
++  async function requestSwapQuote(recoverOnly = false) {
++    const actorId = userId;
++    const privacy = accountPrivacyRef.current;
++    if (privacy.blocked || !isCurrentUser(actorId)) return;
++    const busyToken = beginSwapBusy();
++    if (!busyToken) return;
++    const active = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken &&
++      accountPrivacyRef.current === privacy && !privacy.blocked;
++    const key = 'mwd:pending-swap:' + actorId;
++    swapQuoteRef.current = null;
++    setSwapQuote(null);
++    try {
++      const saved = await AsyncStorage.getItem(key);
++      if (!active()) return;
++      if (saved) {
++        const pending = JSON.parse(saved);
++        if (!validPending(pending, actorId)) throw new Error('Referencia guardada no verificable. Conservada para revisión.');
++        const result = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id: pending.quote.quoteId});
++        if (!active()) return;
++        if (result.error) throw result.error;
++        const decision = classifyRecovery(pending, actorId, result.data);
++        if (decision.mayClear) {
++          // A matching, server-authoritative terminal state is required.
++          setSwapWallet(null);
++          await AsyncStorage.removeItem(key);
++          if (!active()) return;
++          setSwapAmount('');
++          message('Referencia revisada', decision.action === 'already_executed_refresh'
++            ? 'La conversión ya estaba registrada. Consulta los saldos.'
++            : 'El servidor confirmó que la cotización venció sin ejecutarse. Consulta los saldos.');
++          return;
++        }
++        if (!decision.mayConfirm) throw new Error('El estado o los importes no coinciden. Conservamos la referencia.');
++        setSwapFrom(pending.quote.fromAsset);
++        setSwapAmount(microDisplay(pending.quote.amountInMicro));
++        swapQuoteRef.current = pending.quote;
++        setSwapQuote(pending.quote);
++        message('Conversión pendiente', 'Revisa los datos originales y confirma solo si deseas continuar.');
++        return;
++      }
++      if (recoverOnly) return message('Recuperación', 'No hay referencia de conversión pendiente en este dispositivo.');
++      if (!swapWallet) return message('Saldo', 'Consulta los saldos antes de cotizar.');
++      const normalized = swapAmount.trim().replace(',', '.');
++      if (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(normalized)) return message('Cantidad inválida', 'Usa hasta seis decimales.');
++      const [whole, fraction = ''] = normalized.split('.');
++      const micro = Number(whole) * 1000000 + Number(fraction.padEnd(6, '0'));
++      if (!Number.isSafeInteger(micro) || micro < 1000000 || micro > 10000000000)
++        return message('Cantidad inválida', 'Introduce entre 1 y 10,000 unidades de prueba.');
++      const {data,error} = await supabase.rpc('mwd_conversion_quote_demo', {
++        p_from_asset: swapFrom, p_amount_micro: micro, p_client_request_id: uniqueRequestId(),
++      });
++      if (!active()) return;
++      if (error) throw error;
++      if (!validQuote(data) || data.status !== 'quoted' || data.fromAsset !== swapFrom || data.amountInMicro !== micro)
++        throw new Error('Cotización del servidor no verificable.');
++      swapQuoteRef.current = data;
++      setSwapQuote(data);
++    } catch (error) {
++      if (active()) message('Cotización / recuperación', error.message || 'No se pudo verificar la referencia.');
++    } finally {
++      endSwapBusy(busyToken, actorId);
++    }
++  }
++  async function confirmSwap(expectedQuoteId) {
++    const actorId = userId;
++    const privacy = accountPrivacyRef.current;
++    const quote = swapQuoteRef.current;
++    if (privacy.blocked || !isCurrentUser(actorId) || swapBusy) return;
++    if (!validQuote(quote) || quote.quoteId !== expectedQuoteId || quote.status !== 'quoted')
++      return message('Cotización no verificable', 'Revisa la referencia antes de confirmar.');
++    const busyToken = beginSwapBusy();
++    if (!busyToken) return;
++    const active = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken &&
++      accountPrivacyRef.current === privacy && !privacy.blocked;
++    const key = 'mwd:pending-swap:' + actorId;
++    try {
++      const saved = await AsyncStorage.getItem(key);
++      if (!active()) return;
++      if (saved) {
++        const pending = JSON.parse(saved);
++        if (!validPending(pending, actorId) || pending.quote.quoteId !== quote.quoteId ||
++            !swapAmountKeys.every(k => pending.quote[k] === quote[k]))
++          throw new Error('Existe una referencia distinta o inválida. Revisa antes de continuar.');
++      } else {
++        await AsyncStorage.setItem(key, JSON.stringify({userId:actorId,quote}));
++      }
++      if (!active()) return;
++      setSwapWallet(null);
++      const check = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id: quote.quoteId});
++      if (!active()) return;
++      if (check.error) throw check.error;
++      const decision = classifyRecovery({userId:actorId,quote}, actorId, check.data);
++      if (!decision.mayClear && !decision.mayConfirm)
++        throw new Error('No se pudo conciliar la referencia original.');
++      let detail;
++      if (decision.mayClear) {
++        detail = decision.action === 'already_executed_refresh'
++          ? 'La conversión ya estaba registrada.' : 'La cotización venció sin ejecutarse.';
++      } else {
++        const result = await supabase.rpc('mwd_conversion_confirm_demo', {p_quote_id:quote.quoteId});
++        if (!active()) return;
++        if (result.error) throw result.error;
++        if (!validConfirmation(quote,result.data)) throw new Error('Respuesta de confirmación no verificable.');
++        detail = 'Conversión ficticia registrada correctamente.';
++      }
++      await AsyncStorage.removeItem(key);
++      if (!active()) return;
++      swapQuoteRef.current = null;
++      setSwapQuote(null);
++      setSwapAmount('');
++      message('Referencia revisada', detail);
++      try {
++        const wallet = await supabase.rpc('mwd_conversion_wallet_demo');
++        if (!active()) return;
++        if (wallet.error) throw wallet.error;
++        setSwapWallet(wallet.data);
++      } catch (error) {
++        if (active()) message('Saldo pendiente de actualizar', 'Pulsa Consultar saldos.');
++      }
++    } catch (error) {
++      if (active()) {
++        swapQuoteRef.current = null;
++        setSwapQuote(null);
++        message('Conversión no confirmada', (error.message || 'Error desconocido') +
++          '\nRevisa la referencia pendiente. No se elimina automáticamente ante un error.');
++      }
++    } finally {
++      endSwapBusy(busyToken, actorId);
++    }
++  }
+@@ -1455,12 +1513,19 @@
+-              <Btn title={swapBusy ? 'Procesando...' : 'Solicitar cotización ficticia'}
+-                disabled={swapBusy || !swapWallet} onPress={requestSwapQuote} />
+-              {swapQuote && <View>
+-                <Text style={styles.muted}>Recibirías: {microDisplay(swapQuote.amountOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
+-                <Text style={styles.muted}>Comisión: {microDisplay(swapQuote.feeOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
+-                <Text style={styles.muted}>Cotización válida hasta: {new Date(swapQuote.expiresAt).toLocaleTimeString()}</Text>
+-                <Btn title="Confirmar conversión ficticia" disabled={swapBusy}
+-                  onPress={() => confirmSessionAction('Confirmar conversión ficticia',
+-                    'Esta operación modificará únicamente los saldos de prueba.',
+-                    () => confirmSwap(swapQuote.quoteId))} />
+-              </View>}
+-            </View>}
++              <Btn title={swapBusy ? 'Procesando...' : 'Solicitar cotización ficticia'}
++                disabled={swapBusy || !swapWallet} onPress={() => requestSwapQuote(false)} />
++              <Btn title="Revisar conversión pendiente" secondary disabled={swapBusy}
++                onPress={() => requestSwapQuote(true)} />
++              {validQuote(swapQuote) && <View>
++                <Text style={styles.heading}>Datos de la cotización original</Text>
++                <Text style={styles.muted}>Entregas: {microDisplay(swapQuote.amountInMicro)} {swapQuote.fromAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
++                <Text style={styles.muted}>Recibirías: {microDisplay(swapQuote.amountOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
++                <Text style={styles.muted}>Comisión: {microDisplay(swapQuote.feeOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
++                <Text style={styles.muted}>Vencimiento: {new Date(swapQuote.expiresAt).toLocaleTimeString()}</Text>
++                <Btn title="Confirmar conversión ficticia" disabled={swapBusy}
++                  onPress={() => confirmSessionAction('Confirmar conversión ficticia',
++                    'Entregas: ' + microDisplay(swapQuote.amountInMicro) + ' ' + swapQuote.fromAsset +
++                    '\nRecibirías: ' + microDisplay(swapQuote.amountOutMicro) + ' ' + swapQuote.toAsset +
++                    '\nComisión: ' + microDisplay(swapQuote.feeOutMicro) + ' ' + swapQuote.toAsset +
++                    '\nSolo saldos de prueba.',
++                    () => confirmSwap(swapQuote.quoteId))} />
++              </View>}
++            </View>}
