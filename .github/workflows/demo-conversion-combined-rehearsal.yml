@@ -1,0 +1,31 @@
+name: DEMO combined release rehearsal
+on:
+  push:
+    branches: [integration/demo-conversion-recovery-20261207]
+    paths:
+      - '.github/workflows/demo-conversion-combined-rehearsal.yml'
+      - 'docs/proposals/demo-conversion-combined-release-*.sql'
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_recovery_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Rehearse exact five-function change and rollback
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -X -h 127.0.0.1 -U postgres -d mwd_recovery_fixture -v ON_ERROR_STOP=1 -f docs/proposals/demo-conversion-combined-release-fixture.sql
