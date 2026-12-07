@@ -1,0 +1,55 @@
+diff --git a/App.js b/App.js
+--- a/App.js
++++ b/App.js
+@@ -1457,10 +1457,41 @@
+-              {swapQuote && <View>
+-                <Text style={styles.muted}>Recibirías: {microDisplay(swapQuote.amountOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
+-                <Text style={styles.muted}>Comisión: {microDisplay(swapQuote.feeOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
+-                <Text style={styles.muted}>Cotización válida hasta: {new Date(swapQuote.expiresAt).toLocaleTimeString()}</Text>
+-                <Btn title="Confirmar conversión ficticia" disabled={swapBusy}
+-                  onPress={() => confirmSessionAction('Confirmar conversión ficticia',
+-                    'Esta operación modificará únicamente los saldos de prueba.',
+-                    () => confirmSwap(swapQuote.quoteId))} />
+-              </View>}
+-            </View>}
++              {swapQuote && <View>
++                {(() => {
++                  // Present only the original quote, never the editable form values.
++                  // An expired reference may already have been executed: the server
++                  // must reconcile it; do not discard it based on the device clock.
++                  const q = swapQuote;
++                  const valid = typeof q.quoteId === 'string' &&
++                    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q.quoteId) &&
++                    q.realPaymentsEnabled === false &&
++                    ['COIN', 'STABLE'].includes(q.fromAsset) &&
++                    ['COIN', 'STABLE'].includes(q.toAsset) &&
++                    q.fromAsset !== q.toAsset &&
++                    Number.isSafeInteger(q.amountInMicro) && q.amountInMicro >= 1000000 &&
++                    q.amountInMicro <= 10000000000 &&
++                    Number.isSafeInteger(q.amountOutMicro) && q.amountOutMicro > 0 &&
++                    Number.isSafeInteger(q.feeOutMicro) && q.feeOutMicro >= 0 &&
++                    typeof q.expiresAt === 'string' && Number.isFinite(Date.parse(q.expiresAt));
++                  if (!valid) return <Text style={styles.warning}>
++                    Cotización incompleta o no verificable. No confirmes otra operación.
++                    Se conserva cualquier referencia pendiente para revisión.
++                  </Text>;
++                  const assetLabel = asset => asset === 'STABLE' ? 'DIGITAL' : 'COIN';
++                  const input = microDisplay(q.amountInMicro) + ' ' + assetLabel(q.fromAsset);
++                  const output = microDisplay(q.amountOutMicro) + ' ' + assetLabel(q.toAsset);
++                  const fee = microDisplay(q.feeOutMicro) + ' ' + assetLabel(q.toAsset);
++                  return <>
++                    <Text style={styles.heading}>Datos de la cotización original</Text>
++                    <Text style={styles.muted}>Entregas: {input}</Text>
++                    <Text style={styles.muted}>Recibirías: {output}</Text>
++                    <Text style={styles.muted}>Comisión: {fee}</Text>
++                    <Text style={styles.muted}>Vencimiento de la cotización: {new Date(q.expiresAt).toLocaleTimeString()}</Text>
++                    <Text style={styles.muted}>Si recuperaste una referencia anterior, estos datos prevalecen sobre el formulario. El servidor determina si ya se ejecutó.</Text>
++                    <Btn title="Confirmar / recuperar conversión ficticia" disabled={swapBusy}
++                      onPress={() => confirmSessionAction('Confirmar / recuperar conversión ficticia',
++                        'Entregas: ' + input + '\nRecibirías: ' + output + '\nComisión: ' + fee +
++                        '\nSolo saldos de prueba. Se utilizará la referencia original.',
++                        () => confirmSwap(q.quoteId))} />
++                  </>;
++                })()}
++              </View>}
++            </View>}
