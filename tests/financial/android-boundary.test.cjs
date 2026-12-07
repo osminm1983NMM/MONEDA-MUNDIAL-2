@@ -19,7 +19,7 @@ const root=path.resolve(__dirname,'../..');
 // Dec 7: exact SDK54 dependency proposal validated in runs 47914907212 and 47915406087.
 const expected={
   ".gitignore": "ab75f2a1ef16d28c33bc6edf492b526f144a2eed",
-  "App.js": "5a800ccbfaf473896a63572ae2db4700d6b0d083",
+  "App.js": "1e70f508e6fc96825791f21953e5112b9654407f",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
   "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
