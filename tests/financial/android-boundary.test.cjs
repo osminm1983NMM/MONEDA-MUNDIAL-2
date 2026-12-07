@@ -15,7 +15,9 @@ const {createHash}=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
+// Dec 7: pin the reviewed local-secret exclusion policy without relaxing root inventory.
 const expected={
+  ".gitignore": "ab75f2a1ef16d28c33bc6edf492b526f144a2eed",
   "App.js": "5a800ccbfaf473896a63572ae2db4700d6b0d083",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
   "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
@@ -111,7 +113,7 @@ test('boundary rejects changed source and unreviewed new root paths',()=>{
  assert.throws(()=>assertMobileBoundary([...paths,'unreviewed/index.js'],read),/Unreviewed root directory/);
  assert.throws(()=>assertMobileBoundary(paths,p=>p==='App.js'?Buffer.concat([read(p),Buffer.from(' ') ]):read(p)),/Mobile source\/config changed: App.js/);
  assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!=='package-lock.json'),read),/inventory changed/);
- for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js','merchant-receipt-reader.js']){
+ for(const file of ['.gitignore','ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js','merchant-receipt-reader.js']){
   assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!==file),read),/inventory changed/);
   assert.throws(()=>assertMobileBoundary(paths,p=>p===file?Buffer.concat([read(p),Buffer.from(' ')]):read(p)),/Mobile source\/config changed/);
  }
