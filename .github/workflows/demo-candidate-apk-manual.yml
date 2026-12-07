@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
-          test "$GITHUB_REF" = refs/heads/integration/demo-lab-recovery-security-candidate-20261207
+          test "$GITHUB_REF" = refs/heads/integration/demo-lab-sdk54-audited-20261207
           test "$AUTHORIZATION" = BUILD_DEMO_ONLY
           [[ "$REVIEWED_REVISION" =~ ^[0-9a-f]{40}$ ]]
           test "$REVIEWED_REVISION" = "$GITHUB_SHA"
@@ -45,7 +45,7 @@ jobs:
                      'scripts/verify-unified-lab-artifact.py',
                      'scripts/test-verify-unified-lab-artifact.py',
                      '.github/workflows/demo-candidate-apk-manual.yml',
-                     'tests/financial/android-boundary.test.cjs'}
+                     'tests/financial/android-boundary.test.cjs', 'package.json', 'package-lock.json'}
           actual = set(Path(os.environ['RUNNER_TEMP'], 'candidate-changes.txt').read_text().splitlines())
           if actual != allowed:
               raise SystemExit('Candidate change set differs from reviewed scope')
@@ -73,9 +73,11 @@ jobs:
         run: node scripts/stage-unified-lab.cjs --disposable-checkout
       - name: Verify staged reservation read-only feature remains enabled
         run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
-      - name: Verify committed dependency lock
-        run: echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
-      - run: npm ci --no-audit --no-fund --engine-strict
+      - name: Verify committed dependency manifests
+        run: |
+          printf '%s\n' '89b0e15d486bd490f68c9d0e1819714ef46aa48057430ad823eebd947b9befc7  package.json' '40ee8c45d7abaf48981bd3cea272bbba872014611e134e01ae2a8a961e0ced60  package-lock.json' > "$RUNNER_TEMP/proposal.sha256"
+          sha256sum -c "$RUNNER_TEMP/proposal.sha256"
+      - run: npm ci --ignore-scripts --no-audit --no-fund --engine-strict
       - name: Require zero reported npm dependency vulnerabilities
         run: |
           set -euo pipefail
@@ -88,9 +90,10 @@ jobs:
           if (report.error || report.metadata?.vulnerabilities?.total !== 0 || Object.keys(report.vulnerabilities || {}).length !== 0) process.exitCode=1;
           NODE
           test "$audit_status" -eq 0
-      - run: npx expo install --check
+      - run: sha256sum -c "$RUNNER_TEMP/proposal.sha256"
+      - run: ./node_modules/.bin/expo install --check
       - name: Verify Android JavaScript bundle
-        run: npx expo export --platform android --output-dir /tmp/mwd-unified-export
+        run: ./node_modules/.bin/expo export --platform android --output-dir /tmp/mwd-unified-export
 
   apk:
     needs: preflight
@@ -112,9 +115,11 @@ jobs:
         run: node scripts/stage-unified-lab.cjs --disposable-checkout
       - name: Verify staged reservation read-only feature remains enabled
         run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
-      - name: Verify committed dependency lock
-        run: echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
-      - run: npm ci --no-audit --no-fund --engine-strict
+      - name: Verify committed dependency manifests
+        run: |
+          printf '%s\n' '89b0e15d486bd490f68c9d0e1819714ef46aa48057430ad823eebd947b9befc7  package.json' '40ee8c45d7abaf48981bd3cea272bbba872014611e134e01ae2a8a961e0ced60  package-lock.json' > "$RUNNER_TEMP/proposal.sha256"
+          sha256sum -c "$RUNNER_TEMP/proposal.sha256"
+      - run: npm ci --ignore-scripts --no-audit --no-fund --engine-strict
       - name: Require zero reported npm dependency vulnerabilities
         run: |
           set -euo pipefail
@@ -127,7 +132,8 @@ jobs:
           if (report.error || report.metadata?.vulnerabilities?.total !== 0 || Object.keys(report.vulnerabilities || {}).length !== 0) process.exitCode=1;
           NODE
           test "$audit_status" -eq 0
-      - run: npx expo install --check
+      - run: sha256sum -c "$RUNNER_TEMP/proposal.sha256"
+      - run: ./node_modules/.bin/expo install --check
       - name: Adapt pinned Expo CLI template extraction to audited tar 8 API
         run: |
           node <<'NODE'
@@ -160,7 +166,37 @@ jobs:
           fs.writeFileSync(target,source.replace(pattern,()=>replacement));
           console.log('Applied scoped build-only adapter for Expo 54.0.28 / tar 8.0.2');
           NODE
-      - run: npx expo prebuild --platform android --no-install
+      - name: Generate native project and verify reviewed Expo normalization
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate-original"
+          cp package.json "$RUNNER_TEMP/candidate-original/package.json"
+          sha256sum -c "$RUNNER_TEMP/proposal.sha256"
+          ./node_modules/.bin/expo prebuild --platform android --no-install
+          test -s android/app/build.gradle
+          test -s android/app/src/main/AndroidManifest.xml
+          grep -F 'com.monedamundial.unifiedlab' android/app/build.gradle
+          # Expo prebuild may rewrite the platform scripts. Reject all other semantic changes.
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const evidence = process.env.RUNNER_TEMP + '/candidate-original/';
+          const original = JSON.parse(fs.readFileSync(evidence + 'package.json','utf8'));
+          const generated = JSON.parse(fs.readFileSync('package.json','utf8'));
+          const allowed = {android:'expo run:android',ios:'expo run:ios'};
+          const normalized = structuredClone(generated);
+          for(const [key,value] of Object.entries(allowed)){
+            if(generated.scripts?.[key] === value){
+              if(Object.hasOwn(original.scripts || {},key)) normalized.scripts[key] = original.scripts[key];
+              else delete normalized.scripts[key];
+            }
+          }
+          console.log('Prebuild changed top-level fields:', Object.keys({...original,...generated}).filter(k=>!require('node:util').isDeepStrictEqual(original[k],generated[k])));
+          assert.deepStrictEqual(normalized,original,'Unexpected prebuild package metadata or dependency change');
+          console.log('Only reviewed platform script normalization allowed');
+          fs.copyFileSync(evidence + 'package.json','package.json');
+          NODE
+          sha256sum -c "$RUNNER_TEMP/proposal.sha256"
       - name: Build development-signed APK
         run: |
           cd android
@@ -197,7 +233,8 @@ jobs:
           cp "$apk" unified-artifact/MonedaMundial-LAB-Unificado.apk
           cp /tmp/unified-badging.txt /tmp/unified-signature.txt /tmp/unified-manifest.txt /tmp/unified-permissions.txt unified-artifact/
           git rev-parse HEAD > unified-artifact/revision.txt
-          echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
+          echo '40ee8c45d7abaf48981bd3cea272bbba872014611e134e01ae2a8a961e0ced60  package-lock.json' | sha256sum -c -
+          sha256sum -c "$RUNNER_TEMP/proposal.sha256"
           sha256sum package-lock.json > unified-artifact/dependency-lock.sha256
           cp "$RUNNER_TEMP/audit.json" unified-artifact/npm-audit.json
           (cd unified-artifact && sha256sum MonedaMundial-LAB-Unificado.apk > SHA256SUMS)
@@ -274,7 +311,7 @@ jobs:
           python3 scripts/verify-unified-lab-artifact.py "$archive" \
             --zip-sha "$digest" --revision "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
-            --lock-sha 642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb
+            --lock-sha 40ee8c45d7abaf48981bd3cea272bbba872014611e134e01ae2a8a961e0ced60
       - name: Publish verified LAB APK only after emulator success
         uses: actions/upload-artifact@v4
         with:
