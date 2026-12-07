@@ -174,16 +174,16 @@ DO $$ BEGIN IF (SELECT count(*) FROM release_before)<>5 THEN RAISE EXCEPTION 'MI
 SELECT set_config('mwd.release_direction','apply',false);
 \ir demo-conversion-combined-release-rehearsal.sql
 DO $$ BEGIN
- IF (SELECT count(*) FROM release_before b JOIN pg_proc p USING(oid) WHERE b.definition<>pg_get_functiondef(p.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>5 THEN RAISE EXCEPTION 'APPLY_MISMATCH'; END IF;
+ IF (SELECT count(*) FROM release_before b JOIN pg_proc p USING(oid) WHERE b.definition<>pg_get_functiondef(b.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>5 THEN RAISE EXCEPTION 'APPLY_MISMATCH'; END IF;
 END $$;
 SELECT set_config('mwd.release_direction','rollback',false);
 \ir demo-conversion-combined-release-rehearsal.sql
 DO $$ BEGIN
- IF (SELECT count(*) FROM release_before b JOIN pg_proc p USING(oid) WHERE b.definition=pg_get_functiondef(p.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>5 THEN RAISE EXCEPTION 'ROLLBACK_MISMATCH'; END IF;
+ IF (SELECT count(*) FROM release_before b JOIN pg_proc p USING(oid) WHERE b.definition=pg_get_functiondef(b.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>5 THEN RAISE EXCEPTION 'ROLLBACK_MISMATCH'; END IF;
 END $$;
 SELECT set_config('mwd.release_direction','apply',false);
 \ir demo-conversion-combined-release-rehearsal.sql
 DO $$ BEGIN
- IF (SELECT count(*) FROM release_before b JOIN pg_proc p USING(oid) WHERE b.definition<>pg_get_functiondef(p.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>5 THEN RAISE EXCEPTION 'REAPPLY_MISMATCH'; END IF;
+ IF (SELECT count(*) FROM release_before b JOIN pg_proc p USING(oid) WHERE b.definition<>pg_get_functiondef(b.oid) AND b.metadata=to_jsonb(p)-'prosrc')<>5 THEN RAISE EXCEPTION 'REAPPLY_MISMATCH'; END IF;
 END $$;
 \echo PASS combined five-function apply rollback reapply, exact definitions and metadata
