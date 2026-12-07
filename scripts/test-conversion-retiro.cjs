@@ -11,22 +11,29 @@ function section(start, end) {
   return app.slice(from, to);
 }
 
+const A='00000000-0000-4000-8000-000000000001',B='00000000-0000-4000-8000-000000000002';
+const Q='12345678-1234-4234-8234-123456789abc',C='469bea32-c0b9-43bd-b2e4-cadcaf0a3883';
+const q={quoteId:Q,status:'quoted',provider:'synthetic_sandbox',fromAsset:'COIN',toAsset:'STABLE',amountInMicro:1000000,grossOutMicro:2000000,feeOutMicro:100000,amountOutMicro:1900000,stablePerCoin:2,expiresAt:'2026-01-01T00:00:00Z',realPaymentsEnabled:false,priceIsReal:false};
+const response=(status,quote=q)=>({mode:'sandbox_only',realPaymentsEnabled:false,status,quoteId:quote.quoteId,fromAsset:quote.fromAsset,toAsset:quote.toAsset,amountInMicro:quote.amountInMicro,amountOutMicro:quote.amountOutMicro,feeOutMicro:quote.feeOutMicro,conversionId:['executed','ok'].includes(status)?C:null});
+
 function device(rpc, storage = new Map()) {
   const notices = [];
   const ctx = vm.createContext({
-    notices, userId: 'A', isCurrentUser: id => id === ctx.userId,
+    notices, userId: A, isCurrentUser: id => id === ctx.userId,
     accountPrivacyRef:{current:{blocked:false}}, pickupOrdersBusyRef:{current:false}, pickupCancelBusyRef:{current:false},
     supabase: { rpc }, message: (title, detail) => notices.push([title, detail]),
     AsyncStorage: {
-      getItem: async key => storage.get(key), setItem: async (key, value) => storage.set(key, value),
+      getItem: async key => storage.get(key)??null, setItem: async (key, value) => storage.set(key, value),
       removeItem: async key => storage.delete(key),
+      compareAndSet:async(k,e,v,active)=>{if(!active()||(storage.get(k)??null)!==e)return false;storage.set(k,v);return true;},
+      compareAndRemove:async(k,e,active)=>{if(!active()||(storage.get(k)??null)!==e)return false;storage.delete(k);return true;},
     },
-    swapQuoteRef: { current: { quoteId: 'quote-A' } }, swapBusyTokenRef: { current: null },
+    swapQuoteRef: { current: q }, swapWallet:{}, swapFrom:'COIN', swapAmount:'1', swapBusyTokenRef: { current: null },
     swapBusy: false, pickupBusyRef: { current: false }, pickupPendingRef: { current: null },
     pendingPickup: null, pickupPendingError: '', pickupAmount: '10.00',
     uniqueRequestId: () => '469bea32-c0b9-43bd-b2e4-cadcaf0a3883',
   });
-  for (const key of ['SwapBusy','SwapAmount','SwapWallet','SwapQuote','PickupBusy','PendingPickup',
+  for (const key of ['SwapBusy','SwapAmount','SwapWallet','SwapQuote','SwapFrom','PickupBusy','PendingPickup',
     'PickupPendingError','PickupAmount','PickupResult','PickupOrders','PickupOrdersBusy','PickupCancelBusy']) {
     ctx['set' + key] = value => { ctx[key[0].toLowerCase() + key.slice(1)] = value; };
   }
@@ -44,29 +51,32 @@ test('el doble toque confirma una sola cotización y el fallo de lectura posteri
   const ctx = device(async (name, args) => {
     calls.push(name);
     if (name === 'mwd_conversion_wallet_demo') throw Error('offline');
-    assert.equal(args.p_quote_id, 'quote-A');
+    assert.equal(args.p_quote_id, Q);
+    if(name==='mwd_conversion_reconcile_demo')return {data:response('quoted')};
     await new Promise(resolve => { finish = resolve; });
-    return { data: {status:'ok'} };
+    return { data: response('ok') };
   });
-  const first = ctx.confirmSwap('quote-A');
-  await ctx.confirmSwap('quote-A');
+  const first = ctx.confirmSwap(Q);
+  await ctx.confirmSwap(Q);
   await new Promise(resolve => setImmediate(resolve));
   finish();
   await first;
-  assert.deepEqual(calls, ['mwd_conversion_confirm_demo','mwd_conversion_wallet_demo']);
+  assert.deepEqual(calls, ['mwd_conversion_reconcile_demo','mwd_conversion_confirm_demo','mwd_conversion_wallet_demo']);
   assert.equal(ctx.swapQuoteRef.current, null);
   assert.equal(ctx.notices.at(-1)[0], 'Saldo pendiente de actualizar');
 });
 
 for (const [status, reason, keep] of [
-  [400, 'Cotización vencida', false], [400, 'Reconciliación pendiente', true], [0,'Sin conexión',true],
+  [400, 'Cotización vencida', true], [400, 'Reconciliación pendiente', true], [0,'Sin conexión',true],
 ]) {
   test('conversión ante ' + reason, async () => {
-    const ctx = device(async () => ({status, error:{code:'P0001',message:reason}}));
-    await ctx.confirmSwap('quote-A');
-    assert.equal(ctx.swapQuoteRef.current?.quoteId, keep ? 'quote-A' : undefined);
+    const storage=new Map();
+    const ctx = device(async () => ({status, error:{code:'P0001',message:reason}}),storage);
+    await ctx.confirmSwap(Q);
+    assert.equal(ctx.swapQuoteRef.current,null);
+    assert.equal(storage.has('mwd:pending-swap:'+A),keep);
     assert.equal(ctx.swapBusy, false);
-    assert.equal(ctx.notices[0][0], keep ? 'Conversión no confirmada' : 'Cotización rechazada');
+    assert.equal(ctx.notices[0][0], 'Conversión no confirmada');
   });
 }
 
@@ -105,9 +115,9 @@ test('retiro a Honduras conserva la referencia al reiniciar y resiste dos toques
 test('la confirmación de A que llega tras cambiar a B no modifica la pantalla de B', async () => {
   let finish;
   const ctx = device(() => new Promise(resolve => { finish = resolve; }));
-  const pending = ctx.confirmSwap('quote-A');
+  const pending = ctx.confirmSwap(Q);
   await new Promise(resolve => setImmediate(resolve));
-  ctx.userId = 'B';
+  ctx.userId = B;
   const walletB={coinMicro:42};
   ctx.swapWallet=walletB;
   finish({data:{status:'ok'}});
@@ -158,8 +168,8 @@ for (const [label,method,reply,stateKey] of [
   });
 }
 for (const [label,method,args,reply,key] of [
-  ['conversion confirmation','confirmSwap',['quote-A'],{data:{status:'ok'}},'mwd:pending-swap:A'],
-  ['pickup creation','createDemoPickup',[],{data:{status:'created',orderId:'469bea32-c0b9-43bd-b2e4-cadcaf0a3883',realPaymentsEnabled:false,isFunded:false,canPayOut:false,amountCents:1000,destinationCountry:'HN',pickupCode:'SIM-SECRET'}},'mwd_pending_pickup:A'],
+  ['conversion confirmation','confirmSwap',[Q],{data:{status:'ok'}},'mwd:pending-swap:'+A],
+  ['pickup creation','createDemoPickup',[],{data:{status:'created',orderId:'469bea32-c0b9-43bd-b2e4-cadcaf0a3883',realPaymentsEnabled:false,isFunded:false,canPayOut:false,amountCents:1000,destinationCountry:'HN',pickupCode:'SIM-SECRET'}},'mwd_pending_pickup:'+A],
 ]) {
   test(label+' preserves durable reference and suppresses late result', async ()=>{
     const storage=new Map();let finish;let calls=0;

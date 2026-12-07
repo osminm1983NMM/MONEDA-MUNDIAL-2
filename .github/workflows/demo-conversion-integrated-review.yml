@@ -21,4 +21,4 @@ jobs:
       - name: Verify integrated source and offline synthetic tests
         run: |
           test "$(git hash-object App.js)" = 1e70f508e6fc96825791f21953e5112b9654407f
-          node --test --test-reporter=spec tests/android/conversion-integrated-candidate.test.cjs tests/android/conversion-storage-candidate.test.cjs tests/financial/android-boundary.test.cjs docs/proposals/demo-conversion-recovery-contract.test.cjs
+          node --test --test-reporter=spec tests/android/conversion-integrated-candidate.test.cjs tests/android/conversion-storage-candidate.test.cjs tests/financial/android-boundary.test.cjs tests/android/conversion-recovery.test.cjs tests/android/conversion-session-race.test.cjs scripts/test-conversion-retiro.cjs docs/proposals/demo-conversion-recovery-contract.test.cjs
