@@ -1,0 +1,66 @@
+name: Preserve audited SDK54 dependency files in isolated candidate
+on:
+  push:
+    branches: [repair/demo-dependency-audit-20261207]
+    paths: ['.github/workflows/demo-sdk54-preserve-20261207.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  preserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TARGET: integration/demo-lab-sdk54-audited-20261207
+      BASE: 81ec5f8e52a27829a141572bbc963eb2ba89149f
+      ARCHIVE_SHA: 558bde12676c7f38c0da2a501267a69b159806821cf9fc4901af1f23af988082
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 81ec5f8e52a27829a141572bbc963eb2ba89149f
+          persist-credentials: false
+      - name: Verify exact evidence and preserve only dependency files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = 'osminm1983NMM/MONEDA-MUNDIAL-2'
+          test "$GITHUB_REF" = 'refs/heads/repair/demo-dependency-audit-20261207'
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test -z "$(git status --porcelain)"
+          archive="$RUNNER_TEMP/native-evidence.zip"
+          curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/16103191610/zip" -o "$archive"
+          echo "$ARCHIVE_SHA  $archive" | sha256sum -c -
+          python3 - <<'PY'
+          import hashlib, json, os, zipfile
+          from pathlib import Path
+          expected = {
+              'package.json': ('89b0e15d486bd490f68c9d0e1819714ef46aa48057430ad823eebd947b9befc7', '3ace6ba9e3fddb7744f4253dac40920daa47df0a'),
+              'package-lock.json': ('40ee8c45d7abaf48981bd3cea272bbba872014611e134e01ae2a8a961e0ced60', '62a2024a1937be6243c710814c0b965813f594d7')
+          }
+          with zipfile.ZipFile(Path(os.environ['RUNNER_TEMP']) / 'native-evidence.zip') as z:
+              assert z.read('native-prebuild.txt') == b'native_prebuild=passed\n'
+              evidence = dict(line.split('=', 1) for line in z.read('compatibility.txt').decode().splitlines())
+              assert evidence['revision'] == '57a12d0efc69a10b2980598e546b31e4e3e54155' and evidence['run_id'] == '47915406087'
+              audit = json.loads(z.read('fresh-audit.json'))
+              assert not audit.get('error') and audit['metadata']['vulnerabilities']['total'] == 0 and audit['vulnerabilities'] == {}
+              for name, (sha, blob) in expected.items():
+                  members = [i for i in z.infolist() if i.filename == name]
+                  assert len(members) == 1 and members[0].file_size < 2_000_000
+                  data = z.read(members[0])
+                  assert hashlib.sha256(data).hexdigest() == sha
+                  assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest() == blob
+                  json.loads(data)
+                  Path(name).write_bytes(data)
+          PY
+          git add -- package.json package-lock.json
+          test "$(git diff --cached --name-only)" = "$(printf 'package-lock.json\npackage.json')"
+          test "$(git hash-object package.json)" = 3ace6ba9e3fddb7744f4253dac40920daa47df0a
+          test "$(git hash-object package-lock.json)" = 62a2024a1937be6243c710814c0b965813f594d7
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'fix: preserve exact audited SDK54 dependency manifests'
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          remote="$(git -c http.extraheader="AUTHORIZATION: basic $auth" ls-remote --heads origin "refs/heads/$TARGET" | cut -f1)"
+          test "$remote" = "$BASE"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$TARGET"
+          git rev-parse HEAD
