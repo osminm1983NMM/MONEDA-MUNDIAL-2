@@ -19,4 +19,15 @@ class Cases(unittest.TestCase):
    with self.subTest(patch=list(patch)), self.assertRaises(ValueError): self.verify(patch)
  def test_missing(self):
   with self.assertRaisesRegex(ValueError,'members'):self.verify(remove='revision.txt')
+ def test_ambiguous_evidence(self):
+  for patch in [
+   {'unified-badging.txt':BASE['unified-badging.txt']+"package: name='wrong.package'\n"},
+   {'unified-badging.txt':"comment: package: name='com.monedamundial.unifiedlab'\nnative-code: 'arm64-v8a' 'x86_64'\n"},
+   {'unified-signature.txt':BASE['unified-signature.txt']+'Verified using v2 scheme (APK Signature Scheme v2): false\n'},
+   {'unified-permissions.txt':'android.permission.INTERNET_OTHER\n'},
+   {'unified-manifest.txt':BASE['unified-manifest.txt']+'    A: android:debuggable="true"\n'},
+   {'unified-manifest.txt':BASE['unified-manifest.txt']+'    A: android:debuggable(0x0101000f)=(type 0x12)0x0\n    A: android:debuggable(0x0101000f)=(type 0x12)0x0\n'},
+   {'unified-manifest.txt':BASE['unified-manifest.txt']+'    A: android:allowBackup="true"\n'},
+  ]:
+   with self.subTest(patch=patch), self.assertRaises(ValueError): self.verify(patch)
 if __name__=='__main__':unittest.main()
