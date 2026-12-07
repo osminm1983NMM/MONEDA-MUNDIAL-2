@@ -1,0 +1,35 @@
+name: DEMO merchant session composition
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - database/replay/merchant-settlement-session-combined-candidate.sql
+      - tests/financial/merchant-settlement-session-postgres.py
+      - .github/workflows/demo-merchant-session-postgres.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  merchant-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_demo_isolated
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_demo_isolated"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate candidate SQL with synthetic dependencies and balances
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 tests/financial/merchant-settlement-session-postgres.py

@@ -1,0 +1,23 @@
+name: DEMO Android account privacy gate
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - App.js
+      - scripts/test-transfer-recovery.cjs
+      - scripts/test-password-recovery.cjs
+      - .github/workflows/demo-account-privacy.yml
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/test-transfer-recovery.cjs scripts/test-password-recovery.cjs scripts/test-conversion-retiro.cjs
