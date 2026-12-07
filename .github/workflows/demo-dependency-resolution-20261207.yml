@@ -49,11 +49,12 @@ jobs:
             replace(p.overrides);
             // Exploratory only: a global glob major override can break legacy callers.
             // Do not promote this lock without compatibility and emulator evidence.
-            p.overrides.glob = '14.0.6';
-            p.overrides['glob@14.0.6'].minimatch = '11.0.10';
+            delete p.overrides['glob@14.0.6'];
+            p.overrides.glob = { '.': '14.0.6', minimatch: '11.0.10' };
+            p.overrides['minimatch@>=11.0.6 <=11.0.9'] = '11.0.10';
           } else {
             const supported = JSON.parse(fs.readFileSync('bundled-native-modules.json','utf8'));
-            delete p.overrides;
+            p.overrides = { '@expo/fingerprint': { minimatch: '11.0.10' } };
             p.dependencies.expo = '58.1.1';
             for (const name of Object.keys(p.dependencies)) {
               if (name !== 'expo' && typeof supported[name] === 'string') p.dependencies[name] = supported[name];
@@ -67,13 +68,15 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/dependency-proposal"
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund 2>&1 | tee resolution.log
+          npm update minimatch --package-lock-only --ignore-scripts --no-audit --no-fund 2>&1 | tee -a resolution.log
+          node -e 'for(const [p,v] of Object.entries(require("./package-lock.json").packages)) if(/\/(glob|minimatch|cross-spawn)$/.test(p)) console.log(p,v.version);'
       - name: Report audit; no promotion
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/dependency-proposal"
           status=0
           npm audit --package-lock-only --omit=dev --audit-level=low --json > audit.json || status=$?
-          node -e 'const a=require("./audit.json"); console.log(JSON.stringify({error:a.error,counts:a.metadata?.vulnerabilities},null,2)); if(a.error || a.metadata?.vulnerabilities?.total!==0) process.exitCode=1;'
+          node -e 'const a=require("./audit.json"); console.log(JSON.stringify({error:a.error,counts:a.metadata?.vulnerabilities,findings:Object.values(a.vulnerabilities||{}).map(v=>({name:v.name,severity:v.severity,nodes:v.nodes,via:v.via.map(x=>typeof x==="string"?x:{title:x.title,range:x.range,url:x.url})}))},null,2)); if(a.error || a.metadata?.vulnerabilities?.total!==0) process.exitCode=1;'
           test "$status" -eq 0
       - name: Save dependency proposal for review, never an APK
         if: always()
