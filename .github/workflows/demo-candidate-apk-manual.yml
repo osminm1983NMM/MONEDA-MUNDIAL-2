@@ -12,6 +12,8 @@ on:
         type: string
 permissions:
   contents: read
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   preflight:
     runs-on: ubuntu-latest
@@ -251,6 +253,27 @@ jobs:
           test "$(cat revision.txt)" = "$GITHUB_SHA"
           sha256sum -c SHA256SUMS
           printf 'revision=%s\nrun_id=%s\nrun_attempt=%s\nandroid_api=35\nsmoke=passed\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > emulator-validation.txt
+      - name: Check complete delivery package with reviewed offline verifier
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import zipfile
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP']) / 'unified-apk'
+          archive = root.parent / 'candidate-delivery-check.zip'
+          with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_STORED) as output:
+              for member in sorted(root.iterdir()):
+                  if not member.is_file() or member.is_symlink():
+                      raise SystemExit('Unexpected delivery member')
+                  output.write(member, arcname=member.name)
+          PY
+          archive="$RUNNER_TEMP/candidate-delivery-check.zip"
+          digest=$(sha256sum "$archive" | cut -d ' ' -f 1)
+          python3 scripts/verify-unified-lab-artifact.py "$archive" \
+            --zip-sha "$digest" --revision "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --lock-sha 642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb
       - name: Publish verified LAB APK only after emulator success
         uses: actions/upload-artifact@v4
         with:
