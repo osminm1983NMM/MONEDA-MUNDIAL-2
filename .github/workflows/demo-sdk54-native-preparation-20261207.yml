@@ -1,0 +1,140 @@
+name: DEMO SDK54 native preparation (no APK)
+on:
+  push:
+    branches: [repair/demo-dependency-audit-20261207]
+    paths: ['.github/workflows/demo-sdk54-native-preparation-20261207.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - proposal: sdk54-overrides
+            artifact_id: '16101746857'
+            artifact_sha: a5a9db808f80982013612a8ca26dfa5d67f8ce115631a37d42665dca0267eb97
+    env:
+      CI: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Stage exact unified LAB source in disposable checkout
+        run: |
+          set -euo pipefail
+          node scripts/stage-unified-lab.cjs --disposable-checkout
+          grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
+          grep -F 'accountPrivacyBlocked' DemoApp.jsx
+      - name: Obtain exact previously audited proposal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ matrix.artifact_id }}
+          ARTIFACT_SHA: ${{ matrix.artifact_sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dependency-evidence"
+          archive="$RUNNER_TEMP/dependency-proposal.zip"
+          curl --fail --silent --show-error --location --retry 2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" -o "$archive"
+          echo "$ARTIFACT_SHA  $archive" | sha256sum -c -
+          python3 - <<'PY'
+          import json, os, zipfile
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          with zipfile.ZipFile(root / 'dependency-proposal.zip') as archive:
+              for name in ('package.json','package-lock.json','audit.json'):
+                  matches = [x for x in archive.infolist() if x.filename == name]
+                  if len(matches) != 1 or matches[0].file_size > 12_000_000:
+                      raise SystemExit('Invalid proposal member: ' + name)
+                  data = archive.read(matches[0])
+                  parsed = json.loads(data)
+                  if name == 'audit.json':
+                      if parsed.get('error') or parsed.get('metadata',{}).get('vulnerabilities',{}).get('total') != 0 or parsed.get('vulnerabilities'):
+                          raise SystemExit('Source proposal not audit-clean')
+                  (root / 'dependency-evidence' / name).write_bytes(data)
+          PY
+          cp "$RUNNER_TEMP/dependency-evidence/package.json" package.json
+          cp "$RUNNER_TEMP/dependency-evidence/package-lock.json" package-lock.json
+          sha256sum package.json package-lock.json > "$RUNNER_TEMP/dependency-evidence/proposal.sha256"
+      - name: Install locked dependencies without lifecycle scripts
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --engine-strict --no-audit --no-fund
+          sha256sum -c "$RUNNER_TEMP/dependency-evidence/proposal.sha256"
+      - name: Verify exact resolved dependency audit
+        run: |
+          set -euo pipefail
+          status=0
+          npm audit --package-lock-only --omit=dev --audit-level=low --json > "$RUNNER_TEMP/dependency-evidence/fresh-audit.json" || status=$?
+          node -e 'const a=require(process.env.RUNNER_TEMP+"/dependency-evidence/fresh-audit.json"); console.log(JSON.stringify({error:a.error,counts:a.metadata?.vulnerabilities},null,2)); if(a.error || a.metadata?.vulnerabilities?.total!==0 || Object.keys(a.vulnerabilities||{}).length) process.exitCode=1;'
+          test "$status" -eq 0
+      - name: Verify Expo native dependency alignment
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/expo install --check
+      - name: Verify Android JavaScript export without APK
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/expo export --platform android --output-dir "$RUNNER_TEMP/mwd-export"
+          sha256sum -c "$RUNNER_TEMP/dependency-evidence/proposal.sha256"
+          printf 'revision=%s\nrun_id=%s\nproposal=%s\nsource_artifact=%s\nsource_archive_sha256=%s\nchecks=install,audit,expo-alignment,android-export\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "${{ matrix.proposal }}" "${{ matrix.artifact_id }}" "${{ matrix.artifact_sha }}" > "$RUNNER_TEMP/dependency-evidence/compatibility.txt"
+      - name: Adapt pinned Expo CLI template extraction to audited tar 8 API
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),path=require('node:path');
+          const cli=path.join(process.cwd(),'node_modules/expo/node_modules/@expo/cli');
+          const tar=path.join(process.cwd(),'node_modules/tar');
+          if(JSON.parse(fs.readFileSync(path.join(cli,'package.json'),'utf8')).version!=='54.0.28'||JSON.parse(fs.readFileSync(path.join(tar,'package.json'),'utf8')).version!=='8.0.2')throw Error('UNREVIEWED_EXPO_OR_TAR_VERSION');
+          const target=path.join(cli,'build/src/utils/npm.js');
+          const source=fs.readFileSync(target,'utf8');
+          const pattern=/^async function extractNpmTarballAsync\(stream, props\) \{[\s\S]*?^\}/gm;
+          const matches=[...source.matchAll(pattern)];
+          if(matches.length!==1||!['createEntryResolver','checksumAlgorithm','pipeline','extract','fileList','ensureDirectoryAsync'].every(x=>matches[0][0].includes(x)))throw Error('UNREVIEWED_EXPO_EXTRACTION_SOURCE');
+          // Preserve checksum, entry renaming, filters, and default extraction protections.
+          const replacement=`async function extractNpmTarballAsync(stream, props) {
+              const { cwd, strip, name, fileList = [], filter } = props;
+              await require('./dir').ensureDirectoryAsync(cwd);
+              const hash = require('node:crypto').createHash(props.checksumAlgorithm ?? 'md5');
+              async function* input() {
+                  for await (const chunk of stream) {
+                      hash.update(chunk);
+                      yield chunk;
+                  }
+              }
+              await require('tar').extract({
+                  cwd, filter, onEntry: require('./createFileTransform').createEntryResolver(name),
+                  strip: strip ?? 1, input: input()
+              }, fileList);
+              return hash.digest('hex');
+          }`;
+          fs.writeFileSync(target,source.replace(pattern,()=>replacement));
+          console.log('Applied scoped build-only adapter for Expo 54.0.28 / tar 8.0.2');
+          NODE
+      - name: Generate Android native project without compiling
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/expo prebuild --platform android --no-install
+          test -s android/app/build.gradle
+          test -s android/app/src/main/AndroidManifest.xml
+          grep -F 'com.monedamundial.unifiedlab' android/app/build.gradle
+          sha256sum -c "$RUNNER_TEMP/dependency-evidence/proposal.sha256"
+          printf 'native_prebuild=passed\n' > "$RUNNER_TEMP/dependency-evidence/native-prebuild.txt"
+      - name: Preserve compatibility evidence without executable app
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-preparation-sdk54-NOT-APK
+          path: ${{ runner.temp }}/dependency-evidence/
+          retention-days: 7
+          if-no-files-found: warn
