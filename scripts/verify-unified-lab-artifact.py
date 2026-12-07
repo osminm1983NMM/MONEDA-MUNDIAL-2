@@ -63,18 +63,23 @@ def verify(archive, *, zip_sha, revision, run_id, attempt, lock_sha):
                 apk_digest = hash_stream(apk)
             require(apk_digest == manifest.group(1), 'APK digest mismatch')
             badging = read('unified-badging.txt')
-            require("package: name='com.monedamundial.unifiedlab'" in badging, 'package report mismatch')
+            packages = [line for line in badging.splitlines() if line.startswith('package:')]
+            require(len(packages) == 1 and bool(re.match(r"^package: name='com\.monedamundial\.unifiedlab'(?:\s|$)", packages[0])), 'package report mismatch')
             abi = [line for line in badging.splitlines() if line.startswith('native-code:')]
             require(len(abi) == 1 and "'arm64-v8a'" in abi[0] and "'x86_64'" in abi[0], 'ABI report mismatch')
             signature = read('unified-signature.txt')
-            require(bool(re.search(r'^Verified using v2 scheme \(APK Signature Scheme v2\): true\s*$', signature, re.M)), 'v2 signature report missing')
+            v2 = [line.strip() for line in signature.splitlines() if line.startswith('Verified using v2 scheme ')]
+            require(v2 == ['Verified using v2 scheme (APK Signature Scheme v2): true'], 'v2 signature report missing or ambiguous')
             permissions = read('unified-permissions.txt')
-            require('android.permission.INTERNET' in permissions and all('android.permission.'+p not in permissions for p in ('SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE')), 'permission report mismatch')
+            require(bool(re.search(r'(?<![\w.])android\.permission\.INTERNET(?![\w.])', permissions)) and all('android.permission.'+p not in permissions for p in ('SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE')), 'permission report mismatch')
             xml = read('unified-manifest.txt')
             def attrs(name):
                 return re.findall(r'^\s*A: android:'+name+r'(?:\(0x[0-9a-fA-F]+\))?=\(type 0x12\)0x([0-9a-fA-F]+)\s*$', xml, re.M)
             backup = attrs('allowBackup')
-            require(len(backup) == 1 and int(backup[0],16) == 0 and all(int(v,16) == 0 for v in attrs('debuggable')), 'manifest report mismatch')
+            debug = attrs('debuggable')
+            def occurrences(name):
+                return len(re.findall(r'^\s*A: android:'+name+r'(?=\(|=|\s|$)', xml, re.M))
+            require(occurrences('allowBackup') == len(backup) == 1 and int(backup[0],16) == 0 and occurrences('debuggable') == len(debug) <= 1 and all(int(v,16) == 0 for v in debug), 'manifest report mismatch')
             return {'revision':revision,'run_id':run_id,'attempt':attempt,'apk_sha256':apk_digest,'apk_bytes':z.getinfo(APK).file_size,'zip_sha256':zip_sha,'scope':'ZIP, checksums and CI report consistency only; not independent signature or physical acceptance'}
 
 
