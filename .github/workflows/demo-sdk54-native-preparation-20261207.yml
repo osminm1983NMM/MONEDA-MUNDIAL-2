@@ -128,6 +128,27 @@ jobs:
           test -s android/app/build.gradle
           test -s android/app/src/main/AndroidManifest.xml
           grep -F 'com.monedamundial.unifiedlab' android/app/build.gradle
+          # Expo prebuild may rewrite the platform scripts. Reject all other semantic changes.
+          cp package.json "$RUNNER_TEMP/dependency-evidence/package-after-prebuild.json"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          const evidence = process.env.RUNNER_TEMP + '/dependency-evidence/';
+          const original = JSON.parse(fs.readFileSync(evidence + 'package.json','utf8'));
+          const generated = JSON.parse(fs.readFileSync('package.json','utf8'));
+          const allowed = {android:'expo run:android',ios:'expo run:ios'};
+          const normalized = structuredClone(generated);
+          for(const [key,value] of Object.entries(allowed)){
+            if(generated.scripts?.[key] === value){
+              if(Object.hasOwn(original.scripts || {},key)) normalized.scripts[key] = original.scripts[key];
+              else delete normalized.scripts[key];
+            }
+          }
+          console.log('Prebuild changed top-level fields:', Object.keys({...original,...generated}).filter(k=>!require('node:util').isDeepStrictEqual(original[k],generated[k])));
+          assert.deepStrictEqual(normalized,original,'Unexpected prebuild package metadata or dependency change');
+          console.log('Only reviewed platform script normalization allowed');
+          fs.copyFileSync(evidence + 'package.json','package.json');
+          NODE
           sha256sum -c "$RUNNER_TEMP/dependency-evidence/proposal.sha256"
           printf 'native_prebuild=passed\n' > "$RUNNER_TEMP/dependency-evidence/native-prebuild.txt"
       - name: Preserve compatibility evidence without executable app
