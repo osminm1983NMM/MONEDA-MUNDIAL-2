@@ -48,8 +48,8 @@ const hostedArtifacts={
   "financial-sandbox/sql/mwd_lab_wallet_snapshot.sql": "9fe113158f0b22dc049892311a7a4e838928a3d9"
 };
 // Unified APK entry points, shared client contracts and build/smoke inputs.
-// These shared inputs retain the verified APK commit hashes; the new root source
-// checkpoint still requires its own APK acceptance.
+// Integrated source candidate: DEMO merchant receipt reader and reviewed LAB HTTP 404 fix.
+// Historical APKs remain frozen; this checkpoint requires separate acceptance.
 const unifiedInputs={
  ".github/workflows/unified-hardened-apk.yml": "9d20754e1cafee4d8c73ab3d2148c244f79c909f",
  "financial-sandbox/digital-coin-portfolio-client.cjs": "46d70e661f1d253b48dfdbaa3d4cb5ff26fc10e1",
@@ -65,7 +65,7 @@ const unifiedInputs={
  "financial-sandbox/mobile/remittance-status-panel.js": "87ef44d9e2e9e80b71787ed1c959b125e7d85a3d",
  "financial-sandbox/mobile/unified-lab-entry.jsx": "692e363b0b0bc9069ddc4a7259cfd52479902cca",
  "financial-sandbox/mobile/unified-mode-latch.cjs": "5bf426b7ea63cd3e4c0a8b07afa6c947f321c044",
- "financial-sandbox/order-status-client.cjs": "05cdb9d82b3fbce5e46a0ee62c5d7cf2db058050",
+ "financial-sandbox/order-status-client.cjs": "4ac372e73fe7d0d022aa7bfcdcd202b870d040f9",
  "financial-sandbox/order-status-contract.cjs": "266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7",
  "financial-sandbox/order-status-presentation.cjs": "61c98dbebe835487f01e87559f3316a6531cc492",
  "financial-sandbox/order-status-route.cjs": "af4e2073373e1bcfa3a1882759f5799c86e01bc6",
