@@ -8,10 +8,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const patch=fs.readFileSync(path.join(__dirname,'demo-conversion-integrated-client.patch'),'utf8');
 const hunks=patch.split(/^@@ .* @@$/m).slice(1);
-assert.equal(hunks.length,3,'Review if proposal patch layout changes');
+assert.equal(hunks.length,4,'Review if proposal patch layout changes');
 const additions=h=>h.split('\n').filter(l=>l.startsWith('+')).map(l=>l.slice(1)).join('\n');
-const helpers=additions(hunks[0]).split('function uniqueRequestId() {')[0];
-const handlers=additions(hunks[1]);
+const helpers=additions(hunks[1]).split('function uniqueRequestId() {')[0];
+const handlers=additions(hunks[2]);
 assert.ok(helpers.includes('function classifyRecovery')&&handlers.includes('async function confirmSwap'));
 const A='f1a00000-0000-4000-8000-000000000001';
 const B='f1a00000-0000-4000-8000-000000000002';
@@ -32,9 +32,9 @@ function harness({initial=null,reply,storageError=false}={}){
  let actor=A,amount='1',origin='COIN';
  const token={current:null},privacy={current:{blocked:false}},ref={current:quote};
  const AsyncStorage={
-  getItem:async k=>storage.get(k)||null,
-  setItem:async(k,v)=>{if(storageError)throw Error('storage unavailable');writes.push(['set',k]);storage.set(k,v);},
-  removeItem:async k=>{writes.push(['remove',k]);storage.delete(k);}
+  getItem:async k=>storage.get(k)??null,
+  compareAndSet:async(k,expected,v,active)=>{if(storageError)throw Error('storage unavailable');if(!active()||(storage.get(k)??null)!==expected)return false;writes.push(['set',k]);storage.set(k,v);return true;},
+  compareAndRemove:async(k,expected,active)=>{if(!active()||(storage.get(k)??null)!==expected)return false;writes.push(['remove',k]);storage.delete(k);return true;}
  };
  const rpc=async(name,args)=>{calls.push({name,args});return reply(name,args);};
  const names=['userId','accountPrivacyRef','isCurrentUser','swapBusyTokenRef','beginSwapBusy','endSwapBusy',
@@ -134,3 +134,18 @@ test('privacy generation replacement discards old response even for same actor',
 // Additional real integration requirements: full App.js fixture adaptation,
 // atomic local storage semantics across A-B-A transitions, server live-session
 // enforcement and final expiry guarantee, and a new authorized APK validation.
+
+test('newer reference is preserved when old reconciliation returns',async()=>{
+ let finish,entered;const ready=new Promise(r=>{entered=r});
+ const h=harness({initial:stored,reply:()=>new Promise(r=>{finish=r;entered();})});
+ const task=h.requestSwapQuote(true);await ready;
+ const newer=JSON.stringify({userId:A,quote:{...quote,quoteId:'20000000-0000-4000-8000-000000000002'}});
+ h.storage.set(KEY,newer);
+ finish({data:response('executed')});await task;
+ assert.equal(h.storage.get(KEY),newer);assert.deepEqual(h.writes,[]);
+});
+test('empty stored string is malformed, not an absent reference',async()=>{
+ const h=harness({initial:'',reply:()=>assert.fail('unexpected RPC')});
+ await h.requestSwapQuote(false);
+ assert.equal(h.storage.get(KEY),'');assert.deepEqual(names(h),[]);
+});
