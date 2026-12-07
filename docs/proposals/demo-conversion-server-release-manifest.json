@@ -1,0 +1,80 @@
+{
+  "status": "REVIEW_ONLY_NOT_DEPLOYED",
+  "observed": "2026-12-07",
+  "scope": "original DEMO only; not financial LAB",
+  "evidence": {
+    "android_run": 47946057975,
+    "isolated_server_run": 47946243734,
+    "observations": "Catalog SELECT computed each candidate without executing it. All original hashes matched, one anchor each, exact inverse reproduced original."
+  },
+  "prerequisites": [
+    "Separately authorized deployment and rollback; recoverable encrypted backup verified in independent environment",
+    "Recheck exact baseline definitions, dependency fingerprints, roles, ACLs and metadata",
+    "Atomic installation under bounded locks, abort on any drift",
+    "No customer operations or live money; verify real Auth compatibility with controlled synthetic accounts",
+    "Rollback only from exact candidate state; preserve data and metadata; never restore over source"
+  ],
+  "helper": {
+    "signature": "mwd_pickup_private.has_live_reservation_session_v1()",
+    "md5": "444c0074c04712edb97ae03cefafeb02"
+  },
+  "expectedMetadata": {
+    "owner": "postgres",
+    "securityDefiner": true,
+    "proconfig": [
+      "search_path=\"\""
+    ]
+  },
+  "changes": [
+    {
+      "signature": "public.mwd_conversion_reconcile_demo(uuid)",
+      "baselineMd5": "90cb64980034953349412a913968460d",
+      "candidateMd5": "556e937d46fa296a6829b888298c6664",
+      "anchor": "if v_user is null then",
+      "replacement": "if v_user is null or not mwd_pickup_private.has_live_reservation_session_v1() then",
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "anchorCount": 1,
+      "inverse": "Replace replacement with anchor; require candidate fingerprint first and original fingerprint afterward"
+    },
+    {
+      "signature": "public.mwd_conversion_wallet_demo()",
+      "baselineMd5": "d22313be7853de36e74d6efa749847db",
+      "candidateMd5": "5226c710fb31fd3719fc0973c5fc2be5",
+      "anchor": "if v_user is null then",
+      "replacement": "if v_user is null or not mwd_pickup_private.has_live_reservation_session_v1() then",
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "anchorCount": 1,
+      "inverse": "Replace replacement with anchor; require candidate fingerprint first and original fingerprint afterward"
+    },
+    {
+      "signature": "public.mwd_operation_status_demo(uuid)",
+      "baselineMd5": "49fedde2e382a083535e9d01e6b5ca48",
+      "candidateMd5": "3fb0aa3d5d720a05debf3e9a4cb065ca",
+      "anchor": "if v_actor is null then",
+      "replacement": "if v_actor is null or not mwd_pickup_private.has_live_reservation_session_v1() then",
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "anchorCount": 1,
+      "inverse": "Replace replacement with anchor; require candidate fingerprint first and original fingerprint afterward"
+    },
+    {
+      "signature": "public.mwd_pending_recipient_check_demo(uuid,text)",
+      "baselineMd5": "1b383c86178a689f0c8b11f912540d91",
+      "candidateMd5": "4e3a396fc38c87650414cd532a7c7190",
+      "anchor": "if v_actor is null then",
+      "replacement": "if v_actor is null or not mwd_pickup_private.has_live_reservation_session_v1() then",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "anchorCount": 1,
+      "inverse": "Replace replacement with anchor; require candidate fingerprint first and original fingerprint afterward"
+    },
+    {
+      "signature": "public.mwd_conversion_confirm_demo(uuid)",
+      "baselineMd5": "e366f92dbf9487037fb40dba122f44ec",
+      "candidateMd5": "e16b76a8d6ca8e6dcaa118f57f4c2c3d",
+      "anchor": "  update mwd_swap_private.demo_balances\n    set balance_micro=balance_micro-v_quote.amount_in_micro,updated_at=now()",
+      "replacement": "  if v_quote.expires_at<=clock_timestamp() then\n    raise exception 'Cotización vencida. Solicita otra.' using errcode='22023';\n  end if;\n\n  update mwd_swap_private.demo_balances\n    set balance_micro=balance_micro-v_quote.amount_in_micro,updated_at=now()",
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "anchorCount": 1,
+      "inverse": "Replace replacement with anchor; require candidate fingerprint first and original fingerprint afterward"
+    }
+  ]
+}
