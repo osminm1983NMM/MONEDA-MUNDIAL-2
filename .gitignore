@@ -1,0 +1,48 @@
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc
+.npmrc.local
+credentials.json
+secrets.local.json
+
+# Local signing and encryption material
+.gnupg/
+*.gpg
+*.pgp
+*.asc
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Local database exports and recovery artifacts
+*.dump
+*.backup
+*.sql.gz
+*.sql.gpg
+/backups/
+/respaldo/
+/respaldos/
+/local-backups/
+/supabase/.temp/
+
+# Local dependencies, cache and build outputs
+node_modules/
+.expo/
+.expo-shared/
+.gradle/
+**/android/local.properties
+**/android/.gradle/
+**/android/app/build/
+*.apk
+*.aab
+*.log
+
+# Keep secrets and recovery data outside the repository entirely.
+# Ignore rules do not protect already tracked files or force-added files.
