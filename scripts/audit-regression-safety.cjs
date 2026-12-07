@@ -110,10 +110,13 @@ assert.ok(persistPickup >= 0 && sendPickup > persistPickup,
   'La referencia de retiro debe persistirse antes de la RPC');
 assert.ok(pickupCreate.includes('p_request_id: pending.id'),
   'La RPC de retiro debe usar la misma referencia recuperada');
-const removePickup = pickupCreate.indexOf('await AsyncStorage.removeItem(storageKey);');
-assert.ok(removePickup >= 0 &&
-  pickupCreate.indexOf('if (!isActive()) return;', removePickup) > removePickup,
-  'La limpieza del retiro debe comprobar que la sesión no cambió');
+const pickupDeletes = [...pickupCreate.matchAll(/await AsyncStorage\.removeItem\(storageKey\);/g)];
+assert.equal(pickupDeletes.length, 2, 'Se esperan las rutas de rechazo definitivo y éxito confirmado');
+for (const deletion of pickupDeletes) {
+  const afterDelete = pickupCreate.slice(deletion.index + deletion[0].length);
+  assert.match(afterDelete, /^\s*if \(!isActive\(\) \|\| !privacyCurrent\(\)\) return;/,
+    'Cada limpieza del retiro debe comprobar sesión y privacidad antes de publicar cambios');
+}
 assert.ok(pickupCreate.includes('if (isActive()) {') && pickupCreate.includes('isCurrentUser(actorId) && pickupBusyRef.current === token') &&
   pickupCreate.includes('pickupBusyRef.current = false;') &&
   pickupCreate.includes('setPickupBusy(false);'),
@@ -131,8 +134,17 @@ const asyncAccountSections = [
 for (const [start, end] of asyncAccountSections) {
   const body = section(start, end);
   assert.match(body, /const actorId = userId/, 'Falta capturar el usuario de la solicitud: ' + start);
-  assert.match(body, /if \(!(?:isCurrentUser\(actorId\)|isActive\(\)|isLatest\(\))\) return/,
-    'Una respuesta tardía puede actualizar otra cuenta: ' + start);
+  if (start.startsWith('async function executeOperation')) {
+    assert.match(body, /if \(!isActive\(\)\) return;/,
+      'Una respuesta tardía puede actualizar otra cuenta: ' + start);
+  } else {
+    assert.ok(body.includes('const privacy = accountPrivacyRef.current;') &&
+      body.includes('const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;'),
+      'Falta verificar la identidad y vigencia del estado de privacidad: ' + start);
+    const sessionCheck = start.startsWith('async function loadPickupOrders') ? 'isLatest()' : 'isActive()';
+    assert.ok(body.includes('if (!' + sessionCheck + ' || !privacyCurrent()) return;'),
+      'Una respuesta tardía debe comprobar sesión y privacidad: ' + start);
+  }
   assert.ok(
     /finally \{\s*if \((?:isCurrentUser\(actorId\)|isActive\(\)|isLatest\(\))\)/.test(body) ||
       /finally \{\s*endSwapBusy\(busyToken, actorId\);/.test(body),
@@ -173,8 +185,10 @@ for (const [start, end] of [
 ]) {
   const body = section(start, end);
   assert.ok(body.includes('isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken'), 'La conversión debe validar su propio bloqueo');
-  assert.ok(body.includes('if (!isActive()) return;'), 'La respuesta de conversión debe pertenecer a la solicitud vigente');
-  assert.ok(body.includes('if (isActive())'), 'Los errores de conversión deben pertenecer a la solicitud vigente');
+  assert.ok(body.includes('if (!isActive() || !privacyCurrent()) return;'),
+    'La respuesta de conversión debe pertenecer a la solicitud vigente y visible');
+  assert.ok(body.includes('if (isActive() && privacyCurrent())'),
+    'Los errores de conversión deben pertenecer a la solicitud vigente y visible');
 }
 console.log('PASS: barreras estáticas de reintentos, sesiones, lectura y RPC DEMO');
 console.log('NO CERTIFICA: concurrencia, RLS real, contabilidad, APK ni pagos reales');
