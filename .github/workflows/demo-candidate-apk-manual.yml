@@ -1,0 +1,269 @@
+name: DEMO candidate APK (manual only)
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Exact reviewed candidate commit SHA'
+        required: true
+        type: string
+      authorization:
+        description: 'Type BUILD_DEMO_ONLY after authorizing synthetic and emulator tests'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require authorized candidate and exact revision
+        env:
+          REVIEWED_REVISION: ${{ inputs.revision }}
+          AUTHORIZATION: ${{ inputs.authorization }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/integration/demo-lab-recovery-security-candidate-20261207
+          test "$AUTHORIZATION" = BUILD_DEMO_ONLY
+          [[ "$REVIEWED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_REVISION" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=bda9e9fac115ffe36b8a247e81097494129b43ce
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --name-only "$base" HEAD > "$RUNNER_TEMP/candidate-changes.txt"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          allowed = {'.gitignore', 'docs/demo-recovery-acceptance-checklist.md',
+                     'scripts/verify-unified-lab-artifact.py',
+                     'scripts/test-verify-unified-lab-artifact.py',
+                     '.github/workflows/demo-candidate-apk-manual.yml'}
+          actual = set(Path(os.environ['RUNNER_TEMP'], 'candidate-changes.txt').read_text().splitlines())
+          if actual != allowed:
+              raise SystemExit('Candidate change set differs from reviewed scope')
+          PY
+      - name: Verify offline security and recovery regression suites
+        run: |
+          python3 scripts/test-verify-unified-lab-artifact.py
+          python3 tests/financial/demo-restore-permissions-manifest.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify DEMO restore evidence tooling (synthetic only)
+        run: |
+          node --check scripts/capture-demo-restore.cjs
+          node --check scripts/compare-demo-restore.cjs
+          node scripts/capture-demo-restore.cjs --self-test
+          node scripts/compare-demo-restore.cjs --self-test
+      - name: Verify exact integrated mobile source boundary
+        run: node --test tests/financial/android-boundary.test.cjs
+      - name: Require read-only reservation and new privacy gate in source
+        run: |
+          grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' App.js
+          grep -F 'accountPrivacyBlocked' App.js
+      - name: Stage isolated LAB in disposable checkout
+        run: node scripts/stage-unified-lab.cjs --disposable-checkout
+      - name: Verify staged reservation read-only feature remains enabled
+        run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
+      - name: Verify committed dependency lock
+        run: echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
+      - run: npm ci --no-audit --no-fund --engine-strict
+      - name: Require zero reported npm dependency vulnerabilities
+        run: |
+          set -euo pipefail
+          audit_status=0
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json" || audit_status=$?
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/audit.json','utf8'));
+          console.log(JSON.stringify({error: report.error ? {code: report.error.code, summary: report.error.summary} : null, counts: report.metadata?.vulnerabilities, findings: Object.entries(report.vulnerabilities || {}).map(([name,v])=>({name,severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==='string'?x:{source:x.source,title:x.title,url:x.url,range:x.range,severity:x.severity})}))},null,2));
+          if (report.error || report.metadata?.vulnerabilities?.total !== 0 || Object.keys(report.vulnerabilities || {}).length !== 0) process.exitCode=1;
+          NODE
+          test "$audit_status" -eq 0
+      - run: npx expo install --check
+      - name: Verify Android JavaScript bundle
+        run: npx expo export --platform android --output-dir /tmp/mwd-unified-export
+
+  apk:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Stage independent unified LAB before dependencies
+        run: node scripts/stage-unified-lab.cjs --disposable-checkout
+      - name: Verify staged reservation read-only feature remains enabled
+        run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
+      - name: Verify committed dependency lock
+        run: echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
+      - run: npm ci --no-audit --no-fund --engine-strict
+      - name: Require zero reported npm dependency vulnerabilities
+        run: |
+          set -euo pipefail
+          audit_status=0
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json" || audit_status=$?
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/audit.json','utf8'));
+          console.log(JSON.stringify({error: report.error ? {code: report.error.code, summary: report.error.summary} : null, counts: report.metadata?.vulnerabilities, findings: Object.entries(report.vulnerabilities || {}).map(([name,v])=>({name,severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==='string'?x:{source:x.source,title:x.title,url:x.url,range:x.range,severity:x.severity})}))},null,2));
+          if (report.error || report.metadata?.vulnerabilities?.total !== 0 || Object.keys(report.vulnerabilities || {}).length !== 0) process.exitCode=1;
+          NODE
+          test "$audit_status" -eq 0
+      - run: npx expo install --check
+      - name: Adapt pinned Expo CLI template extraction to audited tar 8 API
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),path=require('node:path');
+          const cli=path.join(process.cwd(),'node_modules/expo/node_modules/@expo/cli');
+          const tar=path.join(process.cwd(),'node_modules/tar');
+          if(JSON.parse(fs.readFileSync(path.join(cli,'package.json'),'utf8')).version!=='54.0.28'||JSON.parse(fs.readFileSync(path.join(tar,'package.json'),'utf8')).version!=='8.0.2')throw Error('UNREVIEWED_EXPO_OR_TAR_VERSION');
+          const target=path.join(cli,'build/src/utils/npm.js');
+          const source=fs.readFileSync(target,'utf8');
+          const pattern=/^async function extractNpmTarballAsync\(stream, props\) \{[\s\S]*?^\}/gm;
+          const matches=[...source.matchAll(pattern)];
+          if(matches.length!==1||!['createEntryResolver','checksumAlgorithm','pipeline','extract','fileList','ensureDirectoryAsync'].every(x=>matches[0][0].includes(x)))throw Error('UNREVIEWED_EXPO_EXTRACTION_SOURCE');
+          // Preserve checksum, entry renaming, filters, and default extraction protections.
+          const replacement=`async function extractNpmTarballAsync(stream, props) {
+              const { cwd, strip, name, fileList = [], filter } = props;
+              await require('./dir').ensureDirectoryAsync(cwd);
+              const hash = require('node:crypto').createHash(props.checksumAlgorithm ?? 'md5');
+              async function* input() {
+                  for await (const chunk of stream) {
+                      hash.update(chunk);
+                      yield chunk;
+                  }
+              }
+              await require('tar').extract({
+                  cwd, filter, onEntry: require('./createFileTransform').createEntryResolver(name),
+                  strip: strip ?? 1, input: input()
+              }, fileList);
+              return hash.digest('hex');
+          }`;
+          fs.writeFileSync(target,source.replace(pattern,()=>replacement));
+          console.log('Applied scoped build-only adapter for Expo 54.0.28 / tar 8.0.2');
+          NODE
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build development-signed APK
+        run: |
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify APK package and signature
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/aapt"
+          test -x "$tools/apksigner"
+          "$tools/aapt" dump badging "$apk" > /tmp/unified-badging.txt
+          grep -F "package: name='com.monedamundial.unifiedlab'" /tmp/unified-badging.txt
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > /tmp/unified-signature.txt
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/unified-manifest.txt
+          "$tools/aapt" dump permissions "$apk" > /tmp/unified-permissions.txt
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          manifest=Path('/tmp/unified-manifest.txt').read_text()
+          permissions=Path('/tmp/unified-permissions.txt').read_text()
+          def bool_attr(name):
+              return re.findall(r'^\s*A: android:'+name+r'(?:\(0x[0-9a-fA-F]+\))?=\(type 0x12\)0x([0-9a-fA-F]+)\s*$',manifest,re.M)
+          backup=bool_attr('allowBackup')
+          assert len(backup)==1 and int(backup[0],16)==0, 'APK backup restriction missing'
+          for name in ('SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE'):
+              assert 'android.permission.'+name not in permissions, name
+          assert 'android.permission.INTERNET' in permissions
+          assert all(int(value,16)==0 for value in bool_attr('debuggable')), 'APK debuggable'
+          print('PASS: binary APK manifest and permissions')
+          PY
+          mkdir -p unified-artifact
+          cp "$apk" unified-artifact/MonedaMundial-LAB-Unificado.apk
+          cp /tmp/unified-badging.txt /tmp/unified-signature.txt /tmp/unified-manifest.txt /tmp/unified-permissions.txt unified-artifact/
+          git rev-parse HEAD > unified-artifact/revision.txt
+          echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
+          sha256sum package-lock.json > unified-artifact/dependency-lock.sha256
+          cp "$RUNNER_TEMP/audit.json" unified-artifact/npm-audit.json
+          (cd unified-artifact && sha256sum MonedaMundial-LAB-Unificado.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-lab-INTERNAL-NOT-VALIDATED
+          path: unified-artifact/
+          retention-days: 1
+          if-no-files-found: error
+
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-lab-INTERNAL-NOT-VALIDATED
+          path: ${{ runner.temp }}/unified-apk
+      - name: Verify provenance, package, signature and architectures
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/unified-apk"
+          test "$(cat revision.txt)" = "$GITHUB_SHA"
+          sha256sum -c SHA256SUMS
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose MonedaMundial-LAB-Unificado.apk
+          "$tools/aapt" dump badging MonedaMundial-LAB-Unificado.apk > "$RUNNER_TEMP/unified-badging.txt"
+          grep -F "package: name='com.monedamundial.unifiedlab'" "$RUNNER_TEMP/unified-badging.txt"
+          grep '^native-code:' "$RUNNER_TEMP/unified-badging.txt" | grep -F "'x86_64'" | grep -F "'arm64-v8a'"
+      - name: Test both modes and visible build identity
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/unified-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n unifiedlab -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd unifiedlab -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim >"$RUNNER_TEMP/unified-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 480 adb -s emulator-5554 wait-for-device
+          timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          python3 scripts/smoke-unified-lab.py --serial emulator-5554 --artifact "$RUNNER_TEMP/unified-apk" --revision "$GITHUB_SHA"
+      - name: Record successful emulator validation for exact APK
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/unified-apk"
+          test "$(cat revision.txt)" = "$GITHUB_SHA"
+          sha256sum -c SHA256SUMS
+          printf 'revision=%s\nrun_id=%s\nrun_attempt=%s\nandroid_api=35\nsmoke=passed\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > emulator-validation.txt
+      - name: Publish verified LAB APK only after emulator success
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonedaMundial-LAB-Candidato-emulator-verified
+          path: ${{ runner.temp }}/unified-apk/
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: candidate-lab-emulator-diagnostics
+          path: |
+            ${{ runner.temp }}/unified-emulator.log
+            ${{ runner.temp }}/unified-badging.txt
+          if-no-files-found: ignore
+          retention-days: 7
