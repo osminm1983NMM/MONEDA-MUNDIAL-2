@@ -1,0 +1,31 @@
+name: DEMO conversion offline review
+on:
+  push:
+    branches: [docs/demo-apk-delivery-20261207]
+    paths:
+      - '.github/workflows/demo-conversion-offline-review.yml'
+      - 'docs/proposals/demo-conversion-integrated-client.patch'
+      - 'docs/proposals/demo-conversion-recovery-contract.cjs'
+      - 'docs/proposals/demo-conversion-*.test.cjs'
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.repository == 'osminm1983NMM/MONEDA-MUNDIAL-2' && github.ref == 'refs/heads/docs/demo-apk-delivery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check frozen application source and exact proposed patch
+        run: |
+          test "$(git hash-object App.js)" = 5a800ccbfaf473896a63572ae2db4700d6b0d083
+          git apply --check docs/proposals/demo-conversion-integrated-client.patch
+      - name: Execute synthetic conversion tests only (no external services)
+        run: |
+          node --test --test-reporter=spec docs/proposals/demo-conversion-recovery-contract.test.cjs docs/proposals/demo-conversion-integrated-client.test.cjs docs/proposals/demo-conversion-storage.test.cjs
