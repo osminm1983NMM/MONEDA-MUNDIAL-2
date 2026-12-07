@@ -1,0 +1,24 @@
+name: DEMO conversion integrated source review
+on:
+  push:
+    branches: [integration/demo-conversion-recovery-20261207]
+    paths: ['.github/workflows/demo-conversion-integrated-review.yml','App.js','tests/android/conversion-*-candidate.test.cjs','tests/financial/android-boundary.test.cjs']
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.repository == 'osminm1983NMM/MONEDA-MUNDIAL-2' && github.ref == 'refs/heads/integration/demo-conversion-recovery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify integrated source and offline synthetic tests
+        run: |
+          test "$(git hash-object App.js)" = 1e70f508e6fc96825791f21953e5112b9654407f
+          node --test --test-reporter=spec tests/android/conversion-integrated-candidate.test.cjs tests/android/conversion-storage-candidate.test.cjs tests/financial/android-boundary.test.cjs docs/proposals/demo-conversion-recovery-contract.test.cjs
