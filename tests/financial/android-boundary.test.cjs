@@ -16,6 +16,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 // Dec 7: pin the reviewed local-secret exclusion policy without relaxing root inventory.
+// Dec 7: exact SDK54 dependency proposal validated in runs 47914907212 and 47915406087.
 const expected={
   ".gitignore": "ab75f2a1ef16d28c33bc6edf492b526f144a2eed",
   "App.js": "5a800ccbfaf473896a63572ae2db4700d6b0d083",
@@ -30,8 +31,8 @@ const expected={
   "app.json": "ca7d5498f8e7831f4553074f6a8683d57881fb9c",
   "auth-storage.js": "56c08654c79860615322084e3f6e64af11684263",
   "eas.json": "d338997611e261bc328d9055db9eb387d60721dd",
-  "package-lock.json": "1d56d406edaeeceb1d948d3977ced2103f5eb45d",
-  "package.json": "94970755e6e13ac9e7ed965e7f1543dbc7e17019",
+  "package-lock.json": "62a2024a1937be6243c710814c0b965813f594d7",
+  "package.json": "3ace6ba9e3fddb7744f4253dac40920daa47df0a",
   "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e",
   "merchant-receipt-reader.js": "50508fc63da77ed60fec0de851e7627f93e4d43b"
 };
@@ -113,7 +114,7 @@ test('boundary rejects changed source and unreviewed new root paths',()=>{
  assert.throws(()=>assertMobileBoundary([...paths,'unreviewed/index.js'],read),/Unreviewed root directory/);
  assert.throws(()=>assertMobileBoundary(paths,p=>p==='App.js'?Buffer.concat([read(p),Buffer.from(' ') ]):read(p)),/Mobile source\/config changed: App.js/);
  assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!=='package-lock.json'),read),/inventory changed/);
- for(const file of ['.gitignore','ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js','merchant-receipt-reader.js']){
+ for(const file of ['.gitignore','package.json','package-lock.json','ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js','merchant-receipt-reader.js']){
   assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!==file),read),/inventory changed/);
   assert.throws(()=>assertMobileBoundary(paths,p=>p===file?Buffer.concat([read(p),Buffer.from(' ')]):read(p)),/Mobile source\/config changed/);
  }
