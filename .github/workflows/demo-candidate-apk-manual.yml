@@ -44,7 +44,8 @@ jobs:
           allowed = {'.gitignore', 'docs/demo-recovery-acceptance-checklist.md',
                      'scripts/verify-unified-lab-artifact.py',
                      'scripts/test-verify-unified-lab-artifact.py',
-                     '.github/workflows/demo-candidate-apk-manual.yml'}
+                     '.github/workflows/demo-candidate-apk-manual.yml',
+                     'tests/financial/android-boundary.test.cjs'}
           actual = set(Path(os.environ['RUNNER_TEMP'], 'candidate-changes.txt').read_text().splitlines())
           if actual != allowed:
               raise SystemExit('Candidate change set differs from reviewed scope')
