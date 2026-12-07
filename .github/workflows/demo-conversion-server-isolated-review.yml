@@ -1,0 +1,56 @@
+name: DEMO conversion isolated server review
+on:
+  push:
+    branches: [integration/demo-conversion-recovery-20261207]
+    paths:
+      - '.github/workflows/demo-conversion-server-isolated-review.yml'
+      - 'docs/proposals/demo-recovery-session-extended-fixture.sql'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    if: github.repository == 'osminm1983NMM/MONEDA-MUNDIAL-2' && github.ref == 'refs/heads/integration/demo-conversion-recovery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_recovery_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify synthetic recovery and session permissions
+        env:
+          PGPASSWORD: fixture-only
+        run: |
+          psql -X -h 127.0.0.1 -U postgres -d mwd_recovery_fixture -v ON_ERROR_STOP=1 -f docs/proposals/demo-recovery-session-extended-fixture.sql
+  expiry:
+    if: github.repository == 'osminm1983NMM/MONEDA-MUNDIAL-2' && github.ref == 'refs/heads/integration/demo-conversion-recovery-20261207'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_conversion_final_expiry_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_conversion_final_expiry_fixture"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify expiry after observed locks and accounting preservation
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 tests/financial/conversion-final-expiry-postgres.py
