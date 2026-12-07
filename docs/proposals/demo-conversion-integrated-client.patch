@@ -1,7 +1,26 @@
 diff --git a/App.js b/App.js
 --- a/App.js
 +++ b/App.js
-@@ -146,1 +146,46 @@
+@@ -51,1 +51,17 @@
+-    removeItem: key => enqueue(key, () => nativeStorage.removeItem(key)),
++    removeItem: key => enqueue(key, () => nativeStorage.removeItem(key)),
++    // Atomic compare/change within this process's per-key FIFO queue.
++    // Does not guarantee cross-process or cross-device atomicity.
++    compareAndSet: (key, expected, value, active) => enqueue(key, async () => {
++      if (!active()) return false;
++      const current = await nativeStorage.getItem(key);
++      if (!active() || current !== expected) return false;
++      await nativeStorage.setItem(key, value);
++      return true;
++    }),
++    compareAndRemove: (key, expected, active) => enqueue(key, async () => {
++      if (!active()) return false;
++      const current = await nativeStorage.getItem(key);
++      if (!active() || current !== expected) return false;
++      await nativeStorage.removeItem(key);
++      return true;
++    }),
+@@ -146,1 +162,46 @@
 -function uniqueRequestId() {
 +const SWAP_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 +const swapUuid=x=>typeof x==='string'&&SWAP_UUID.test(x);
@@ -49,7 +68,7 @@ diff --git a/App.js b/App.js
 +}
 +
 +function uniqueRequestId() {
-@@ -916,118 +961,131 @@
+@@ -916,118 +977,137 @@
 -  async function requestSwapQuote() {
 -    const actorId = userId;
 -    const privacy = accountPrivacyRef.current;
@@ -183,7 +202,7 @@ diff --git a/App.js b/App.js
 +    try {
 +      const saved = await AsyncStorage.getItem(key);
 +      if (!active()) return;
-+      if (saved) {
++      if (saved !== null) {
 +        const pending = JSON.parse(saved);
 +        if (!validPending(pending, actorId)) throw new Error('Referencia guardada no verificable. Conservada para revisión.');
 +        const result = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id: pending.quote.quoteId});
@@ -193,8 +212,9 @@ diff --git a/App.js b/App.js
 +        if (decision.mayClear) {
 +          // A matching, server-authoritative terminal state is required.
 +          setSwapWallet(null);
-+          await AsyncStorage.removeItem(key);
++          const cleared = await AsyncStorage.compareAndRemove(key, saved, active);
 +          if (!active()) return;
++          if (!cleared) throw new Error('La referencia cambió. Revisa de nuevo antes de continuar.');
 +          setSwapAmount('');
 +          message('Referencia revisada', decision.action === 'already_executed_refresh'
 +            ? 'La conversión ya estaba registrada. Consulta los saldos.'
@@ -247,13 +267,17 @@ diff --git a/App.js b/App.js
 +    try {
 +      const saved = await AsyncStorage.getItem(key);
 +      if (!active()) return;
-+      if (saved) {
++      let expectedSaved = saved;
++      if (saved !== null) {
 +        const pending = JSON.parse(saved);
 +        if (!validPending(pending, actorId) || pending.quote.quoteId !== quote.quoteId ||
 +            !swapAmountKeys.every(k => pending.quote[k] === quote[k]))
 +          throw new Error('Existe una referencia distinta o inválida. Revisa antes de continuar.');
 +      } else {
-+        await AsyncStorage.setItem(key, JSON.stringify({userId:actorId,quote}));
++        expectedSaved = JSON.stringify({userId:actorId,quote});
++        const persisted = await AsyncStorage.compareAndSet(key, null, expectedSaved, active);
++        if (!active()) return;
++        if (!persisted) throw new Error('Hay una referencia distinta. Revisa antes de confirmar.');
 +      }
 +      if (!active()) return;
 +      setSwapWallet(null);
@@ -274,8 +298,9 @@ diff --git a/App.js b/App.js
 +        if (!validConfirmation(quote,result.data)) throw new Error('Respuesta de confirmación no verificable.');
 +        detail = 'Conversión ficticia registrada correctamente.';
 +      }
-+      await AsyncStorage.removeItem(key);
++      const cleared = await AsyncStorage.compareAndRemove(key, expectedSaved, active);
 +      if (!active()) return;
++      if (!cleared) throw new Error('La referencia cambió. Revisa antes de continuar.');
 +      swapQuoteRef.current = null;
 +      setSwapQuote(null);
 +      setSwapAmount('');
@@ -299,7 +324,7 @@ diff --git a/App.js b/App.js
 +      endSwapBusy(busyToken, actorId);
 +    }
 +  }
-@@ -1455,12 +1513,19 @@
+@@ -1455,12 +1535,19 @@
 -              <Btn title={swapBusy ? 'Procesando...' : 'Solicitar cotización ficticia'}
 -                disabled={swapBusy || !swapWallet} onPress={requestSwapQuote} />
 -              {swapQuote && <View>
