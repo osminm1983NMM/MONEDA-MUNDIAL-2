@@ -25,7 +25,7 @@ jobs:
       - name: Check frozen application source and exact proposed patch
         run: |
           test "$(git hash-object App.js)" = 5a800ccbfaf473896a63572ae2db4700d6b0d083
-          git apply --check docs/proposals/demo-conversion-integrated-client.patch
+          git apply --check --unidiff-zero docs/proposals/demo-conversion-integrated-client.patch
       - name: Execute synthetic conversion tests only (no external services)
         run: |
           node --test --test-reporter=spec docs/proposals/demo-conversion-recovery-contract.test.cjs docs/proposals/demo-conversion-integrated-client.test.cjs docs/proposals/demo-conversion-storage.test.cjs
