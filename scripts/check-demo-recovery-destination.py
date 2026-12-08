@@ -51,10 +51,10 @@ FLAGS = ("auth_has_users","auth_has_identities","auth_has_sessions",
          "storage_has_buckets","storage_has_objects","vault_has_secrets")
 
 def validate_observation(x):
-    if not isinstance(x,dict) or x.get("major") != 17 or x.get("read_only") is not True:
+    if not isinstance(x,dict) or type(x.get("major")) is not int or x.get("major") != 17 or x.get("read_only") is not True:
         raise ValueError("PostgreSQL 17 read-only observation required")
     identity=x.get("cluster")
-    if not isinstance(identity,str) or not identity.isascii() or not identity.isdecimal() or len(identity)>20 or not 0<int(identity)<=2**64-1:
+    if not isinstance(identity,str) or not identity.isascii() or not identity.isdecimal() or len(identity)>19 or identity.startswith("0") or not 0<int(identity)<=2**63-1:
         raise ValueError("Invalid cluster identity")
     if not isinstance(x.get("extensions"),dict):
         raise ValueError("Missing extensions")
@@ -119,7 +119,7 @@ def self_test():
         require(reject(source,bad))
     bad=copy.deepcopy(target);bad["extensions"]["supabase_vault"][0]="0.0.0"
     require(reject(source,bad))
-    for key,value in (("cluster","100"),("major",18),("read_only",False),("app_tables",False)):
+    for key,value in (("cluster","100"),("cluster","0200"),("cluster","9223372036854775808"),("major",18),("major",17.0),("read_only",False),("app_tables",False)):
         require(reject(source,dict(target,**{key:value})))
     require(reject(dict(source,app_tables=43),target))
     require(reject(dict(source,vault_has_secrets=True),target))
