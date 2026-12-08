@@ -144,3 +144,29 @@ test('empty stored string is malformed, not an absent reference',async()=>{
  await h.requestSwapQuote(false);
  assert.equal(h.storage.get(KEY),'');assert.deepEqual(names(h),[]);
 });
+
+ // Draft regressions; do not execute without explicit authorization.
+test('minimal already_processed response requires matching terminal reconciliation',async()=>{
+ for(const scenario of ['matching','different_id','different_amount','quoted','expired','error','session_change']){
+  let reads=0,h;
+  h=harness({reply:name=>{
+   if(name==='mwd_conversion_reconcile_demo'){
+    if(++reads===1)return {data:response('quoted')};
+    if(scenario==='error')return {error:{message:'network'}};
+    if(scenario==='session_change')h.changeSession();
+    const terminal=response(['quoted','expired'].includes(scenario)?scenario:'executed');
+    if(scenario==='different_id')terminal.conversionId='50000000-0000-4000-8000-000000000002';
+    if(scenario==='different_amount')terminal.amountOutMicro=1;
+    return {data:terminal};
+   }
+   if(name==='mwd_conversion_confirm_demo')return {data:{status:'already_processed',quoteId:Q,conversionId:C,realPaymentsEnabled:false}};
+   return {data:{coinMicro:0,stableMicro:1900000}};
+  }});
+  await h.confirmSwap(Q);
+  assert.equal(names(h).filter(n=>n==='mwd_conversion_confirm_demo').length,1);
+  assert.equal(reads,2);
+  assert.equal(h.storage.get(KEY),scenario==='matching'?undefined:stored);
+  if(scenario!=='matching')assert.ok(!h.writes.some(([op])=>op==='remove'));
+  if(scenario==='session_change')assert.deepEqual(h.notices,[]);
+ }
+});

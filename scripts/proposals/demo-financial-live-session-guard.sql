@@ -115,6 +115,14 @@ begin
     raise exception 'Límite de saldo de prueba' using errcode='22023';
   end if;
 
+  -- Recheck after all blocking balance locks, immediately before the debit.
+  if not mwd_pickup_private.has_live_reservation_session_v1() then
+    raise exception 'Inicia sesión' using errcode='42501';
+  end if;
+  if v_quote.expires_at<=clock_timestamp() then
+    raise exception 'Cotización vencida. Solicita otra.' using errcode='22023';
+  end if;
+
   update mwd_swap_private.demo_balances
     set balance_micro=balance_micro-v_quote.amount_in_micro,updated_at=now()
     where user_id=v_user and asset_code=v_quote.from_asset;

@@ -1083,6 +1083,15 @@ export default function App() {
         if (!active()) return;
         if (result.error) throw result.error;
         if (!validConfirmation(quote,result.data)) throw new Error('Respuesta de confirmación no verificable.');
+        if (result.data.status === 'already_processed') {
+          const terminal = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id: quote.quoteId});
+          if (!active()) return;
+          if (terminal.error) throw terminal.error;
+          const verified = classifyRecovery({userId:actorId,quote}, actorId, terminal.data);
+          if (verified.action !== 'already_executed_refresh' ||
+              terminal.data.conversionId !== result.data.conversionId)
+            throw new Error('Asiento de conversión pendiente de verificación.');
+        }
         detail = 'Conversión ficticia registrada correctamente.';
       }
       const cleared = await AsyncStorage.compareAndRemove(key, expectedSaved, active);
