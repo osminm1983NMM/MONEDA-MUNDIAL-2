@@ -2,6 +2,22 @@
 
 Estado reconciliado el 3 de diciembre: **existe evidencia histórica de exportación lógica cifrada y restauración parcial privada del 30 de noviembre**, según [incidencia 81](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/issues/81) y [registro técnico de la rama de auditoría](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/blob/2314d7e5c5654dcda55d1ea77c29a6a8503df413/docs/DEMO-TECHNICAL-EXIT-GATE-20261130.md). Esta rama no ha recibido el archivo ni verificado sus bytes, vigencia o recuperación integral; no afirmar que el respaldo no existe. Organización Supabase verificada en plan gratuito. No activar dinero real ni aplicar cambios hospedados. La candidata APK verificada permanece intacta.
 
+
+## Actualización operativa — 8 de diciembre de 2026
+
+El registro de la sesión de trabajo en la computadora indica Ubuntu/WSL y Docker preparados, imagen local `supabase/postgres:17.12.0.006`, servidor temporal PostgreSQL 17.12 y comprobación de disponibilidad de Vault 0.3.1, pg_stat_statements 1.11, pgcrypto 1.3 y uuid-ossp 1.1. No se dispone aquí de acceso directo a esa estación ni se acredita todavía la identidad y preparación de un destino persistente para recuperación integral. No repetir la descarga o instalación por rutina.
+
+**Bloqueo operativo:** el intento de descifrar el archivo histórico fue cancelado porque el titular no recuerda la frase de cifrado. No certificar su recuperabilidad actual. Conservar el original y sus copias cifradas; no intentar adivinar ni pedir la frase en chat. Preparar una exportación actualizada con frase nueva, exclusiva y conservada por el titular en un gestor privado. La renovación no vuelve recuperables las copias antiguas.
+
+### Reanudación coordinada en computadora privada
+
+1. Usar el procedimiento de la sección 1 para confirmar origen DEMO y destino independiente; no reutilizar un contenedor temporal eliminado ni confundir disponibilidad de extensiones con restauración. Revisar los servicios locales `mwd_demo_source` y `mwd_demo_isolated_restore` sin revelar credenciales. El diagnóstico `scripts/check-demo-recovery-destination.py` exige clústeres distintos, versión 17, extensiones compatibles y destino vacío.
+2. Acordar una ventana coherente sin escrituras, y generar el nuevo paquete privado de roles, esquema, datos y captura de origen según la sección 2; conservar cifrado fuera de Git. No sobrescribir el respaldo histórico. Verificar descifrado del nuevo paquete en un entorno privado y una copia independiente. No iniciar este procedimiento en Codespaces o CI.
+3. Restaurar exclusivamente en el destino compatible verificado y aplicar las comparaciones de datos, estructura, permisos y servicios ya preparadas. La aceptación funcional de Auth y Storage requiere un entorno de servicios compatible, no solamente el servidor PostgreSQL.
+4. Mantener separadas las propuestas financieras de la rama de revisión. No integrar ni instalar refuerzos hospedados hasta disponer de evidencia de recuperación y autorización.
+
+No se ha ejecutado una exportación, descifrado, restauración ni prueba en esta actualización de GitHub. El estado sigue PENDIENTE de la estación privada. El próximo bloque operativo comienza por preparar el respaldo actualizado, no por repetir la instalación de Ubuntu o Docker.
+
 ## 0. Prioridad: conservar y verificar el respaldo existente
 
 La evidencia del titular registra archivo custom cifrado, TOC legible, digest coincidente al descifrar, copia en Descargas y restauración parcial PostgreSQL 18.2 con exclusiones de Vault, publicaciones/suscripciones y roles sustitutos. Ambas copias estaban en el mismo Samsung. No repetir la consulta del panel, la exportación ni el ensayo parcial por rutina. Verificar custodia independiente cifrada, compatibilidad con PostgreSQL 17 y extensiones reales, alcance y punto de recuperación; confirmar rotación de credenciales potencialmente expuestas. No pedir ni recibir archivo, hashes privados o secretos en chat. Una nueva exportación solo es necesaria si la antigüedad, alcance, seguridad o ausencia del archivo lo exige. El verificador de roles.sql/schema.sql/data.sql/source.json corresponde a un formato distinto: no tratar el archivo custom histórico como si fuese ese paquete ni renombrarlo para superar el control. No reemplazar el archivo histórico por una copia no comprobada.
