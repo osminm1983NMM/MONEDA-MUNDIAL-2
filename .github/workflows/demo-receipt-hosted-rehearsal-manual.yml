@@ -1,0 +1,85 @@
+name: DEMO receipt rehearsal (manual isolated only)
+on:
+  workflow_dispatch:
+    inputs:
+      authorization:
+        description: 'Type RECEIPT_SYNTHETIC_ONLY after explicit test authorization'
+        required: true
+        type: string
+      revision:
+        description: 'Exact reviewed commit SHA'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject unauthorized or wrong-revision dispatch
+        env:
+          AUTHORIZATION: ${{ inputs.authorization }}
+          REVIEWED_REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/integration/demo-session-release-gate-20261208
+          test "$AUTHORIZATION" = RECEIPT_SYNTHETIC_ONLY
+          [[ "$REVIEWED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_REVISION" = "$GITHUB_SHA"
+  isolated-rehearsal:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_fixture_only
+          POSTGRES_DB: mwd_demo_isolated
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_demo_isolated"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: disposable_fixture_only
+      PGDATABASE: mwd_demo_isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare fresh disposable database
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = mwd_demo_isolated
+          psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; COMMENT ON DATABASE mwd_demo_isolated IS 'MWD_DISPOSABLE_CONCURRENCY_TEST_ONLY';"
+          sed "s/current_database()<>'mwd_install_fixture'/current_database()<>'mwd_demo_isolated'/" scripts/tests/demo-reservation-install-base.sql > "$RUNNER_TEMP/base.sql"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/base.sql"
+          psql -X -v ON_ERROR_STOP=1 -f scripts/proposals/demo-mwd-reservation-core.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/proposals/demo-reservation-session-guard.sql
+          psql -X -v ON_ERROR_STOP=1 -f scripts/tests/demo-receipt-hosted-isolated-base.sql
+          sed -n '/^CREATE OR REPLACE FUNCTION public.mwd_transfer_demo(/,/^\$function\$;$/p' scripts/proposals/demo-financial-live-session-guard.sql > "$RUNNER_TEMP/transfer.sql"
+          grep -q 'has_live_reservation_session_v1' "$RUNNER_TEMP/transfer.sql"
+          grep -q 'v_balance - v_reserved' "$RUNNER_TEMP/transfer.sql"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/transfer.sql"
+          psql -X -v ON_ERROR_STOP=1 -c "REVOKE ALL ON FUNCTION public.mwd_transfer_demo(text,bigint,uuid) FROM PUBLIC,anon,authenticated,service_role; GRANT EXECUTE ON FUNCTION public.mwd_transfer_demo(text,bigint,uuid) TO authenticated;"
+      - name: Rehearse receipt proposal with rollback
+        run: |
+          set -euo pipefail
+          node scripts/prepare-demo-receipt-hosted-rehearsal.cjs > "$RUNNER_TEMP/receipt.sql"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/receipt.sql"
+          psql -X -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('mwd_finance_private.demo_merchant_settlements') IS NOT NULL OR EXISTS(SELECT 1 FROM public.mwd_operations) OR EXISTS(SELECT 1 FROM public.mwd_payment_requests) THEN RAISE EXCEPTION 'ROLLBACK_FAILED'; END IF; END \$\$;"
+      - name: Validate client contract offline
+        run: node --test tests/android/merchant-receipt-reader.test.cjs
