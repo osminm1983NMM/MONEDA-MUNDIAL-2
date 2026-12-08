@@ -14,3 +14,7 @@ Estado: código y ensayos preparados; ejecución pendiente de autorización.
 ## Refuerzo posterior de sesión
 
 Helper privado VOLATILE, SECURITY INVOKER, sin EXECUTE para clientes, restringido a READ COMMITTED/READ UNCOMMITTED. Se invoca desde la RPC privilegiada tras bloqueo de cotización y antes del débito. Usa clock_timestamp() y mantiene el helper original. Referencia: https://www.postgresql.org/docs/17/xfunc-volatility.html. Dos escenarios de espera observada preparados: vencimiento de sesión y revocación confirmada antes del último chequeo, sin cambios financieros. No ejecutados. No garantiza revocación atómica posterior al chequeo ni comportamiento real de PostgREST/Auth. No instalar; revisar privilegios del propietario, aislamiento y alcance de despliegue.
+
+## Validación manual aislada preparada
+
+Workflow `.github/workflows/demo-conversion-integrated-expiry-manual.yml` con autorización explícita CONVERSION_SYNTHETIC_ONLY, SHA exacto, rama específica, lista cerrada de tres cambios y hashes de los tres insumos SQL/Python. La comprobación de autorización precede al job con servicio PostgreSQL. El ejecutor ya no se autoatribuye la condición desechable: exige marcador preexistente y ausencia de esquemas, roles y relaciones públicas del fixture. El workflow marca exclusivamente su propio servicio efímero. No se registra todavía en main, no se dispara ni se amplían permisos. La disponibilidad para despacho depende de registro en rama principal y autorización posteriores. No es evidencia de pruebas aprobadas.

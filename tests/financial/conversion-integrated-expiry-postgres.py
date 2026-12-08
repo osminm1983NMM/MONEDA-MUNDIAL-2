@@ -39,8 +39,14 @@ def wait_for(query,timeout=5):
         time.sleep(.05)
     raise AssertionError("Required observed lock state not reached")
 
-check(sql(f"SELECT current_database()='{db}' AND current_setting('server_version_num')::int/10000=17;")=="t","PG17 dedicated database")
-sql(f"COMMENT ON DATABASE {db} IS 'MWD_DISPOSABLE_CONVERSION_INTEGRATED_EXPIRY_20261208';")
+check(sql(f"""SELECT current_database()='{db}'
+ AND current_setting('server_version_num')::int/10000=17
+ AND shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')
+     ='MWD_DISPOSABLE_CONVERSION_INTEGRATED_EXPIRY_20261208'
+ AND NOT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname IN ('auth','mwd_pickup_private','mwd_swap_private'))
+ AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role'))
+ AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public')
+ ;""")=="t","Pre-marked empty PG17 fixture required")
 sql("""
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;

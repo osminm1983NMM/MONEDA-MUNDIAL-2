@@ -1,0 +1,86 @@
+name: DEMO integrated conversion expiry and session (manual only)
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Exact reviewed commit SHA
+        required: true
+        type: string
+      authorization:
+        description: CONVERSION_SYNTHETIC_ONLY after explicit approval
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require manual authorization and pinned revision
+        env:
+          REVIEWED_REVISION: ${{ inputs.revision }}
+          AUTHORIZATION: ${{ inputs.authorization }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/draft/conversion-terminal-expiry-20261208
+          test "$AUTHORIZATION" = CONVERSION_SYNTHETIC_ONLY
+          [[ "$REVIEWED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_REVISION" = "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify reviewed inputs and exact change scope
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=2d50e464a2a0e05df73bc70c4ebf5502855418f4
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --name-only "$base" HEAD > "$RUNNER_TEMP/changes.txt"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          expected = {"tests/financial/conversion-integrated-expiry-postgres.py", "docs/verification/demo-conversion-integrated-expiry-20261208.md", ".github/workflows/demo-conversion-integrated-expiry-manual.yml"}
+          actual = set(Path(os.environ['RUNNER_TEMP'], 'changes.txt').read_text().splitlines())
+          if actual != expected:
+              raise SystemExit('Unreviewed change scope')
+          PY
+          test "$(git hash-object tests/financial/conversion-integrated-expiry-postgres.py)" = 912ed82feb3c7ab477641868d81399e11b7d94a4
+          test "$(git hash-object scripts/proposals/demo-financial-live-session-guard.sql)" = bcbbc5bb31535d04b060c1cc83017cfba57f7e70
+          test "$(git hash-object scripts/proposals/demo-reservation-session-guard.sql)" = ff07c195262d816e874252f0035acd131bda0f97
+  isolated-regression:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_conversion_integrated_expiry_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_conversion_integrated_expiry_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Mark only the provisioned disposable service and execute differential
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+          MWD_CONVERSION_TEST_AUTHORIZATION: ${{ inputs.authorization }}
+        run: |
+          set -euo pipefail
+          [[ "$FIXTURE_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          test "$MWD_CONVERSION_TEST_AUTHORIZATION" = CONVERSION_SYNTHETIC_ONLY
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object tests/financial/conversion-integrated-expiry-postgres.py)" = 912ed82feb3c7ab477641868d81399e11b7d94a4
+          docker exec -i "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d mwd_conversion_integrated_expiry_fixture <<'SQL'
+          COMMENT ON DATABASE mwd_conversion_integrated_expiry_fixture IS 'MWD_DISPOSABLE_CONVERSION_INTEGRATED_EXPIRY_20261208';
+          SQL
+          python3 tests/financial/conversion-integrated-expiry-postgres.py
