@@ -43,6 +43,11 @@ begin
  if p_payment_id is null then raise exception 'Solicitud invalida'; end if;
  select * into v_request from public.mwd_payment_requests where id=p_payment_id for update;
  if not found then raise exception 'Solicitud no disponible'; end if;
+ -- Recheck authorization after a possible wait on the payment row.
+ if mwd_pickup_private.has_live_reservation_session_v1() IS NOT TRUE then raise exception 'Debes iniciar sesion' using errcode='42501'; end if;
+ if v_request.merchant_user_id IS NULL OR v_request.amount_cents IS NULL OR v_request.amount_cents NOT BETWEEN 1 AND 100000000 then
+   raise exception 'Solicitud invalida';
+ end if;
  if v_request.merchant_user_id=v_actor then raise exception 'No puedes pagarte a ti mismo'; end if;
  if v_request.currency_code IS DISTINCT FROM 'MWD' then raise exception 'Solo pagos de prueba'; end if;
  if v_request.status = 'paid' then
