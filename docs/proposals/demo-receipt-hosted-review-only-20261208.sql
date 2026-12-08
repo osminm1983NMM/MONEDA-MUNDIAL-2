@@ -39,12 +39,12 @@ create or replace function public.mwd_pay_merchant_demo(p_payment_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare v_actor uuid := auth.uid(); v_request public.mwd_payment_requests%rowtype; v_code text; v_result jsonb;
 begin
- if v_actor is null or not mwd_pickup_private.has_live_reservation_session_v1() then raise exception 'Debes iniciar sesion' using errcode='42501'; end if;
+ if v_actor is null or mwd_pickup_private.has_live_reservation_session_v1() IS NOT TRUE then raise exception 'Debes iniciar sesion' using errcode='42501'; end if;
  if p_payment_id is null then raise exception 'Solicitud invalida'; end if;
  select * into v_request from public.mwd_payment_requests where id=p_payment_id for update;
  if not found then raise exception 'Solicitud no disponible'; end if;
  if v_request.merchant_user_id=v_actor then raise exception 'No puedes pagarte a ti mismo'; end if;
- if v_request.currency_code <> 'MWD' then raise exception 'Solo pagos de prueba'; end if;
+ if v_request.currency_code IS DISTINCT FROM 'MWD' then raise exception 'Solo pagos de prueba'; end if;
  if v_request.status = 'paid' then
    if exists(select 1 from mwd_finance_private.demo_merchant_settlements s
      join public.mwd_operations o on o.id=s.operation_id
@@ -55,7 +55,7 @@ begin
    end if;
    raise exception 'Solicitud ya pagada';
  end if;
- if v_request.status <> 'pending' then raise exception 'Solicitud no disponible'; end if;
+ if v_request.status IS DISTINCT FROM 'pending' then raise exception 'Solicitud no disponible'; end if;
  select account_code into v_code from public.mwd_wallets where user_id=v_request.merchant_user_id;
  if v_code is null then raise exception 'Comercio sin billetera de prueba'; end if;
  v_result := public.mwd_transfer_demo(v_code,v_request.amount_cents,p_payment_id);
@@ -84,7 +84,7 @@ security definer
 set search_path = ''
 as $receipt_history$
 begin
-  if auth.uid() is null or not mwd_pickup_private.has_live_reservation_session_v1() then raise exception 'Sesion de prueba no vigente' using errcode='42501'; end if;
+  if auth.uid() is null or mwd_pickup_private.has_live_reservation_session_v1() IS NOT TRUE then raise exception 'Sesion de prueba no vigente' using errcode='42501'; end if;
   return (select case when auth.uid() is null then
     '[]'::jsonb
   else coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
