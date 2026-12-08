@@ -62,8 +62,17 @@ begin
  if v_result->>'status' IS DISTINCT FROM 'ok' then
    raise exception 'Identificador ya usado para una transferencia distinta';
  end if;
+ -- Verify the authoritative operation row, not merely the RPC success flag.
  insert into mwd_finance_private.demo_merchant_settlements(payment_id,operation_id)
- values(p_payment_id,(v_result->>'operation_id')::uuid);
+ select p_payment_id,o.id from public.mwd_operations o
+ where o.id=(v_result->>'operation_id')::uuid
+   and o.actor_id=v_actor and o.source_user_id=v_actor
+   and o.kind='transfer' and o.request_id=p_payment_id
+   and o.destination_user_id=v_request.merchant_user_id
+   and o.amount_cents=v_request.amount_cents;
+ if not found then
+   raise exception 'Asiento de pago no verificable' using errcode='55000';
+ end if;
  update public.mwd_payment_requests set status='paid' where id=p_payment_id;
  return jsonb_build_object('status','ok','payment_id',p_payment_id,'transfer',v_result);
 end $$;
@@ -94,6 +103,7 @@ begin
         select 1 from mwd_finance_private.demo_merchant_settlements s
         join public.mwd_payment_requests p on p.id=s.payment_id
         where s.operation_id=o.id and o.kind='transfer' and p.id = o.request_id
+          and o.actor_id=o.source_user_id and p.currency_code='MWD'
           and p.merchant_user_id = o.destination_user_id
           and p.amount_cents = o.amount_cents
           and p.status = 'paid'
@@ -113,6 +123,10 @@ begin
   ) h);
 end $receipt_history$;
 
+
+-- Preserve least privilege on both existing RPCs, not only the new endpoint.
+REVOKE ALL ON FUNCTION public.mwd_pay_merchant_demo(uuid), public.mwd_history_demo() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.mwd_pay_merchant_demo(uuid), public.mwd_history_demo() TO authenticated;
 
 -- Explicitly versioned read contract for a future Android revision.
 -- Never make a client infer historical classification from a boolean.
