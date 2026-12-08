@@ -1,11 +1,15 @@
 -- Read-only hosted receipt release gate. No customer records are returned.
 -- Run before any approved hosted deployment. Structural checks are not a backup
 -- or functional acceptance. Requires separate private restore evidence.
+BEGIN READ ONLY;
 WITH checks AS (
  SELECT 'no_real_payment_routes' AS gate,
    NOT EXISTS(SELECT 1 FROM mwd_finance_private.demo_fee_routes WHERE real_payments_enabled IS DISTINCT FROM false) AS passed
  UNION ALL SELECT 'no_pending_requests',
    NOT EXISTS(SELECT 1 FROM public.mwd_payment_requests WHERE status='pending')
+ UNION ALL SELECT 'supported_payment_request_shapes',
+   NOT EXISTS(SELECT 1 FROM public.mwd_payment_requests WHERE merchant_user_id IS NULL OR amount_cents IS NULL
+     OR amount_cents NOT BETWEEN 1 AND 100000000 OR currency_code IS DISTINCT FROM 'MWD' OR status IS NULL)
  UNION ALL SELECT 'supported_receipt_row_shapes',
    NOT EXISTS(SELECT 1 FROM public.mwd_operations WHERE kind NOT IN ('transfer','contribution') OR kind IS NULL OR source_user_id IS NULL
      OR amount_cents IS NULL OR amount_cents NOT BETWEEN 1 AND 100000000 OR created_at IS NULL
@@ -32,7 +36,10 @@ WITH checks AS (
    to_regprocedure('public.mwd_history_demo()') IS NOT NULL AND
    to_regprocedure('public.mwd_pay_merchant_demo(uuid)') IS NOT NULL
 )
-SELECT gate, CASE WHEN passed THEN 'CATALOGUE_PASS' ELSE 'BLOCK_RELEASE' END AS result
+SELECT gate, CASE WHEN passed IS TRUE THEN 'CATALOGUE_PASS' ELSE 'BLOCK_RELEASE' END AS result
 FROM checks ORDER BY gate;
--- Require all eight catalogue checks plus separately verified recovery and
--- maintenance authorization. Recheck within the final deployment transaction.
+COMMIT;
+-- Require all nine catalogue checks plus separately verified recovery and
+-- maintenance authorization. Source-text inspection alone does not establish
+-- runtime authorization; keep the isolated regression requirement.
+-- Recheck within the final deployment transaction.
