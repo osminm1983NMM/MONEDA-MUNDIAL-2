@@ -16,7 +16,8 @@ ln original.dump.gpg hardlink.dump.gpg
 check() {
   local label=$1 expected=$2 message=$3 actual=0
   shift 3
-  bash "$script" "$@" > result.txt 2>&1 || actual=$?
+  # This test creates only disposable synthetic files. Never use these overrides for private archives.
+  env -u CODESPACES -u GITHUB_ACTIONS bash "$script" "$@" > result.txt 2>&1 || actual=$?
   [[ "$actual" == "$expected" ]] || { echo "FAIL: $label: exit $actual"; exit 1; }
   grep -Fq -- "$message" result.txt || { echo "FAIL: $label: missing diagnostic"; exit 1; }
   if [[ "$expected" != 0 ]]; then ! grep -q '^PASS:' result.txt || exit 1; fi
@@ -36,3 +37,26 @@ check hardlink 1 'same file' original.dump.gpg hardlink.dump.gpg
 check symlink 2 'expected two readable' original.dump.gpg symlink.dump.gpg
 check extension 2 'expected two readable' original.dump.gpg wrong.txt
 check argument-count 2 'Usage:' original.dump.gpg
+
+# Cloud detection must block before touching any archive.
+for flag in CODESPACES GITHUB_ACTIONS; do
+  rc=0
+  env -u CODESPACES -u GITHUB_ACTIONS "$flag=true" bash "$script" original.dump.gpg 'equal copy.dump.gpg' > result.txt 2>&1 || rc=$?
+  [[ "$rc" == 3 ]]
+  grep -Fq 'prohibited in detected cloud' result.txt
+  ! grep -q '^PASS:' result.txt
+done
+# Mock cmp only inside this synthetic fixture to simulate a concurrent modification.
+mkdir fake-bin
+cat > fake-bin/cmp <<'MOCK'
+#!/usr/bin/env bash
+printf 'changed during comparison\n' >> "${@: -1}"
+exit 0
+MOCK
+chmod 700 fake-bin/cmp
+rc=0
+env -u CODESPACES -u GITHUB_ACTIONS PATH="$work/fake-bin:$PATH" bash "$script" original.dump.gpg 'equal copy.dump.gpg' > result.txt 2>&1 || rc=$?
+[[ "$rc" == 1 ]]
+grep -Fq 'archive identity or metadata changed' result.txt
+! grep -q '^PASS:' result.txt
+echo 'PASS: cloud and concurrent modification synthetic controls'
