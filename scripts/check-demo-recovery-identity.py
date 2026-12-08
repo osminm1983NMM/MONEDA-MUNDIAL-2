@@ -43,6 +43,11 @@ def validate_pair(source_identity, target_identity):
     """Validate two observations, not the provenance of their connection."""
     source, source_major = source_identity
     target, target_major = target_identity
+    if any(type(value) is not int or not 0 < value <= 9223372036854775807
+           for value in (source, target)):
+        raise ValueError("Invalid cluster identifier: recovery blocked")
+    if type(source_major) is not int or type(target_major) is not int:
+        raise ValueError("Invalid PostgreSQL major: recovery blocked")
     if source == target:
         raise ValueError("Same cluster identifier: recovery blocked")
     if source_major != 17 or target_major != source_major:
@@ -50,6 +55,17 @@ def validate_pair(source_identity, target_identity):
 
 
 def main():
+    if sys.argv[1:] == ["--self-test"]:
+        validate_pair((1, 17), (9223372036854775807, 17))
+        for invalid in ((1, 17), (0, 17), (-1, 17), (True, 17),
+                        (9223372036854775808, 17), (2, 18), (2, 17.0)):
+            try:
+                validate_pair((1, 17), invalid)
+            except ValueError:
+                continue
+            raise AssertionError("Unsafe synthetic identity accepted")
+        print("PASS: synthetic identity controls; no database connections.")
+        return 0
     if len(sys.argv) != 1:
         print("Usage: python3 scripts/check-demo-recovery-identity.py", file=sys.stderr)
         return 2
