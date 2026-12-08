@@ -9,6 +9,18 @@ El registro de la sesión de trabajo en la computadora indica Ubuntu/WSL y Docke
 
 **Bloqueo operativo:** el intento de descifrar el archivo histórico fue cancelado porque el titular no recuerda la frase de cifrado. No certificar su recuperabilidad actual. Conservar el original y sus copias cifradas; no intentar adivinar ni pedir la frase en chat. Preparar una exportación actualizada con frase nueva, exclusiva y conservada por el titular en un gestor privado. La renovación no vuelve recuperables las copias antiguas.
 
+### Preparación local sin atajos de teclado (Windows + Ubuntu/WSL)
+
+El registro de la sesión de computadora indica que se localizaron dos archivos cifrados de aproximadamente 196 KB y quedó pendiente copiar el segundo al directorio privado. No se ha confirmado que la copia terminara. El siguiente comando abre el destino desde Ubuntu, sin mostrar credenciales, descifrar ni modificar los originales:
+
+```bash
+mkdir -p "$HOME/mwd-private-backups" && chmod 700 "$HOME/mwd-private-backups" && cd "$HOME/mwd-private-backups" && explorer.exe .
+```
+
+Usar dos ventanas del Explorador: en la de origen, clic derecho sobre el archivo cifrado y seleccionar Copiar; en la ventana del destino, clic derecho en un espacio vacío y seleccionar Pegar. No elegir Reemplazar si ya existe un archivo con el mismo nombre; conservar ambos originales. No trasladar archivos descifrados a Descargas ni a una carpeta sincronizada. En Ubuntu, comprobar privadamente el archivo copiado con el comparador existente y confirmar acceso restringido; igualdad binaria no acredita descifrado ni restauración. BitLocker reportado activo no sustituye GPG ni verificación de custodia. La ubicación WSL sigue siendo local al equipo, no una copia físicamente independiente.
+
+No declarar pérdida definitiva de la frase histórica: únicamente consta que el titular no la recuerda y no se acreditó el descifrado actual. Si no se puede recuperar de su gestor privado, crear un respaldo actualizado antes de cualquier cambio alojado. No solicitar frases, archivos ni capturas con datos privados en el chat.
+
 ### Reanudación coordinada en computadora privada
 
 1. Usar el procedimiento de la sección 1 para confirmar origen DEMO y destino independiente; no reutilizar un contenedor temporal eliminado ni confundir disponibilidad de extensiones con restauración. Revisar los servicios locales `mwd_demo_source` y `mwd_demo_isolated_restore` sin revelar credenciales. El diagnóstico `scripts/check-demo-recovery-destination.py` exige clústeres distintos, versión 17, extensiones compatibles y destino vacío.
