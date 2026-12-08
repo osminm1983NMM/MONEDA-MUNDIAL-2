@@ -24,7 +24,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_EVENT_NAME" = workflow_dispatch
-          test "$GITHUB_REF" = refs/heads/integration/demo-session-release-gate-20261208
+          case "$GITHUB_REF" in
+            refs/heads/integration/demo-session-release-gate-20261208|refs/heads/review/receipt-null-fail-closed-20261208) ;;
+            *) echo "Unapproved rehearsal branch" >&2; exit 1 ;;
+          esac
           test "$AUTHORIZATION" = RECEIPT_SYNTHETIC_ONLY
           [[ "$REVIEWED_REVISION" =~ ^[0-9a-f]{40}$ ]]
           test "$REVIEWED_REVISION" = "$GITHUB_SHA"
@@ -80,6 +83,6 @@ jobs:
           set -euo pipefail
           node scripts/prepare-demo-receipt-hosted-rehearsal.cjs > "$RUNNER_TEMP/receipt.sql"
           psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/receipt.sql"
-          psql -X -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('mwd_finance_private.demo_merchant_settlements') IS NOT NULL OR EXISTS(SELECT 1 FROM public.mwd_operations) OR EXISTS(SELECT 1 FROM public.mwd_payment_requests) THEN RAISE EXCEPTION 'ROLLBACK_FAILED'; END IF; END \$\$;"
+          psql -X -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF to_regclass('mwd_finance_private.demo_merchant_settlements') IS NOT NULL OR to_regclass('mwd_finance_private.demo_merchant_legacy_unverified') IS NOT NULL OR to_regprocedure('public.mwd_history_receipts_v2_demo()') IS NOT NULL OR EXISTS(SELECT 1 FROM public.mwd_operations) OR EXISTS(SELECT 1 FROM public.mwd_payment_requests) THEN RAISE EXCEPTION 'ROLLBACK_FAILED'; END IF; END \$\$;"
       - name: Validate client contract offline
         run: node --test tests/android/merchant-receipt-reader.test.cjs
