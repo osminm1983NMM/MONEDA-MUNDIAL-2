@@ -13,8 +13,23 @@ on:
 permissions:
   contents: read
 jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Reject unauthorized or wrong-revision dispatch
+        env:
+          AUTHORIZATION: ${{ inputs.authorization }}
+          REVIEWED_REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/integration/demo-session-release-gate-20261208
+          test "$AUTHORIZATION" = RECEIPT_SYNTHETIC_ONLY
+          [[ "$REVIEWED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_REVISION" = "$GITHUB_SHA"
   isolated-rehearsal:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/demo-session-release-gate-20261208' && inputs.authorization == 'RECEIPT_SYNTHETIC_ONLY' && inputs.revision == github.sha
+    needs: authorize
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
