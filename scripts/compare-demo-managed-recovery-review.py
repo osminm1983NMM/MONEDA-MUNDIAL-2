@@ -19,6 +19,7 @@ HEX = re.compile(r'[0-9a-f]{64}')
 POINT = re.compile(r'[A-Za-z0-9_.-]{1,128}')
 NAME = re.compile(r'(auth|storage)\.[a-z_][a-z0-9_]*')
 MAX_BYTES = 262144
+REVIEWED_SQL_BLOB = '931af4f35d9c8a0063d345c14e035d22f624fcff'
 
 def require_private():
     if os.name != 'posix' or any(os.environ.get(k) == 'true' for k in ('CODESPACES','GITHUB_ACTIONS')):
@@ -35,7 +36,11 @@ def private_path(value):
     return parent / p.name
 
 def build_sql():
-    sql = SQL_FILE.read_text(encoding='utf-8')
+    data = SQL_FILE.read_bytes()
+    actual = hashlib.sha1(('blob '+str(len(data))+'\0').encode('ascii') + data).hexdigest()
+    if actual != REVIEWED_SQL_BLOB:
+        raise ValueError('Unreviewed managed SQL revision')
+    sql = data.decode('utf-8')
     marker = '-- Generate only SELECT statements from catalog-quoted identifiers.'
     if sql.count(marker) != 1 or not sql.rstrip().endswith('Vault.'):
         raise ValueError('Unexpected SQL revision')
@@ -76,6 +81,8 @@ def capture(environment, point, output):
     sql = build_sql()
     r = subprocess.run(['psql','-X','-q','--csv','--no-password','-v','ON_ERROR_STOP=1','--dbname=service='+SERVICES[environment]], input=sql, text=True, capture_output=True, timeout=120, check=True)
     cluster, rows = parse(r.stdout)
+    if r.stderr.strip():
+        raise ValueError('Unexpected capture diagnostics; inspect privately')
     record = {'version':1,'environment':environment,'recovery_point':point,'cluster_digest':cluster,'sql_sha256':hashlib.sha256(sql.encode()).hexdigest(),'tables':rows}
     if private_path(output) != dest:
         raise ValueError('Private parent changed')
@@ -110,6 +117,8 @@ def read(value, environment):
         raise ValueError('Invalid capture')
     if not isinstance(x['recovery_point'],str) or not POINT.fullmatch(x['recovery_point']) or any(not isinstance(x[k],str) or not HEX.fullmatch(x[k]) for k in ('cluster_digest','sql_sha256')):
         raise ValueError('Invalid provenance')
+    if x['sql_sha256'] != hashlib.sha256(build_sql().encode()).hexdigest():
+        raise ValueError('Capture SQL is not the pinned review revision')
     rows=x['tables']
     if not isinstance(rows,dict) or not REQUIRED.issubset(rows) or len(rows)>512:
         raise ValueError('Incomplete inventory')
