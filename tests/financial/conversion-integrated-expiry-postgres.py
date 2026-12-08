@@ -44,6 +44,7 @@ sql(f"COMMENT ON DATABASE {db} IS 'MWD_DISPOSABLE_CONVERSION_INTEGRATED_EXPIRY_2
 sql("""
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE service_role NOLOGIN;
 CREATE SCHEMA auth;
 CREATE SCHEMA mwd_pickup_private;
 CREATE SCHEMA mwd_swap_private;
@@ -87,7 +88,17 @@ if source.count(start)!=1 or source.count(end)!=1:
 candidate=source.split(start,1)[1].split(end,1)[0].strip()
 candidate=start+"\n"+candidate
 check(candidate.count("v_quote.expires_at<=clock_timestamp()")==2,"Two expiry guards")
-check(candidate.count("has_live_reservation_session_v1()")==2,"Two session references")
+check(candidate.count("has_live_reservation_session_v1()")==1,"Original session guard")
+check(candidate.count("has_live_conversion_session_now_v1()")==2,"Fresh session rechecks")
+helper_start="CREATE FUNCTION mwd_pickup_private.has_live_conversion_session_now_v1()"
+if source.count(helper_start)!=1:
+    raise AssertionError("Missing exact private helper")
+sql(helper_start+source.split(helper_start,1)[1].split(start,1)[0])
+check(sql("""SELECT p.provolatile='v' AND NOT p.prosecdef
+ AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+ AND NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+ AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
+ FROM pg_proc p WHERE p.oid='mwd_pickup_private.has_live_conversion_session_now_v1()'::regprocedure;""")=="t","Private fresh guard")
 sql(candidate)
 sig="public.mwd_conversion_confirm_demo(uuid)"
 sql(f"REVOKE ALL ON FUNCTION {sig} FROM PUBLIC; GRANT EXECUTE ON FUNCTION {sig} TO authenticated;")
@@ -158,10 +169,36 @@ sql(f"UPDATE {schema}.demo_quotes SET expires_at=clock_timestamp()-interval '1 s
 before=snapshot()
 retry=json.loads(confirm(q))
 check(retry["status"]=="already_processed" and retry["conversionId"]==result["conversionId"] and snapshot()==before,"Same conversion replay")
+# Observe lock contention before committing revocation or letting session expire.
+def session_during_wait(n,reason):
+    q=seed(n,60)
+    before=snapshot()
+    if reason=="expiry":
+        sql(f"UPDATE auth.sessions SET not_after=clock_timestamp()+interval '5 seconds' WHERE id='{session}';")
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        holder=executor.submit(sql,f"BEGIN; SELECT asset_code FROM {schema}.demo_pool WHERE asset_code='COIN' FOR UPDATE; SELECT pg_sleep(7); COMMIT;","session_holder")
+        wait_for("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name='session_holder' AND wait_event='PgSleep');")
+        attempt=executor.submit(confirm,q,"session_waiter","Inicia sesión")
+        wait_for("""SELECT EXISTS(SELECT 1 FROM pg_stat_activity a JOIN pg_stat_activity h ON h.pid=ANY(pg_blocking_pids(a.pid))
+          WHERE a.application_name='session_waiter' AND h.application_name='session_holder' AND a.wait_event_type='Lock');""",4)
+        if reason=="revocation":
+            sql(f"DELETE FROM auth.sessions WHERE id='{session}';")
+        else:
+            check(sql(f"SELECT not_after>clock_timestamp() FROM auth.sessions WHERE id='{session}';")=="t","Session live during observed wait")
+        holder.result()
+        attempt.result()
+    check(snapshot()==before,"No financial mutations after "+reason)
+    if reason=="expiry":
+        check(sql(f"SELECT not_after<=clock_timestamp() FROM auth.sessions WHERE id='{session}';")=="t","Session expired")
+        sql(f"UPDATE auth.sessions SET not_after=NULL WHERE id='{session}';")
+    else:
+        sql(f"INSERT INTO auth.sessions VALUES('{session}','{owner}',NULL);")
+    print("PASS: session "+reason+" during observed pool lock")
+session_during_wait(13,"expiry")
+session_during_wait(14,"revocation")
 sql(f"DELETE FROM auth.sessions WHERE id='{session}';")
 before=snapshot()
 confirm(q,error="Inicia sesión")
 check(snapshot()==before,"Previously revoked session cannot replay")
 print("PASS: integrated expiry, valid conversion, replay, cross-account denial and previously revoked session")
-# Deliberately not a claim about revocation or session expiry during an
-# already-running statement: the current STABLE helper uses statement_timestamp().
+# No guarantee of atomic revocation after the fresh check or real Supabase Auth behavior.

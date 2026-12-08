@@ -10,3 +10,7 @@ Base: c640663e6df7649dc8bd5b230e16719487f915d7. No ejecutar ni desplegar sin aut
 - El ensayo no sustituye recuperación privada ni aceptación física. Ningún cambio en saldos, roles, Auth alojado, precio real ni módulos comerciales.
 
 Estado: código y ensayos preparados; ejecución pendiente de autorización.
+
+## Refuerzo posterior de sesión
+
+Helper privado VOLATILE, SECURITY INVOKER, sin EXECUTE para clientes, restringido a READ COMMITTED/READ UNCOMMITTED. Se invoca desde la RPC privilegiada tras bloqueo de cotización y antes del débito. Usa clock_timestamp() y mantiene el helper original. Referencia: https://www.postgresql.org/docs/17/xfunc-volatility.html. Dos escenarios de espera observada preparados: vencimiento de sesión y revocación confirmada antes del último chequeo, sin cambios financieros. No ejecutados. No garantiza revocación atómica posterior al chequeo ni comportamiento real de PostgREST/Auth. No instalar; revisar privilegios del propietario, aislamiento y alcance de despliegue.

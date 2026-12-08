@@ -58,6 +58,22 @@ begin
 end
 $function$;
 
+-- Draft private conversion-only recheck. Existing STABLE helper unchanged.
+CREATE FUNCTION mwd_pickup_private.has_live_conversion_session_now_v1()
+RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path TO '' AS $fresh$
+DECLARE u uuid:=auth.uid(); j jsonb:=auth.jwt(); sid text;
+BEGIN
+ IF current_setting('transaction_isolation') NOT IN ('read committed','read uncommitted')
+ OR u IS NULL OR j->>'role' IS DISTINCT FROM 'authenticated'
+ OR j->>'is_anonymous' IS DISTINCT FROM 'false' THEN RETURN false; END IF;
+ sid:=j->>'session_id';
+ IF sid IS NULL OR sid !~ '^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$' THEN RETURN false; END IF;
+ RETURN EXISTS(SELECT 1 FROM auth.sessions s JOIN auth.users a ON a.id=s.user_id
+ WHERE s.id=sid::uuid AND s.user_id=u AND (s.not_after IS NULL OR s.not_after>clock_timestamp())
+ AND a.is_anonymous IS FALSE AND a.deleted_at IS NULL AND (a.banned_until IS NULL OR a.banned_until<=clock_timestamp()));
+END $fresh$;
+REVOKE ALL ON FUNCTION mwd_pickup_private.has_live_conversion_session_now_v1() FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION public.mwd_conversion_confirm_demo(p_quote_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -78,6 +94,9 @@ begin
   select * into v_quote from mwd_swap_private.demo_quotes q
     where q.id=p_quote_id and q.user_id=v_user for update;
   if not found then raise exception 'Cotización no disponible' using errcode='22023'; end if;
+  if not mwd_pickup_private.has_live_conversion_session_now_v1() then
+    raise exception 'Inicia sesión' using errcode='42501';
+  end if;
   if v_quote.status='executed' then
     select id into v_conversion_id from mwd_swap_private.demo_conversions
       where quote_id=p_quote_id and user_id=v_user;
@@ -116,7 +135,7 @@ begin
   end if;
 
   -- Recheck after all blocking balance locks, immediately before the debit.
-  if not mwd_pickup_private.has_live_reservation_session_v1() then
+  if not mwd_pickup_private.has_live_conversion_session_now_v1() then
     raise exception 'Inicia sesión' using errcode='42501';
   end if;
   if v_quote.expires_at<=clock_timestamp() then
