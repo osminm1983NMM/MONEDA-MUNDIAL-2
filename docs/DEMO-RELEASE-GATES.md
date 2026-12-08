@@ -1,6 +1,22 @@
 # Cierre técnico DEMO — Android
 
-## Estado vigente — 3 de diciembre de 2026
+## Prioridad de cierre — 8 de diciembre de 2026
+
+Esta actualización prevalece sobre los estados operativos anteriores, sin invalidar las evidencias históricas. **DEMO no cerrada.** No añadir nuevos candidatos salvo defecto concreto o requisito indispensable de aceptación.
+
+| Puerta | Estado y siguiente acción |
+| --- | --- |
+| Android | Candidata nueva congelada `aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e`; [artefacto final](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917/artifacts/15805906747), no vencido al consultar, fecha de expiración 2026-12-11T03:28:50Z. Conservar el ZIP exacto y verificado en custodia privada si aún no se ha hecho; no recompilar por rutina. |
+| Respaldo histórico | Copia local de 199996 bytes registrada en sesión del operador; intento de descifrado cancelado por frase olvidada. Conservar todas las copias. No confundir reconocimiento del cifrado con descifrado válido. |
+| Recuperación vigente | Pendiente: exportación actualizada y restauración compatible privada. PostgreSQL 17.12 y extensiones observadas en servidor temporal, no acreditación de destino persistente. [Procedimiento](DEMO-RECOVERY-RUNBOOK-20261202.md). |
+| Comparación | Conservar evidencia histórica de 42 tablas; exigir recuperación integral, contrato v4 y 31 controles suplementarios. El [comparador gestionado nuevo](../scripts/compare-demo-managed-recovery-review.py) y su suite sintética están preparados, no validados; no sustituyen pruebas funcionales. |
+| Refuerzos financieros | [Siete propuestas separadas](verification/demo-fresh-financial-integration-20261208.md) y manifiesto de ocho archivos fijados. Sin integración, ejecución ni autorización de despliegue. La revisión de sesiones concurrentes conserva una limitación de revocación después de la última comprobación. |
+| Aceptación física | Mantener la evidencia anterior; segunda cuenta, LAB y fallo de verificación de sesión pendientes. Solo con autorización del titular. |
+| Comercio y dinero real | Tres pagos históricos sin vínculo acreditado; no inferir conciliación. Módulo de recibos desactivado y ningún dinero real autorizado. |
+
+Siguiente bloque sustancial: estación privada y nuevo respaldo consistente. Las pruebas ya aprobadas no se repiten por rutina. Las nuevas propuestas no pueden declararse aprobadas sin sus propias validaciones autorizadas. Este registro no ejecuta pruebas, SQL ni compilaciones, ni autoriza fusiones o despliegue.
+
+## Estado vigente — 3 de diciembre de 2026 (histórico; ver actualización superior)
 
 Esta sección reemplaza los estados históricos contradictorios de este documento. No es autorización de despliegue.
 
