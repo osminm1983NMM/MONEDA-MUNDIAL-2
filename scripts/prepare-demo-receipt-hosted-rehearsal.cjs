@@ -37,6 +37,20 @@ INSERT INTO public.mwd_payment_requests(id,merchant_user_id,amount_cents)
        ('40000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000002',1000);
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',true);
 SELECT set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"10000000-0000-4000-8000-000000000001"}',true);
+-- Reserve 9,500 out of 10,000 cents, leaving only 500 available.
+SELECT mwd_pickup_private.reserve_mwd_demo_v1('00000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',9500);
+SET LOCAL ROLE authenticated;
+DO $reserved$
+BEGIN
+ BEGIN
+  PERFORM public.mwd_pay_merchant_demo('40000000-0000-4000-8000-000000000001');
+  RAISE EXCEPTION 'RESERVED_BALANCE_SPENT';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM <> 'Saldo ficticio disponible insuficiente' THEN RAISE; END IF;
+ END;
+END $reserved$;
+RESET ROLE;
+SELECT mwd_pickup_private.release_mwd_demo_v1(user_id,id,'cancelled') FROM mwd_pickup_private.demo_mwd_reservations;
 SET LOCAL ROLE authenticated;
 DO $checks$
 BEGIN
@@ -60,10 +74,30 @@ BEGIN
  THEN RAISE EXCEPTION 'VERIFIED_RECEIPT_COUNT_INVALID'; END IF;
 END $checks$;
 RESET ROLE;
+-- A revoked session must not be able to recover or settle a payment.
+DELETE FROM auth.sessions WHERE id='10000000-0000-4000-8000-000000000001';
+SET LOCAL ROLE authenticated;
+DO $revoked$
+BEGIN
+ BEGIN
+  PERFORM public.mwd_pay_merchant_demo('40000000-0000-4000-8000-000000000001');
+  RAISE EXCEPTION 'REVOKED_RETRY_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+  PERFORM public.mwd_history_receipts_v2_demo();
+  RAISE EXCEPTION 'REVOKED_HISTORY_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $revoked$;
+RESET ROLE;
 DO $invariants$
 BEGIN
  IF (SELECT count(*) FROM mwd_finance_private.demo_merchant_settlements) <> 1
  OR (SELECT count(*) FROM public.mwd_operations) <> 3
+ OR (SELECT balance_cents FROM public.mwd_wallets WHERE account_code='TEST-1') <> 8000
+ OR (SELECT balance_cents FROM public.mwd_wallets WHERE account_code='TEST-2') <> 12000
+ OR EXISTS(SELECT 1 FROM public.mwd_wallets WHERE reserved_cents<>0)
  OR (SELECT status FROM public.mwd_payment_requests WHERE id='40000000-0000-4000-8000-000000000002') <> 'pending'
  THEN RAISE EXCEPTION 'UNEXPECTED_FINANCIAL_STATE'; END IF;
 END $invariants$;
