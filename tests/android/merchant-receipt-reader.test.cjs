@@ -49,3 +49,14 @@ test('honors deployed operation shape and integer-cent bounds',()=>{
  for(const amount_cents of [1,100000000])assert.equal(parseReceiptHistory([{...row,amount_cents}],A)[0].amount_cents,amount_cents);
  assert.equal(parseReceiptHistory([{...row,kind:'contribution',destination_user_id:null}],A)[0].kind,'contribution');
 });
+
+// Prepared regression coverage; execution requires the approved test block.
+test('UUID comparisons are case-insensitive; reject disguised self-transfers',()=>{
+ const lower='aaaaaaaa-0000-4000-8000-000000000001';
+ const upper=lower.toUpperCase();
+ const valid={...row,source_user_id:upper,destination_user_id:B};
+ assert.equal(receiptLabel(parseReceiptHistory([valid],lower)[0],lower),'Transferencia enviada');
+ assert.throws(()=>parseReceiptHistory([{...valid,destination_user_id:lower}],lower),/RECEIPT_HISTORY_INVALID/);
+ assert.throws(()=>receiptLabel({...row,source_user_id:B,destination_user_id:C},A),/RECEIPT_HISTORY_INVALID/);
+ assert.throws(()=>receiptLabel({...row,kind:'contribution',destination_user_id:null,receipt_status:'merchant_verified'},A),/RECEIPT_HISTORY_INVALID/);
+});
