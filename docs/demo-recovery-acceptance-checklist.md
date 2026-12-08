@@ -55,3 +55,18 @@ arguments. Matching results remain supplemental, not proof of full recovery.
 
 No command in this document authorizes execution, production changes, release
 of real money, deletion of backups or promotion of an APK.
+
+## Managed Auth/Storage table data — additional review candidate, 2026-12-08
+
+The existing 31-control comparator remains mandatory. A separate [managed-data comparison candidate](../scripts/compare-demo-managed-recovery-review.py) adds row counts and aggregate digests for auth/storage tables, independently identified PostgreSQL 17 clusters and exact reviewed SQL identity. It does not return individual rows. Keep the private output outside Git and cloud tools. The scan rejects tables above 10,000 rows, unsupported foreign tables and incomplete results. It does not recover external Storage files, Vault, service configuration, sequences or demonstrate functional Auth.
+
+Prepared [synthetic regression suite](../tests/financial/demo-managed-recovery-review.py), not executed. With explicit authorization, validate this candidate first on disposable fixtures. Before any real use, independently review its SQL and capture provenance, confirm common recovery point and keep an independently protected source capture. Never replace a prior capture. Only after isolated validation and approval, on the private workstation:
+
+```sh
+python3 scripts/compare-demo-managed-recovery-review.py capture source "$RECOVERY_POINT" "$PRIVATE_DIR/managed-source.json"
+# After authorized isolated restore, before functional tests change data:
+python3 scripts/compare-demo-managed-recovery-review.py capture isolated_restore "$RECOVERY_POINT" "$PRIVATE_DIR/managed-restored.json"
+python3 scripts/compare-demo-managed-recovery-review.py compare "$PRIVATE_DIR/managed-source.json" "$PRIVATE_DIR/managed-restored.json"
+```
+
+A comparison match is supplemental evidence only. A mismatch or missing capture blocks the managed-data gate; do not weaken it to obtain a pass. Previous partial restoration of 42 application tables remains historical evidence, not a full recovery. Current work has not accessed the private computer, run tests or executed SQL.
