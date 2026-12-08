@@ -74,6 +74,28 @@ BEGIN
  THEN RAISE EXCEPTION 'VERIFIED_RECEIPT_COUNT_INVALID'; END IF;
 END $checks$;
 RESET ROLE;
+-- A NULL session authorization decision must fail closed, including reads and paid retries.
+-- Override only inside the disposable rollback-only rehearsal, then restore the exact body.
+SAVEPOINT null_session_check;
+CREATE OR REPLACE FUNCTION mwd_pickup_private.has_live_reservation_session_v1()
+ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS 'SELECT NULL::boolean';
+SET LOCAL ROLE authenticated;
+DO $null_session$
+BEGIN
+ BEGIN
+  PERFORM public.mwd_pay_merchant_demo('40000000-0000-4000-8000-000000000001');
+  RAISE EXCEPTION 'NULL_SESSION_RETRY_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+  PERFORM public.mwd_history_receipts_v2_demo();
+  RAISE EXCEPTION 'NULL_SESSION_HISTORY_ACCEPTED';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END $null_session$;
+RESET ROLE;
+ROLLBACK TO SAVEPOINT null_session_check;
+RELEASE SAVEPOINT null_session_check;
 -- A revoked session must not be able to recover or settle a payment.
 DELETE FROM auth.sessions WHERE id='10000000-0000-4000-8000-000000000001';
 SET LOCAL ROLE authenticated;
