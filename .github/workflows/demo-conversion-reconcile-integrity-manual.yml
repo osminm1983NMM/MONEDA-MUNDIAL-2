@@ -1,0 +1,104 @@
+name: DEMO conversion reconciliation integrity (manual only)
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Exact reviewed commit SHA
+        required: true
+        type: string
+      authorization:
+        description: RECONCILE_SYNTHETIC_ONLY after explicit approval
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require authorized branch and revision
+        env:
+          AUTHORIZATION: ${{ inputs.authorization }}
+          REVIEWED_REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF" = refs/heads/draft/conversion-reconcile-integrity-20261209
+          test "$AUTHORIZATION" = RECONCILE_SYNTHETIC_ONLY
+          [[ "$REVIEWED_REVISION" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_REVISION" = "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact reviewed file scope and inputs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=936851c9de52fc63434ec2e481cd539717e7c49c
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --name-only "$base" HEAD > "$RUNNER_TEMP/changes.txt"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          expected = {".github/workflows/demo-conversion-reconcile-integrity-manual.yml",
+                      "scripts/proposals/demo-conversion-reconcile-integrity-review.sql",
+                      "tests/financial/fixtures/demo-conversion-reconcile-integrity.sql",
+                      "tests/financial/prepare-demo-conversion-reconcile-integrity.cjs"}
+          actual = set(Path(os.environ["RUNNER_TEMP"], "changes.txt").read_text().splitlines())
+          if actual != expected:
+              raise SystemExit("Unreviewed change scope")
+          PY
+          test "$(git hash-object scripts/proposals/demo-conversion-reconcile-integrity-review.sql)" = ca57ea92ac3bc3f701048fdcb75708c9075657c3
+          test "$(git hash-object tests/financial/fixtures/demo-conversion-reconcile-integrity.sql)" = 4f8892345c2620ed7c27c7183d81974488c55ee7
+          test "$(git hash-object tests/financial/prepare-demo-conversion-reconcile-integrity.cjs)" = c8289fbf037cb503a0bb43aeba877f63d986e608
+  isolated-rehearsal:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_conversion_reconcile_integrity_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_conversion_reconcile_integrity_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rehearse in provisioned disposable service only
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+          MWD_RECONCILE_TEST_AUTHORIZATION: ${{ inputs.authorization }}
+        run: |
+          set -euo pipefail
+          [[ "$FIXTURE_CONTAINER" =~ ^[0-9a-f]{64}$ ]]
+          test "$MWD_RECONCILE_TEST_AUTHORIZATION" = RECONCILE_SYNTHETIC_ONLY
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object scripts/proposals/demo-conversion-reconcile-integrity-review.sql)" = ca57ea92ac3bc3f701048fdcb75708c9075657c3
+          test "$(git hash-object tests/financial/fixtures/demo-conversion-reconcile-integrity.sql)" = 4f8892345c2620ed7c27c7183d81974488c55ee7
+          test "$(git hash-object tests/financial/prepare-demo-conversion-reconcile-integrity.cjs)" = c8289fbf037cb503a0bb43aeba877f63d986e608
+          db=mwd_conversion_reconcile_integrity_fixture
+          docker exec -i "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$db" <<'SQL'
+          COMMENT ON DATABASE mwd_conversion_reconcile_integrity_fixture IS 'MWD_DISPOSABLE_RECONCILE_INTEGRITY_20261209';
+          SQL
+          node tests/financial/prepare-demo-conversion-reconcile-integrity.cjs > "$RUNNER_TEMP/reconcile.sql"
+          docker exec -i "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d "$db" < "$RUNNER_TEMP/reconcile.sql"
+          result=$(docker exec -i "$FIXTURE_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d "$db" <<'SQL'
+          SELECT NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname IN ('auth','mwd_pickup_private','mwd_swap_private'))
+             AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated','service_role'))
+             AND to_regprocedure('public.mwd_conversion_reconcile_demo(uuid)') IS NULL;
+          SQL
+          )
+          test "$result" = t
+          echo 'Rollback verified: synthetic roles, schemas and RPC absent.'
