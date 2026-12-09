@@ -21,6 +21,11 @@ INSERT INTO mwd_swap_private.demo_quotes VALUES
 INSERT INTO mwd_swap_private.demo_conversions SELECT id,id,user_id,from_asset,to_asset,amount_in_micro,amount_out_micro,fee_out_micro,stable_per_coin FROM mwd_swap_private.demo_quotes WHERE status='executed';
 INSERT INTO mwd_swap_private.demo_balances VALUES ('COIN',10000000),('STABLE',10000000);
 INSERT INTO mwd_swap_private.demo_journal VALUES (1,-1000000),(2,1000000);
+CREATE TEMP TABLE reconcile_snapshot AS
+ SELECT 'quotes' AS relation, jsonb_agg(to_jsonb(t) ORDER BY id) AS rows FROM mwd_swap_private.demo_quotes t
+ UNION ALL SELECT 'conversions',jsonb_agg(to_jsonb(t) ORDER BY id) FROM mwd_swap_private.demo_conversions t
+ UNION ALL SELECT 'balances',jsonb_agg(to_jsonb(t) ORDER BY asset_code) FROM mwd_swap_private.demo_balances t
+ UNION ALL SELECT 'journal',jsonb_agg(to_jsonb(t) ORDER BY id) FROM mwd_swap_private.demo_journal t;
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000001',true);
 SELECT set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"10000000-0000-4000-8000-000000000001"}',true);
 SET LOCAL ROLE authenticated;
@@ -56,6 +61,29 @@ BEGIN
  END LOOP;
  END LOOP;
 END $corruption$;
+-- Missing settlement and wrong settlement owner must also fail closed.
+DO $missing$
+DECLARE q uuid:='20000000-0000-4000-8000-000000000001';
+BEGIN
+ BEGIN
+ DELETE FROM mwd_swap_private.demo_conversions WHERE quote_id=q;
+ SET LOCAL ROLE authenticated;
+ PERFORM public.mwd_conversion_reconcile_demo(q);
+ RAISE EXCEPTION 'MISSING_SETTLEMENT_ACCEPTED';
+ EXCEPTION WHEN SQLSTATE '55000' THEN
+ IF SQLERRM<>'Conciliación pendiente de revisión' THEN RAISE; END IF;
+ END;
+ RESET ROLE;
+ BEGIN
+ UPDATE mwd_swap_private.demo_conversions SET user_id='00000000-0000-4000-8000-000000000002' WHERE quote_id=q;
+ SET LOCAL ROLE authenticated;
+ PERFORM public.mwd_conversion_reconcile_demo(q);
+ RAISE EXCEPTION 'FOREIGN_SETTLEMENT_ACCEPTED';
+ EXCEPTION WHEN SQLSTATE '55000' THEN
+ IF SQLERRM<>'Conciliación pendiente de revisión' THEN RAISE; END IF;
+ END;
+ RESET ROLE;
+END $missing$;
 -- Foreign account and revoked session.
 SELECT set_config('fixture.user_id','00000000-0000-4000-8000-000000000002',true);
 SELECT set_config('fixture.jwt','{"role":"authenticated","is_anonymous":false,"session_id":"10000000-0000-4000-8000-000000000002"}',true);
@@ -82,7 +110,17 @@ END $revoked$;
 RESET ROLE;
 DO $preserved$
 BEGIN
- IF (SELECT count(*) FROM mwd_swap_private.demo_conversions)<>2
+ IF EXISTS (
+ WITH actual AS (
+ SELECT 'quotes' AS relation, jsonb_agg(to_jsonb(t) ORDER BY id) AS rows FROM mwd_swap_private.demo_quotes t
+ UNION ALL SELECT 'conversions',jsonb_agg(to_jsonb(t) ORDER BY id) FROM mwd_swap_private.demo_conversions t
+ UNION ALL SELECT 'balances',jsonb_agg(to_jsonb(t) ORDER BY asset_code) FROM mwd_swap_private.demo_balances t
+ UNION ALL SELECT 'journal',jsonb_agg(to_jsonb(t) ORDER BY id) FROM mwd_swap_private.demo_journal t
+ )
+ SELECT 1 FROM actual a FULL JOIN reconcile_snapshot b USING(relation)
+ WHERE a.relation IS NULL OR b.relation IS NULL OR a.rows IS DISTINCT FROM b.rows
+ )
+ OR (SELECT count(*) FROM mwd_swap_private.demo_conversions)<>2
  OR (SELECT count(*) FROM mwd_swap_private.demo_quotes)<>4
  OR EXISTS(SELECT 1 FROM mwd_swap_private.demo_conversions c JOIN mwd_swap_private.demo_quotes q ON q.id=c.quote_id WHERE (c.from_asset,c.to_asset,c.amount_in_micro,c.amount_out_micro,c.fee_out_micro,c.stable_per_coin) IS DISTINCT FROM (q.from_asset,q.to_asset,q.amount_in_micro,q.amount_out_micro,q.fee_out_micro,q.stable_per_coin))
  OR (SELECT count(*) FROM mwd_swap_private.demo_balances WHERE balance_micro=10000000)<>2
