@@ -69,6 +69,9 @@ SQL
 behavior=scripts/tests/demo-integrated-session-behavior.sql
 [[ "$(git hash-object "$behavior")" == 22dd6306685be14dd42fc29cbc2ba5ea29638ae9 ]]
 cat "$behavior" >> "$tmp"
+writes=scripts/tests/demo-integrated-write-behavior.sql
+[[ "$(git hash-object "$writes")" == ac18c4d4fe1c73c956cf114d21c2aaefabc7be9e ]]
+cat "$writes" >> "$tmp"
 printf '%s\n' 'ROLLBACK;' >> "$tmp"
 check_fixture
 psql "${psql_args[@]}" -f "$tmp"
@@ -76,4 +79,4 @@ check_fixture
 # Confirm rollback of the proposed structural changes.
 restored="$(psql "${psql_args[@]}" -Atc "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND policyname='mwd_live_session_required') AND NOT has_function_privilege('authenticated','mwd_pickup_private.has_live_reservation_session_v1()','EXECUTE') AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relrowsecurity AND (n.nspname,c.relname) IN (('mwd_core','countries'),('mwd_core','country_currencies'),('mwd_core','currencies'),('mwd_core','payment_corridors'),('mwd_planning','requirements'))) AND md5(pg_get_functiondef('public.mwd_history_demo()'::regprocedure))='ffebc25f4a31ce7153b84a8bbbf14796' AND md5(pg_get_functiondef('public.mwd_quote_international_demo(text,bigint,text)'::regprocedure))='10ca7a495ebbb3fe54c44f1c9b7f0b88' AND md5(pg_get_functiondef('public.mwd_world_countries_demo()'::regprocedure))='9bd1d9b0b5ff5a3ba094346dc1d26049' THEN 'restored' ELSE 'reject' END")"
 [[ "$restored" == restored ]]
-echo 'Integrated structural and synthetic session checks completed; rollback confirmed. Hosted and Android acceptance remain separate.'
+echo 'Integrated structural, session and synthetic write checks completed; rollback confirmed. Hosted and Android acceptance remain separate.'
