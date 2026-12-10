@@ -13,11 +13,11 @@ let source = execFileSync(process.execPath,[renderer],{encoding:'utf8'});
 const changes = [
   [
     "  const [authLoading, setAuthLoading] = useState(true);",
-    "  const [authLoading, setAuthLoading] = useState(true);\n  const [initialLinkReady, setInitialLinkReady] = useState(false);\n  const initialLinkReadyRef = useRef(false);"
+    "  const [authLoading, setAuthLoading] = useState(true);\n  const [initialLinkReady, setInitialLinkReady] = useState(false);\n  const initialLinkReadyRef = useRef(false);\n  const [initialLinkFailed, setInitialLinkFailed] = useState(false);"
   ],
   [
     "    Linking.getInitialURL().then(url => {\n      if (active) void handleAuthUrl(url);\n    }).catch(error => {\n      if (active) message('Enlace de acceso', error.message || 'No se pudo abrir el enlace.');\n    });",
-    "    // Fail closed until the initial Android link has been processed.\n    Linking.getInitialURL().then(async url => {\n      if (!active) return;\n      await handleAuthUrl(url);\n      if (active) {\n        initialLinkReadyRef.current = true;\n        setInitialLinkReady(true);\n      }\n    }).catch(() => {\n      if (active) message('Enlace de acceso', 'No se pudo verificar el enlace inicial. Cierra y vuelve a abrir la aplicación.');\n    });"
+    "    // Fail closed until the initial Android link has been processed.\n    Linking.getInitialURL().then(async url => {\n      if (!active) return;\n      await handleAuthUrl(url);\n      if (active) {\n        initialLinkReadyRef.current = true;\n        setInitialLinkReady(true);\n      }\n    }).catch(() => {\n      if (active) {\n        initialLinkReadyRef.current = false;\n        setInitialLinkReady(false);\n        setInitialLinkFailed(true);\n      }\n    });"
   ],
   [
     "    if (!quarantineReady || recoveryQuarantine.isBlocked() || !userId || recoveryActorRef.current || !isCurrentUser(userId)) {",
@@ -37,7 +37,19 @@ const changes = [
   ],
   [
     "{authLoading || !quarantineReady || (session &&",
-    "{authLoading || !initialLinkReady || !quarantineReady || (session &&"
+    "{initialLinkFailed ? (<View style={styles.card}><Text style={styles.heading}>Acceso protegido</Text><Text style={styles.muted}>No se pudo verificar el enlace inicial. Cierra completamente la aplicación y vuelve a abrirla. Tus datos permanecen ocultos.</Text></View>) : authLoading || !initialLinkReady || !quarantineReady || (session &&"
+  ],
+  [
+    "      isCurrentUser: id => !!id && id === currentUserRef.current && id === authEventUserRef.current,",
+    "      isCurrentUser: id => initialLinkReadyRef.current && !recoveryQuarantine.isBlocked() && !!id && id === currentUserRef.current && id === authEventUserRef.current,"
+  ],
+  [
+    "    if (!isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;",
+    "    if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked() || !isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
+  ],
+  [
+    "      if (!isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;",
+    "      if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked() || !isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
   ]
 ];
 for (const [before,after] of changes) {
