@@ -11,7 +11,7 @@ cd "$root"
 fixture=scripts/tests/demo-integrated-session-fixture.sql
 runner=scripts/audit/run-demo-security-rehearsals.sh
 [[ "$(git hash-object "$fixture")" == 866690089b8710584f5a3b8045c5cd02be8c021b ]]
-[[ "$(git hash-object "$runner")" == 80ec42ff602cdb95a5af484c5509816ad5795e15 ]]
+[[ "$(git hash-object "$runner")" == 34e8697fb8c959c36fd4f71b4a07ee3b4f32aa36 ]]
 # Require local PostgreSQL server binaries, not just the client.
 bindir=/usr/lib/postgresql/17/bin
 for binary in initdb pg_ctl postgres psql; do
