@@ -102,6 +102,36 @@ for (const [begin, end, expected] of financialRanges) {
   if ((section.match(/\bisCurrentUser\(/g) || []).length !== expected) throw Error('Unexpected financial guard count');
   source = source.slice(0, start) + section.replace(/\bisCurrentUser\(/g, 'isFinancialSessionCurrent(') + source.slice(stop);
 }
+// Confirm that no auth actor appeared while the persistent marker was removed.
+// Do not change the pinned SDK or the prior APK. A failed recheck re-blocks
+// synchronously and attempts to restore the marker before returning.
+const resolutionBoundary = "      await recoveryQuarantine.resolve(generation, 'signed-out-no-session');";
+if (source.split(resolutionBoundary).length !== 3) throw Error('Unexpected recovery resolution count');
+source = source.split(resolutionBoundary).join([
+  "      await recoveryQuarantine.resolve(generation, 'signed-out-no-session');",
+  "      const verification = await supabase.auth.getSession().catch(() => null);",
+  "      if (!verification || verification.error || verification.data?.session !== null || authEventUserRef.current || generation !== recoveryQuarantine.currentRevision()) {",
+  "        setQuarantineBlocked(true);",
+  "        invalidateFinancialSession();",
+  "        recoveryActorRef.current = null;",
+  "        await recoveryQuarantine.begin();",
+  "        throw new Error('Recovery resolution no longer confirmed');",
+  "      }",
+].join('\n'));
+const gate = "const isFinancialSessionCurrent = id => financialStartupReadyRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);";
+if (source.split(gate).length !== 2) throw Error('Unexpected financial gate');
+source = source.replace(gate, gate.replace('&& !recoveryQuarantine', '&& !recoveryResolutionRef.current && !recoveryQuarantine'));
+const refBoundary = '  const financialStartupReadyRef = useRef(false);';
+if (source.split(refBoundary).length !== 2) throw Error('Unexpected financial startup ref');
+source = source.replace(refBoundary, refBoundary + '\n  const recoveryResolutionRef = useRef(false);');
+const resolutionStart = "      await recoveryQuarantine.resolve(generation, 'signed-out-no-session');";
+if (source.split(resolutionStart).length !== 3) throw Error('Unexpected resolution gate count');
+source = source.split(resolutionStart).join('      recoveryResolutionRef.current = true;\n' + resolutionStart);
+const resolutionEnd = '      setQuarantineBlocked(false);';
+if (source.split(resolutionEnd).length !== 3) throw Error('Unexpected resolution success count');
+source = source.split(resolutionEnd).join('      recoveryResolutionRef.current = false;\n' + resolutionEnd);
+// On failure leave the separate ref blocked until a successful safe exit.
+// Abrupt termination between marker removal and the recheck remains a limitation.
 // In-flight requests sent before invalidation may still commit server-side.
 // Existing idempotency/reference reconciliation remains necessary.
 // This is a client-side containment proposal, not server-side authorization.
