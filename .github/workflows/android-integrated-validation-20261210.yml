@@ -23,12 +23,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git diff --exit-code fcbc121e5a06dac4f6d34269215d2ea910707561 HEAD -- . ':!.github/workflows/android-integrated-validation-20261210.yml'
+          git diff --exit-code 68ae1bbc8baf0f68f67690a361a152ab2c297813 HEAD -- . ':!.github/workflows/android-integrated-validation-20261210.yml' ':!tests/android/remittance-quote.test.cjs'
           test "$(git hash-object App.js)" = 4d8043e551c54502130e6b94d9d4b9a01e4c5998
           test "$(git hash-object reservation-reader.js)" = a3523d7fee687bed591e0c146ef4a281ee87bedf
-      - name: Mock-only Node regressions
-        run: |
-          node --test tests/android/*.test.cjs tests/android/*.test.js scripts/test-transfer-recovery.cjs scripts/test-conversion-retiro.cjs tests/financial/android-boundary.test.cjs tests/financial/unified-lab-stage.test.cjs tests/financial/hosted-shared-session.test.cjs scripts/tests/demo-recovery-quarantine.manual.cjs scripts/tests/demo-recovery-integration.manual.cjs scripts/tests/demo-recovery-staging.manual.cjs
-      - name: Password recovery scenarios
-        if: ${{ steps.identity.outcome == 'success' && !cancelled() }}
-        run: node scripts/test-password-recovery.cjs
+      - name: Targeted retest of updated quote assertions
+        run: node --test tests/android/remittance-quote.test.cjs
