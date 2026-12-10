@@ -55,6 +55,58 @@ CREATE TABLE mwd_swap_private.demo_journal(conversion_id int,asset_code text,acc
 COMMIT;
 """
 
+# Synthetic positive controls only: the five finance views are modeled by
+# fixture tables. Their PASS does not certify the real view definitions.
+POSITIVE = """
+BEGIN;
+INSERT INTO public.mwd_wallets VALUES ('P');
+INSERT INTO mwd_finance_private.ledger_accounts VALUES
+(1,'MWD-DEMO-ISSUANCE-OPENING',NULL,'MWD','suspense'),
+(2,'MWD-DEMO-USER-P','P','MWD','customer_liability');
+INSERT INTO mwd_finance_private.ledger_transactions VALUES
+(1,'mwd-demo-opening:P','demo_opening','MWD','posted');
+INSERT INTO mwd_finance_private.ledger_entries VALUES
+(1,1,'debit',1000000),(1,2,'credit',1000000);
+INSERT INTO mwd_finance_private.demo_transfer_reconciliation_v1 VALUES (true,0);
+INSERT INTO mwd_finance_private.ledger_balance_check VALUES (100,100,2);
+INSERT INTO mwd_finance_private.demo_ledger_alerts_v1 VALUES ('ok');
+INSERT INTO mwd_finance_private.demo_wallet_opening_audit_v1 VALUES ('matches_configured_default',0);
+INSERT INTO mwd_finance_private.demo_wallet_reconciliation_v1 VALUES ('opening_balance_independently_verified');
+INSERT INTO mwd_swap_private.demo_quotes VALUES
+(1,'P','executed','COIN','STABLE',100,195,5,2),
+(2,'P','executed','STABLE','COIN',200,98,2,2);
+INSERT INTO mwd_swap_private.demo_conversions VALUES
+(1,1,'P','COIN','STABLE',100,195,5,2),
+(2,2,'P','STABLE','COIN',200,98,2,2);
+INSERT INTO mwd_swap_private.demo_journal VALUES
+(1,'COIN','user',-100),(1,'COIN','sandbox_pool',100),
+(1,'STABLE','sandbox_pool',-195),(1,'STABLE','user',195),
+(2,'STABLE','user',-200),(2,'STABLE','sandbox_pool',200),
+(2,'COIN','sandbox_pool',-98),(2,'COIN','user',98);
+COMMIT;
+"""
+
+CLEAR_POSITIVE = """
+BEGIN;
+DO $guard$
+BEGIN
+ IF current_database() <> 'mwd_accounting_audit_fixture'
+ OR current_setting('server_version_num')::int/10000 <> 17
+ OR inet_server_addr() IS NOT NULL
+ OR shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()), 'pg_database')
+ IS DISTINCT FROM 'MWD_DISPOSABLE_ACCOUNTING_AUDIT_20261210'
+ OR EXISTS (SELECT 1 FROM pg_namespace WHERE nspname IN ('auth','storage'))
+ THEN RAISE EXCEPTION 'DISPOSABLE_FIXTURE_REQUIRED'; END IF;
+END $guard$;
+TRUNCATE public.mwd_wallets,
+mwd_finance_private.ledger_accounts,mwd_finance_private.ledger_transactions,
+mwd_finance_private.ledger_entries,mwd_finance_private.demo_transfer_reconciliation_v1,
+mwd_finance_private.ledger_balance_check,mwd_finance_private.demo_ledger_alerts_v1,
+mwd_finance_private.demo_wallet_opening_audit_v1,mwd_finance_private.demo_wallet_reconciliation_v1,
+mwd_swap_private.demo_quotes,mwd_swap_private.demo_conversions,mwd_swap_private.demo_journal;
+COMMIT;
+"""
+
 DATA = """
 BEGIN;
 INSERT INTO public.mwd_wallets VALUES ('A'),('B'),('C'),('D');
@@ -213,6 +265,16 @@ def run_fixture():
     ]
     require(psql(path=accounting), [f"{c}|0|0|NO_EVIDENCE" for c in controls], "empty accounting")
     require(psql(path=opening), ["wallets|0|0|0|0", "opening_transactions|0|0|0|0"], "empty opening")
+    if CONTAINER is not None:
+        psql(sql=POSITIVE)
+        positive_expected = []
+        for control in controls:
+            inspected = 8 if control == "conversion_journal_reference" else (2 if control.startswith("conversion_") else 1)
+            positive_expected.append(f"{control}|{inspected}|0|PASS")
+        require(psql(path=accounting), positive_expected, "positive accounting")
+        require(psql(path=opening), ["wallets|1|0|0|1", "opening_transactions|1|0|0|0"], "positive opening")
+        psql(sql=CLEAR_POSITIVE)
+        require(psql(path=accounting), [f"{c}|0|0|NO_EVIDENCE" for c in controls], "reset synthetic fixture")
     psql(sql=DATA)
     require(psql(path=opening), ["wallets|4|1|2|1", "opening_transactions|5|0|1|0"], "opening classifications")
     expected = [
