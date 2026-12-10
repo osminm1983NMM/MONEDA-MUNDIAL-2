@@ -13,7 +13,12 @@ unset PGSERVICE PGSERVICEFILE PGOPTIONS PGHOSTADDR PGPASSWORD PGDATABASE PGHOST 
 umask 077
 export PGCONNECT_TIMEOUT=5
 db=mwd_rls_fixture
-socket=/var/run/postgresql
+# Only a private socket from the disposable-cluster launcher is accepted.
+socket="${MWD_FIXTURE_SOCKET:-}"
+[[ "$socket" =~ ^/tmp/mwd-security\.[a-zA-Z0-9]+/socket$ ]]
+[[ -d "$socket" && -O "$socket" && ! -L "$socket" ]]
+[[ -O "${socket%/socket}" && ! -L "${socket%/socket}" ]]
+[[ "$(stat -c '%a' "${socket%/socket}")" == 700 ]]
 # Pin exactly the reviewed files; fail closed if either is edited.
 read_proposal=scripts/proposals/demo-read-session-guard-rehearsal.sql
 rls_proposal=scripts/proposals/demo-private-catalog-rls-rehearsal.sql
@@ -21,7 +26,7 @@ direct_proposal=scripts/proposals/demo-direct-table-session-rls-rehearsal.sql
 [[ "$(git hash-object "$read_proposal")" == 7d79779ea2948ae5978f3ec7d88893b63fe271cf ]]
 [[ "$(git hash-object "$rls_proposal")" == b3634a9b366288a8fb51a7f1d1ee696e66de4a85 ]]
 [[ "$(git hash-object "$direct_proposal")" == 0ce3ea969c26e72f203b045da6e4fc7453e75813 ]]
-psql_args=(-X --no-password --host="$socket" --port=5432 --dbname="$db" -v ON_ERROR_STOP=1)
+psql_args=(-X --no-password --host="$socket" --port=5432 --username=postgres --dbname="$db" -v ON_ERROR_STOP=1)
 check_fixture() {
   local marker
   marker="$(psql "${psql_args[@]}" -Atc "SELECT CASE WHEN current_database()='mwd_rls_fixture' AND inet_server_addr() IS NULL AND shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')='MWD_DISPOSABLE_RLS_FIXTURE_ONLY' THEN 'approved-local-fixture' ELSE 'reject' END")"
