@@ -45,7 +45,8 @@ jobs:
           [[ "$APPROVED_REVISION" =~ ^[0-9a-f]{40}$ ]]
           test "$APPROVED_REVISION" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git hash-object App.js)" = 8ee2c12b04728f2fdff1f2be79eedd586ca62d86
+          test "$(git hash-object App.js)" = 4d8043e551c54502130e6b94d9d4b9a01e4c5998
+          test "$(git hash-object reservation-reader.js)" = a3523d7fee687bed591e0c146ef4a281ee87bedf
           test "$(git hash-object recovery-quarantine.js)" = 195a64bffb8d55e1ce3888068841766da930c864
           test "$(git hash-object scripts/stage-unified-lab.cjs)" = 3220b8c450ac5b2e0914b7ae9c4cb3a783293def
           test "$(git hash-object app.json)" = ca7d5498f8e7831f4553074f6a8683d57881fb9c

@@ -19,10 +19,10 @@ const root=path.resolve(__dirname,'../..');
 // Dependency trial 48569271584: exact audited manifest and lock; native build remains required.
 // Integrated recovery draft: candidate-only source pins. No passing CI or APK certification.
 const expected={
-  "App.js": "8ee2c12b04728f2fdff1f2be79eedd586ca62d86",
+  "App.js": "4d8043e551c54502130e6b94d9d4b9a01e4c5998",
   "recovery-quarantine.js": "195a64bffb8d55e1ce3888068841766da930c864",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
-  "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
+  "reservation-reader.js": "a3523d7fee687bed591e0c146ef4a281ee87bedf",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
   "reservation-writer.js": "ca9d7e3773f4a43030fdaca96080078700769949",
   "wallet-availability.js": "fb1b1e47e3e434f288e55bcd8e00c84225aabfde",

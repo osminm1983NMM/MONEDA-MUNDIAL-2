@@ -3,14 +3,15 @@
 // Do not pass the LAB client, privileged credentials or enable writes here.
 const {parseWallet,parseList}=require('./reservation-response');
 const {createQuoteReader}=require('./remittance-quote');
-function createReservationReader({client,enabled=false,isCurrentUser,getSessionRevision=()=>0,timeoutMs=15000}){
- if(!client||typeof isCurrentUser!=='function'||typeof getSessionRevision!=='function')throw Error('Invalid reservation reader');
+function createReservationReader({client,enabled=false,isCurrentUser,getSessionRevision=()=>0,getPrivacySnapshot=()=>null,timeoutMs=15000}){
+ if(!client||typeof isCurrentUser!=='function'||typeof getSessionRevision!=='function'||typeof getPrivacySnapshot!=='function')throw Error('Invalid reservation reader');
  const withDeadline=createQuoteReader(2);
  async function read(actorId,name,args,parse,signal){
   if(enabled!==true)throw Error('RESERVATIONS_DISABLED');
   if(!actorId||!isCurrentUser(actorId))throw Error('RESERVATION_SESSION_CHANGED');
   const revision=getSessionRevision();
-  const sameSession=()=>isCurrentUser(actorId)&&getSessionRevision()===revision;
+  const privacy=getPrivacySnapshot();
+  const sameSession=()=>isCurrentUser(actorId)&&getSessionRevision()===revision&&getPrivacySnapshot()===privacy;
   return withDeadline(async transportSignal=>{
    const before=await client.auth.getSession();
    const session=before?.data?.session;
@@ -33,9 +34,10 @@ function createReservationReader({client,enabled=false,isCurrentUser,getSessionR
   },
   async snapshot(actorId,signal){
    const revision=getSessionRevision();
+   const privacy=getPrivacySnapshot();
    const limit=50;
    const [wallet,items]=await Promise.all([api.wallet(actorId,signal),api.list(actorId,{limit},signal)]);
-   if(signal?.aborted||!isCurrentUser(actorId)||getSessionRevision()!==revision)throw Error('RESERVATION_SESSION_CHANGED');
+   if(signal?.aborted||!isCurrentUser(actorId)||getSessionRevision()!==revision||getPrivacySnapshot()!==privacy)throw Error('RESERVATION_SESSION_CHANGED');
    const held=items.reduce((sum,item)=>sum+(item.status==='held'?item.amount:0),0);
    // A full page may omit older holds. A short first page must reconcile exactly.
    // Separate RPCs are not an atomic database snapshot; fail closed on visible conflicts.

@@ -300,8 +300,9 @@ export default function App() {
   if (reservationReaderRef.current === null) {
     reservationReaderRef.current = createReservationReader({
       client: supabase, enabled: DEMO_RESERVATION_READ_ENABLED,
-      isCurrentUser: id => isFinancialUser(id),
+      isCurrentUser: id => isFinancialUser(id) && !accountPrivacyRef.current.blocked,
       getSessionRevision: () => reservationSessionRevisionRef.current,
+      getPrivacySnapshot: () => accountPrivacyRef.current,
     });
   }
   // Las confirmaciones nativas pueden quedar abiertas después de cambiar de sesión.

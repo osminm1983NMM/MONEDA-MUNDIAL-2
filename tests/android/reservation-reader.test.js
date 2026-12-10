@@ -72,3 +72,15 @@ test('empty consistent snapshot and cancellation',async()=>{
  const f=snapshotFixture(0,[]);assert.deepEqual((await f.reader.snapshot('A')).items,[]);
  const c=new AbortController();c.abort();await assert.rejects(f.reader.snapshot('A',c.signal),/CANCELLED|SESSION_CHANGED/);
 });
+
+// A failed account verification followed by a fresh verification does not revive old reads.
+test('privacy snapshot replacement rejects a delayed reservation response',async()=>{
+ const f=fixture();let privacy={blocked:false};
+ const r=createReservationReader({...f,enabled:true,timeoutMs:200,
+  isCurrentUser:id=>f.isCurrentUser(id)&&!privacy.blocked,getPrivacySnapshot:()=>privacy});
+ f.onReturn(()=>{privacy={blocked:true};privacy={blocked:false};});
+ await assert.rejects(r.wallet('A'),/SESSION_CHANGED/);
+ f.onReturn(()=>{});assert.equal((await r.wallet('A')).available,7000);
+ privacy={blocked:true};const calls=f.calls.length;
+ await assert.rejects(r.wallet('A'),/SESSION_CHANGED/);assert.equal(f.calls.length,calls);
+});

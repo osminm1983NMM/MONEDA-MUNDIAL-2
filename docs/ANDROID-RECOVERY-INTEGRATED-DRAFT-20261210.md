@@ -29,3 +29,7 @@ Adaptados diez archivos de controles de cuenta, reservas, transferencias, retiro
 ## Cierre del control de integridad de fuentes
 
 Se actualizaron exclusivamente las huellas de App.js y staging y se añadió recovery-quarantine.js al inventario estricto de raíz y a los casos de rechazo de alteraciones. Se compararon estáticamente los inventarios y los hashes de Git de los archivos de raíz, módulos móviles unificados y artefactos financieros alojados con la revisión `a4630b0caf288afcdfad44b29ccd803d029ae08f`; coinciden con el inventario propuesto. No se ejecutó el ensayo ni CI. No se repinaron artefactos financieros ni se aprobó un APK. Siguiente condición de salida: autorización y ejecución de la validación aislada de la candidata; no confundir la comparación de inventario con pruebas funcionales.
+
+## Cierre de privacidad en consultas de reservas
+
+La lectura de reservas ahora exige privacidad verificada y conserva la identidad del objeto de privacidad durante cada consulta y durante la conciliación de saldo/listado. Un bloqueo seguido por una nueva verificación no reactiva una respuesta antigua. Se añadió un caso de regresión sin ejecutarlo. Huellas de App.js (4d8043e551c54502130e6b94d9d4b9a01e4c5998) y reservation-reader.js (a3523d7fee687bed591e0c146ef4a281ee87bedf) actualizadas únicamente para la candidata. La plantilla de compilación sigue inactiva. Se contrastaron los seis nombres RPC del adaptador propietario con PartnerRegistryScreen.js: coinciden; no se ampliaron permisos. No hay validación funcional nueva.
