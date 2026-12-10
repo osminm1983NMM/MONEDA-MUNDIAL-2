@@ -1,0 +1,28 @@
+name: Authorized DEMO PostgreSQL differential validation retry
+on:
+  push:
+    branches: [docs/demo-reconciliation-20261210]
+    paths: ['.github/workflows/demo-postgres-differential-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  postgres-isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Ensure PostgreSQL 17 from official signed PGDG packages
+        run: |
+          set -euo pipefail
+          if ! test -x /usr/lib/postgresql/17/bin/initdb; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-common curl ca-certificates
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get update
+            sudo apt-get install -y postgresql-17
+          fi
+          /usr/lib/postgresql/17/bin/postgres --version
+      - name: Run only new synthetic database checks
+        run: bash scripts/audit/launch-demo-disposable-security-rehearsal.sh --authorized-disposable-only
