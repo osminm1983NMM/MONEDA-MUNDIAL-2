@@ -4,7 +4,10 @@
 Provision a NEW disposable local database named mwd_accounting_audit_fixture,
 with database comment MWD_DISPOSABLE_ACCOUNTING_AUDIT_20261210.
 Never use a hosted instance. Leaves synthetic fixture in the disposable database.
-Requires psql on PATH and a local Unix socket at /var/run/postgresql.
+Default: psql on PATH and a local Unix socket at /var/run/postgresql.
+Optional: --docker-image postgres:17 uses an already installed official image,
+creates its own network-isolated container, and removes it and its anonymous volume.
+No image download, external database or host filesystem mount.
 Run only after explicit test authorization:
   python3 scripts/tests/demo-accounting-audit-differential.py --authorized
 """
@@ -12,6 +15,10 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+from contextlib import contextmanager
+import re
+import time
+import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 DATABASE = "mwd_accounting_audit_fixture"
@@ -105,7 +112,64 @@ COMMIT;
 """
 
 
+DOCKER = ["docker", "--host", "unix:///var/run/docker.sock"]
+CONTAINER = None
+
+
+def docker(*args, input_text=None, timeout=30):
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("DOCKER_", "PG"))}
+    return subprocess.run(DOCKER + list(args), input=input_text, text=True,
+                          capture_output=True, env=env, timeout=timeout, check=True).stdout
+
+
+@contextmanager
+def isolated_container(image):
+    global CONTAINER
+    if not re.fullmatch(r"postgres:17(?:\\.\\d+)?", image):
+        raise ValueError("Use a locally installed official PostgreSQL 17 image tag")
+    image_id = docker("image", "inspect", "--format", "{{.Id}}", image).strip()
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
+        raise ValueError("Unexpected local image identifier")
+    name = "mwd-accounting-" + uuid.uuid4().hex
+    container = docker("create", "--pull", "never", "--network", "none",
+                       "--name", name, "--env", "POSTGRES_HOST_AUTH_METHOD=trust",
+                       "--env", "POSTGRES_DB=" + DATABASE, image_id,
+                       "postgres", "-c", "listen_addresses=").strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", container):
+        raise ValueError("Unexpected container identifier; inspect local Docker")
+    try:
+        CONTAINER = container
+        docker("start", container)
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                # Wait for the final server, not the entrypoint's temporary init server.
+                if docker("exec", container, "cat", "/proc/1/comm").strip() == "postgres":
+                    docker("exec", container, "pg_isready", "-q", "-h",
+                           "/var/run/postgresql", "-U", "postgres", "-d", DATABASE)
+                    break
+            except subprocess.CalledProcessError:
+                pass
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Disposable PostgreSQL did not become ready")
+            time.sleep(1)
+        # This marker is created only in the container just provisioned here.
+        psql(sql="COMMENT ON DATABASE " + DATABASE + " IS '" + MARKER + "';")
+        yield
+    finally:
+        CONTAINER = None
+        docker("rm", "-f", "-v", container)
+
+
 def psql(*, sql=None, path=None):
+    if CONTAINER is not None:
+        source = path.read_text(encoding="utf-8") if path is not None else sql
+        return docker("exec", "-i", CONTAINER, "psql", "-X", "-w", "-qAt",
+                      "-F", "|", "-v", "ON_ERROR_STOP=1", "-h",
+                      "/var/run/postgresql", "-U", "postgres", "-d", DATABASE,
+                      input_text=source).splitlines()
+
     # Ignore libpq environment redirections and startup configuration.
     env = {k: v for k, v in os.environ.items() if not k.startswith("PG")}
     env["PGCONNECT_TIMEOUT"] = "5"
@@ -126,8 +190,18 @@ def require(actual, expected, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--authorized", action="store_true")
-    if not parser.parse_args().authorized:
+    parser.add_argument("--docker-image", help="Already installed official postgres:17 tag")
+    args = parser.parse_args()
+    if not args.authorized:
         parser.error("Explicit differential test authorization required")
+    if args.docker_image:
+        with isolated_container(args.docker_image):
+            run_fixture()
+    else:
+        run_fixture()
+
+
+def run_fixture():
     opening = ROOT / "scripts/audit/demo-opening-journal-evidence.sql"
     accounting = ROOT / "scripts/audit/demo-accounting-readiness.sql"
     psql(sql=SETUP)
