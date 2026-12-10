@@ -4,6 +4,16 @@
 -- other endpoints reject with 42501. Existing grants are unchanged by replacement.
 -- Mandatory rollback even on successful rehearsal; no commit in this file.
 BEGIN;
+SET LOCAL lock_timeout = '3s';
+SET LOCAL statement_timeout = '15s';
+DO $fixture_guard$
+BEGIN
+ IF current_database() <> 'mwd_rls_fixture'
+ OR shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')
+ IS DISTINCT FROM 'MWD_DISPOSABLE_RLS_FIXTURE_ONLY'
+ THEN RAISE EXCEPTION 'Disposable fixture required'; END IF;
+END
+$fixture_guard$;
 DO $baseline$
 BEGIN
   IF md5(pg_get_functiondef('public.mwd_history_demo()'::regprocedure)) IS DISTINCT FROM 'ffebc25f4a31ce7153b84a8bbbf14796' THEN
@@ -155,5 +165,7 @@ end $function$;
 
 -- Required future differential checks: valid/invalid/expired/revoked session,
 -- own history only, existing owner-only quote fields and unchanged country catalog.
--- Separately review direct RLS read paths; this does not change table policies.
+-- App.js refreshAccount uses direct table reads, not mwd_history_demo.
+-- This proposal does NOT protect those paths. Require separate RLS session
+-- enforcement and a differential review before declaring session closure.
 ROLLBACK;
