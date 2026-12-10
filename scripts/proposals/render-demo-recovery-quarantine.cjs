@@ -61,11 +61,11 @@ const changes = [
   ],
   [
     "      if (error) throw error;\n      recoveryActorRef.current = null;\n      invalidateFinancialSession();",
-    "      if (error) throw error;\n      await recoveryQuarantine.resolve(generation, 'password-updated');\n      if (!isCurrentUser(actorId) || recoveryActorRef.current !== actorId || authEventUserRef.current !== actorId) return;\n      recoveryActorRef.current = null;\n      setQuarantineBlocked(false);\n      invalidateFinancialSession();"
+    "      if (error) throw error;\n      // A successful password change does not turn a recovery session into\n      // a normal financial session. Force a fresh password sign-in.\n      const { error: signOutError } = await supabase.auth.signOut();\n      if (signOutError) throw signOutError;\n      const restored = await supabase.auth.getSession();\n      if (restored.error || restored.data.session || authEventUserRef.current) {\n        throw new Error('Sign-out not confirmed');\n      }\n      await recoveryQuarantine.resolve(generation, 'signed-out-no-session');\n      recoveryActorRef.current = null;\n      setPassword('');\n      setQuarantineBlocked(false);\n      invalidateFinancialSession();"
   ],
   [
     "  async function logout() {",
-    "  async function discardInterruptedRecovery() {\n    if (!recoveryQuarantine.isBlocked() || !beginAuthBusy()) return;\n    const generation = recoveryQuarantine.currentRevision();\n    try {\n      const before = await supabase.auth.getSession();\n      if (before.error) throw before.error;\n      if (before.data.session) {\n        const { error } = await supabase.auth.signOut();\n        if (error) throw error;\n      }\n      const after = await supabase.auth.getSession();\n      if (after.error || after.data.session) throw new Error('Session still present');\n      await recoveryQuarantine.resolve(generation, 'signed-out-no-session');\n      recoveryActorRef.current = null;\n      invalidateFinancialSession();\n      setNewPassword('');\n      setConfirmNewPassword('');\n      setPassword('');\n      setScreen('Inicio');\n      setQuarantineBlocked(false);\n    } catch {\n      message('Recuperación pendiente', 'No se pudo confirmar la salida segura. Reinténtalo sin borrar tus datos.');\n    } finally {\n      endAuthBusy();\n    }\n  }\n\n  async function logout() {"
+    "  async function discardInterruptedRecovery() {\n    if (!recoveryQuarantine.isBlocked() || !beginAuthBusy()) return;\n    const generation = recoveryQuarantine.currentRevision();\n    try {\n      const before = await supabase.auth.getSession();\n      if (before.error) throw before.error;\n      if (before.data.session) {\n        const { error } = await supabase.auth.signOut();\n        if (error) throw error;\n      }\n      const after = await supabase.auth.getSession();\n      if (after.error || after.data.session || authEventUserRef.current) throw new Error('Session still present');\n      await recoveryQuarantine.resolve(generation, 'signed-out-no-session');\n      recoveryActorRef.current = null;\n      invalidateFinancialSession();\n      setNewPassword('');\n      setConfirmNewPassword('');\n      setPassword('');\n      setScreen('Inicio');\n      setQuarantineBlocked(false);\n    } catch {\n      message('Recuperación pendiente', 'No se pudo confirmar la salida segura. Reinténtalo sin borrar tus datos.');\n    } finally {\n      endAuthBusy();\n    }\n  }\n\n  async function logout() {"
   ],
   [
     "    const actorId = userId;\n    if (!isCurrentUser(actorId) || !beginAuthBusy()) return;\n    try {\n      const { error } = await supabase.auth.signOut();",
@@ -74,6 +74,14 @@ const changes = [
   [
     "{authLoading || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ? <ActivityIndicator color=\"#4a8dff\" size=\"large\" /> : !session ? (",
     "{authLoading || !quarantineReady || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ? <ActivityIndicator color=\"#4a8dff\" size=\"large\" /> : quarantineBlocked && !(session && recoveryActorRef.current === userId && screen === 'CambiarContraseña') ? (\n          <View style={styles.card}>\n            <Text style={styles.heading}>Recuperación pendiente</Text>\n            <Text style={styles.muted}>Tus datos permanecen ocultos. Cierra la sesión de forma segura y solicita un nuevo enlace si lo necesitas.</Text>\n            <Btn title=\"Restablecer acceso seguro\" onPress={discardInterruptedRecovery} disabled={authBusy} />\n          </View>\n        ) : !session ? ("
+  ],
+  [
+    "      message('Contraseña actualizada', 'La contraseña se actualizó. Tu sesión actual sigue activa.');",
+    "      message('Contraseña actualizada', 'Inicia sesión nuevamente con tu contraseña nueva.');"
+  ],
+  [
+    "      if (isCurrentUser(actorId) && recoveryActorRef.current === actorId && authEventUserRef.current === actorId) {\n        message('Contraseña', 'No se pudo actualizar la contraseña. Revisa los requisitos e inténtalo nuevamente.');\n      }",
+    "      if (recoveryQuarantine.isBlocked()) {\n        recoveryActorRef.current = null;\n        setNewPassword('');\n        setConfirmNewPassword('');\n        setScreen('Inicio');\n        setQuarantineBlocked(true);\n        message('Recuperación pendiente', 'No se pudo confirmar todo el proceso. Restablece el acceso seguro antes de volver a iniciar sesión.');\n      }"
   ]
 ];
 let source = raw.toString('utf8');
