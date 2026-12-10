@@ -2,7 +2,9 @@
 -- Execute as a trusted database operator. Never expose this query as a client RPC.
 -- An empty dataset is not evidence of successful accounting.
 -- Opening balances must be verified independently before declaring reconciliation complete.
--- Quote matching checks recorded fields, not independent price validity or journal ownership.
+-- Quote matching checks recorded fields, not independent price validity.
+-- Exact postings follow the reviewed confirmation function: net output, user and sandbox_pool.
+-- The journal account_type does not independently identify an individual owner.
 -- No historical opening evidence is inferred from a configured default.
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '10s';
@@ -40,6 +42,23 @@ WITH checks AS (
  FROM mwd_swap_private.demo_conversions c
  LEFT JOIN mwd_swap_private.demo_journal j ON j.conversion_id=c.id GROUP BY c.id,c.from_asset,c.to_asset
  ) x
+ UNION ALL
+ SELECT 'conversion_journal_exact_postings', count(*), count(*) FILTER (WHERE NOT exact_postings)
+ FROM (
+ SELECT c.id, coalesce(c.amount_in_micro>0 AND c.amount_out_micro>0
+ AND c.from_asset<>c.to_asset AND count(j.conversion_id)=4
+ AND count(*) FILTER (WHERE j.asset_code=c.from_asset AND j.account_type='user'
+ AND j.delta_micro::numeric=-c.amount_in_micro::numeric)=1
+ AND count(*) FILTER (WHERE j.asset_code=c.from_asset AND j.account_type='sandbox_pool'
+ AND j.delta_micro::numeric=c.amount_in_micro::numeric)=1
+ AND count(*) FILTER (WHERE j.asset_code=c.to_asset AND j.account_type='sandbox_pool'
+ AND j.delta_micro::numeric=-c.amount_out_micro::numeric)=1
+ AND count(*) FILTER (WHERE j.asset_code=c.to_asset AND j.account_type='user'
+ AND j.delta_micro::numeric=c.amount_out_micro::numeric)=1,false) AS exact_postings
+ FROM mwd_swap_private.demo_conversions c
+ LEFT JOIN mwd_swap_private.demo_journal j ON j.conversion_id=c.id
+ GROUP BY c.id,c.from_asset,c.to_asset,c.amount_in_micro,c.amount_out_micro
+ ) postings
  UNION ALL
  SELECT 'conversion_journal_reference', count(*), count(*) FILTER (
  WHERE j.conversion_id IS NULL OR c.id IS NULL)
