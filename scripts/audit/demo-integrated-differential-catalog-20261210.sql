@@ -25,11 +25,19 @@ WITH expected(module,signature,fingerprint,volatility,definer,auth_exec) AS (VAL
  ('helper','mwd_pickup_private.has_live_reservation_session_v1()','444c0074c04712edb97ae03cefafeb02','s',true,false),
  ('helper','mwd_swap_private.ensure_demo_balances(uuid)','3ffe36ccebb68e4bd87cbe4eb5d17366','v',false,false)
 
-), recognized(signature,observed_equivalent_md5) AS (VALUES
- ('public.mwd_conversion_reconcile_demo(uuid)','c5706832f1605337734349f5b109938f'),
- ('public.mwd_conversion_wallet_demo()','677459817bb8ba5386532be9a9c25878')
+), recognized(signature,observed_md5,classification) AS (VALUES
+ ('public.mwd_conversion_reconcile_demo(uuid)','c5706832f1605337734349f5b109938f','recognized_equivalent'),
+ ('public.mwd_conversion_wallet_demo()','677459817bb8ba5386532be9a9c25878','recognized_equivalent'),
+ ('public.mwd_agent_my_scope_demo()','bcd6253b056fff31c18b93ae6f57c2d5','recognized_equivalent'),
+ ('public.mwd_operation_status_demo(uuid)','fd5eb609aa52c5f42184efcb79b58b07','recognized_equivalent'),
+ ('public.mwd_pending_recipient_check_demo(uuid,text)','12afee4156524b6d9a83753f9cbbe5dc','recognized_equivalent'),
+ ('public.mwd_pickup_cancel_demo(uuid)','11addc85b40170dbb8a2a62a272ef747','recognized_equivalent'),
+ ('public.mwd_pickup_create_demo(text,bigint,uuid)','b649918222ed28ed9e6ffb96f8d780b2','recognized_equivalent'),
+ ('public.mwd_pickup_my_orders_demo()','1958ad6ebc4a181458f8f66a65a9a4fc','recognized_equivalent'),
+ ('public.mwd_cancel_payment_request_demo(uuid)','820c445f167fd01bd515d3bd514d8862','reviewed_sqlstate_difference'),
+ ('public.mwd_get_payment_request_demo(uuid)','587a2fac2325c34f250fe1364b2a7150','reviewed_sqlstate_difference')
 ), actual AS (
- SELECT e.module,e.signature,e.fingerprint,r.observed_equivalent_md5,
+ SELECT e.module,e.signature,e.fingerprint,r.observed_md5,r.classification,
  CASE WHEN p.prokind='f' THEN md5(pg_get_functiondef(p.oid)) END AS actual_md5,
  coalesce(p.prokind='f' AND p.provolatile::text=e.volatility AND p.prosecdef=e.definer
  AND p.proconfig=ARRAY['search_path=""']::text[]
@@ -42,7 +50,7 @@ WITH expected(module,signature,fingerprint,volatility,definer,auth_exec) AS (VAL
  SELECT module,signature,CASE
  WHEN actual_md5 IS NULL THEN 'missing_or_wrong_kind'
  WHEN NOT metadata_matches THEN 'metadata_mismatch'
- WHEN actual_md5=observed_equivalent_md5 THEN 'recognized_equivalent'
+ WHEN actual_md5=observed_md5 THEN classification
  WHEN actual_md5=fingerprint THEN 'historical_baseline'
  ELSE 'unreviewed_definition' END AS state
  FROM actual
@@ -73,8 +81,9 @@ SELECT jsonb_build_object(
  'private_tables_expected',10,
  'private_tables_matched',(SELECT count(*) FROM relations WHERE matches),
  'table_mismatches',(SELECT coalesce(jsonb_agg(signature ORDER BY signature),'[]'::jsonb) FROM relations WHERE NOT matches),
- 'all_catalog_entries_recognized', (SELECT count(*)=21 AND bool_and(state IN ('historical_baseline','recognized_equivalent')) FROM classified)
+ 'all_catalog_entries_recognized', (SELECT count(*)=21 AND bool_and(state IN ('historical_baseline','recognized_equivalent','reviewed_sqlstate_difference')) FROM classified)
  AND (SELECT count(*)=10 AND bool_and(matches) FROM relations),
+ 'candidate_equivalence_complete',(SELECT count(*)=21 AND bool_and(state='recognized_equivalent') FROM classified),
  'deployment_authorized',false,
  'recovery_verified',false,
  'commercial_settlement_covered',false);
