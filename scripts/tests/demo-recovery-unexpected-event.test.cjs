@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const renderer = path.resolve(__dirname, '../proposals/render-demo-recovery-unexpected-event.cjs');
 const raw = fs.readFileSync(renderer);
 assert.equal(crypto.createHash('sha1').update('blob ' + raw.length + '\0').update(raw).digest('hex'),
-  'f744ed3e0ed46eb7d09f5dc356359eeb8a03604e');
+  '7650c47cdf8594cb9122f3c7b982d34feb8cb728');
 const { createRecoveryQuarantine } = require('../proposals/demo-recovery-quarantine.cjs');
 const generated = execFileSync(process.execPath, [renderer], { encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024 });
 const start = '    const { data: { subscription } } = supabase.auth.onAuthStateChange(';
@@ -134,3 +134,29 @@ test('unmounted callback makes no state changes', async () => {
 // Scope: exact generated callback and actual marker helper with fake storage.
 // Does not prove SDK reachability/order, exchange execution, device persistence,
 // rendering, server authorization, or recovery after abrupt loss before writing.
+
+test('live financial gate denies access before startup and during recovery', () => {
+  const start = '  const isFinancialSessionCurrent = ';
+  assert.equal(generated.split(start).length, 2);
+  const expression = generated.slice(generated.indexOf(start) + start.length).split(';')[0];
+  const ready = { current: false }, actor = { current: null };
+  let blocked = false;
+  const gate = vm.runInNewContext(expression, {
+    financialStartupReadyRef: ready,
+    recoveryQuarantine: { isBlocked: () => blocked },
+    recoveryActorRef: actor,
+    isCurrentUser: id => id === 'synthetic-A',
+  });
+  assert.equal(gate('synthetic-A'), false);
+  ready.current = true;
+  assert.equal(gate('synthetic-A'), true);
+  assert.equal(gate('synthetic-B'), false);
+  blocked = true;
+  assert.equal(gate('synthetic-A'), false);
+  blocked = false;
+  actor.current = 'synthetic-A';
+  assert.equal(gate('synthetic-A'), false);
+  actor.current = null;
+  ready.current = false;
+  assert.equal(gate('synthetic-A'), false);
+});
