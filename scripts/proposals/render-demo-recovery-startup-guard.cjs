@@ -50,10 +50,44 @@ const changes = [
   [
     "      if (!isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;",
     "      if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked() || !isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
+  ],
+  [
+    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;",
+    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;\n  // Keep actor identity usable for password reset and logout; restrict financial work separately.\n  const isFinancialUser = id => initialLinkReadyRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);"
+  ],
+  [
+    "  async function requestPasswordReset() {\n    const cleanEmail",
+    "  async function requestPasswordReset() {\n    if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked()) return;\n    const cleanEmail"
+  ],
+  [
+    "  function navigate(to) {\n    setScreen(to);",
+    "  function navigate(to) {\n    if (!isFinancialUser(userId)) return;\n    setScreen(to);"
+  ],
+  [
+    "  function resumePendingOperation() {\n    const pending",
+    "  function resumePendingOperation() {\n    if (!isFinancialUser(userId)) return;\n    const pending"
+  ],
+  [
+    "  function resumePendingPickup() {\n    const pending",
+    "  function resumePendingPickup() {\n    if (!isFinancialUser(userId)) return;\n    const pending"
   ]
 ];
 for (const [before,after] of changes) {
   if (source.split(before).length !== 2) throw Error('Unexpected startup source boundary');
   source = source.replace(before,after);
+}
+// Apply the financial predicate to entry and late-response checks, but never to auth identity checks.
+const financialFunctions = ["refreshAccount","recoverPendingOperation","executeOperation","loadSwapWallet","requestSwapQuote","confirmSwap","recoverPendingPickup","createDemoPickup","loadPickupOrders","cancelDemoPickup"];
+for (const name of financialFunctions) {
+  const startMarker = '  async function ' + name + '(';
+  if (source.split(startMarker).length !== 2) throw Error('Unexpected financial function: ' + name);
+  const start = source.indexOf(startMarker);
+  const tail = source.slice(start + startMarker.length);
+  const next = tail.search(/\n  (?:async )?function [A-Za-z]/);
+  if (next < 0) throw Error('Missing financial function boundary: ' + name);
+  const end = start + startMarker.length + next;
+  const body = source.slice(start, end);
+  if (!body.includes('isCurrentUser(')) throw Error('Missing financial identity check: ' + name);
+  source = source.slice(0, start) + body.replace(/\bisCurrentUser\(/g, 'isFinancialUser(') + source.slice(end);
 }
 process.stdout.write(source);
