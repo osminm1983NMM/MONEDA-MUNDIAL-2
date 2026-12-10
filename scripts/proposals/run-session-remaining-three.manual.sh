@@ -21,19 +21,21 @@ image_id="$(docker image inspect postgres:17 --format '{{.Id}}')"
 printf 'source=%s\nimage=%s\n' "$(git rev-parse HEAD)" "$image_id"
 name="$(docker run --pull=never --detach --network none --env POSTGRES_PASSWORD=fixture-only --env POSTGRES_DB=mwd_joint_session_differential_fixture "$image_id")"
 [[ "$name" =~ ^[a-f0-9]{64}$ ]]
-trap 'docker rm -f "$name" >/dev/null' EXIT
+trap 'docker rm -fv "$name" >/dev/null' EXIT
 db=mwd_joint_session_differential_fixture
 for ((i=0;i<60;i++)); do
-  if docker exec "$name" pg_isready -q -h /var/run/postgresql -U postgres -d "$db"; then break; fi
+  if docker exec "$name" pg_isready -q -h 127.0.0.1 -U postgres -d "$db"; then break; fi
   sleep 1
 done
-docker exec "$name" pg_isready -q -h /var/run/postgresql -U postgres -d "$db"
+docker exec "$name" pg_isready -q -h 127.0.0.1 -U postgres -d "$db"
 docker exec "$name" psql -X -U postgres -d "$db" -v ON_ERROR_STOP=1 -c "COMMENT ON DATABASE mwd_joint_session_differential_fixture IS 'MWD_DISPOSABLE_JOINT_SESSION_DIFFERENTIAL_20261210';"
 # Copy exactly four verified SQL files, not repository, backups, environment or credentials.
+# TCP readiness inside the network-isolated container excludes the temporary
+# socket-only server used during image initialization. Cleanup removes volumes.
 docker exec "$name" mkdir -p /tmp/mwd/scripts/tests /tmp/mwd/scripts/proposals
 docker cp 'scripts/tests/demo-session-remaining-three-fixture.sql' "$name:/tmp/mwd/scripts/tests/demo-session-remaining-three-fixture.sql"
 docker cp 'scripts/tests/demo-session-remaining-three-behavior.sql' "$name:/tmp/mwd/scripts/tests/demo-session-remaining-three-behavior.sql"
 docker cp 'scripts/proposals/demo-session-remaining-three-rehearsal.sql' "$name:/tmp/mwd/scripts/proposals/demo-session-remaining-three-rehearsal.sql"
 docker cp 'scripts/proposals/demo-reservation-session-guard.sql' "$name:/tmp/mwd/scripts/proposals/demo-reservation-session-guard.sql"
-docker exec "$name" psql -X -U postgres -d "$db" -v ON_ERROR_STOP=1 -f /tmp/mwd/scripts/tests/demo-session-remaining-three-fixture.sql
+timeout --kill-after=5s 120s docker exec "$name" psql -X -U postgres -d "$db" -v ON_ERROR_STOP=1 -f /tmp/mwd/scripts/tests/demo-session-remaining-three-fixture.sql
 echo 'PASS: disposable rehearsal completed and original definitions/data verified'
