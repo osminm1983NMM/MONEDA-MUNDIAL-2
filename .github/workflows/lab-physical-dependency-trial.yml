@@ -37,11 +37,21 @@ jobs:
           // Major glob replacement is experimental; legacy callback APIs may be incompatible.
           delete o['glob@14.0.6'];
           o.glob={'.':'14.0.6',minimatch:'11.0.10'};
+          // Apply the patched version to all 11.x resolution paths, not legacy 3.x consumers.
+          o['minimatch@11']='11.0.10';
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
           NODE
+          cp package-lock.json "$RUNNER_TEMP/original-lock.json"
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
+          npm update minimatch --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
+          mkdir -p "$RUNNER_TEMP/trial"
+          cp package.json package-lock.json "$RUNNER_TEMP/trial/"
           node <<'NODE'
           const lock=require('./package-lock.json');
+          const fs=require('node:fs');
+          const before=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/original-lock.json','utf8')).packages;
+          const changes=Object.keys({...before,...lock.packages}).filter(k=>before[k]?.version!==lock.packages[k]?.version).map(k=>({path:k,before:before[k]?.version||null,after:lock.packages[k]?.version||null}));
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/trial/lock-version-diff.json',JSON.stringify(changes,null,2)+'\n');
           for(const [name,p] of Object.entries(lock.packages))if(name.endsWith('/minimatch')){
             console.log(name,p.version);
             if(/^11\.0\.[6-9]$/.test(p.version))throw Error('STALE_MINIMATCH_RESOLUTION');
