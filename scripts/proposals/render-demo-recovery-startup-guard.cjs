@@ -70,6 +70,34 @@ const changes = [
   [
     "  function resumePendingPickup() {\n    const pending",
     "  function resumePendingPickup() {\n    if (!isFinancialUser(userId)) return;\n    const pending"
+  ],
+  [
+    "    let authEventReceived = false;\n    const startupQuarantine",
+    "    let authEventReceived = false;\n    let expectedRecoveryExchange = false;\n    let authUrlTail = Promise.resolve();\n    const startupQuarantine"
+  ],
+  [
+    "        const { data, error } = await supabase.auth.exchangeCodeForSession(code);",
+    "        expectedRecoveryExchange = true;\n        const { data, error } = await supabase.auth.exchangeCodeForSession(code);"
+  ],
+  [
+    "        if (ownsAuthBusy && active) endAuthBusy();",
+    "        if (ownsAuthBusy) {\n          expectedRecoveryExchange = false;\n          if (active) endAuthBusy();\n        }"
+  ],
+  [
+    "    supabase.auth.getSession()\n      .then",
+    "    // Serialize initial and warm links; do not allow a duplicate to bypass an in-flight exchange.\n    const enqueueAuthUrl = url => {\n      const result = authUrlTail.then(() => active ? handleAuthUrl(url) : undefined);\n      authUrlTail = result.catch(() => undefined);\n      return result;\n    };\n\n    supabase.auth.getSession()\n      .then"
+  ],
+  [
+    "        // The auth event alone does not authorize password entry.",
+    "        // An unexpected recovery event is not a normal session even if the actor matches.\n        if (!expectedRecoveryExchange) {\n          setQuarantineBlocked(true);\n          // begin() blocks synchronously, then persists the marker. Never await SDK calls here.\n          void recoveryQuarantine.begin().catch(() => {\n            if (active) message('Recuperación pendiente', 'No se pudo guardar la protección. Cierra la sesión de forma segura antes de continuar.');\n          });\n        }\n        // The auth event alone does not authorize password entry."
+  ],
+  [
+    "      void handleAuthUrl(url);",
+    "      void enqueueAuthUrl(url).catch(() => {\n        if (active) message('Enlace de acceso', 'No se pudo procesar el enlace de forma segura.');\n      });"
+  ],
+  [
+    "      await handleAuthUrl(url);",
+    "      await enqueueAuthUrl(url);"
   ]
 ];
 for (const [before,after] of changes) {
