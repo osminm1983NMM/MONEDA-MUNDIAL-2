@@ -27,19 +27,33 @@ def verify(signer, path):
         raise ValueError('Unexpected signing certificate or signer count')
 
 
+def verify_version(aapt, path):
+    report = run(aapt, 'dump', 'badging', str(path))
+    lines = [line for line in report.splitlines() if line.startswith('package: ')]
+    if len(lines) != 1:
+        raise ValueError('Missing or ambiguous APK package metadata')
+    fields = dict(re.findall(r"([A-Za-z][A-Za-z0-9]*)='([^']*)'", lines[0]))
+    if fields.get('name') != PACKAGE or fields.get('versionCode') != '1' or fields.get('versionName') != '2.0.0':
+        raise ValueError('Unexpected package or version; review before updating')
+    if fields.get('versionCodeMajor', '0') != '0' or fields.get('split'):
+        raise ValueError('Unexpected base APK metadata')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('candidate', type=Path, help='Extracted CI-approved APK, not internal artifact')
     parser.add_argument('--apksigner', default='apksigner', help='Android SDK build-tools apksigner executable')
+    parser.add_argument('--aapt', default='aapt', help='Android SDK build-tools aapt executable')
     args = parser.parse_args()
     try:
-        if not shutil.which('adb') or not shutil.which(args.apksigner):
-            raise ValueError('adb and Android SDK apksigner are required')
+        if not all(shutil.which(tool) for tool in ('adb', args.apksigner, args.aapt)):
+            raise ValueError('adb and Android SDK apksigner/aapt are required')
         if not args.candidate.is_file() or args.candidate.stat().st_size > 128 * 1024 * 1024:
             raise ValueError('Missing or oversized candidate APK')
         if hashlib.sha256(args.candidate.read_bytes()).hexdigest() != APK_SHA:
             raise ValueError('Candidate SHA-256 mismatch')
         verify(args.apksigner, args.candidate)
+        verify_version(args.aapt, args.candidate)
         devices = [line.split() for line in run('adb', 'devices').splitlines()[1:] if line.strip()]
         if len(devices) != 1 or len(devices[0]) != 2 or devices[0][1] != 'device':
             raise ValueError('Connect exactly one authorized Android device')
@@ -52,13 +66,17 @@ def main():
             raise ValueError('Package absent or unexpected APK list')
         if any(not re.fullmatch(r'package:/[A-Za-z0-9_./+=~-]+\.apk', p) or '..' in p for p in paths):
             raise ValueError('Unexpected package path; stop')
+        if sum(p.endswith('/base.apk') for p in paths) != 1:
+            raise ValueError('Expected exactly one installed base APK')
         with tempfile.TemporaryDirectory(prefix='mwd-signature-') as temp:
             for i, item in enumerate(paths):
                 dest = Path(temp) / f'installed-{i}.apk'
                 run(*adb, 'pull', item.removeprefix('package:'), str(dest))
                 verify(args.apksigner, dest)
-        print('PASS: pinned candidate and installed package certificates match.')
-        print('Signature preflight only: check version, recovery and account isolation separately.')
+                if item.endswith('/base.apk'):
+                    verify_version(args.aapt, dest)
+        print('PASS: pinned candidate and installed APK signatures and base metadata match.')
+        print('Preflight only: actual update and recovery/account isolation remain unverified.')
         print('No installation or app data changes performed.')
         return 0
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
