@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const renderer = path.resolve(__dirname, '../proposals/render-demo-recovery-unexpected-event.cjs');
 const raw = fs.readFileSync(renderer);
 assert.equal(crypto.createHash('sha1').update('blob ' + raw.length + '\0').update(raw).digest('hex'),
-  '7650c47cdf8594cb9122f3c7b982d34feb8cb728');
+  '9a7660c5a0e72151cd89442841260554616f2111');
 const { createRecoveryQuarantine } = require('../proposals/demo-recovery-quarantine.cjs');
 const generated = execFileSync(process.execPath, [renderer], { encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024 });
 const start = '    const { data: { subscription } } = supabase.auth.onAuthStateChange(';
@@ -139,10 +139,11 @@ test('live financial gate denies access before startup and during recovery', () 
   const start = '  const isFinancialSessionCurrent = ';
   assert.equal(generated.split(start).length, 2);
   const expression = generated.slice(generated.indexOf(start) + start.length).split(';')[0];
-  const ready = { current: false }, actor = { current: null };
+  const ready = { current: false }, actor = { current: null }, resolving = { current: false };
   let blocked = false;
   const gate = vm.runInNewContext(expression, {
     financialStartupReadyRef: ready,
+    recoveryResolutionRef: resolving,
     recoveryQuarantine: { isBlocked: () => blocked },
     recoveryActorRef: actor,
     isCurrentUser: id => id === 'synthetic-A',
@@ -151,6 +152,9 @@ test('live financial gate denies access before startup and during recovery', () 
   ready.current = true;
   assert.equal(gate('synthetic-A'), true);
   assert.equal(gate('synthetic-B'), false);
+  resolving.current = true;
+  assert.equal(gate('synthetic-A'), false);
+  resolving.current = false;
   blocked = true;
   assert.equal(gate('synthetic-A'), false);
   blocked = false;
