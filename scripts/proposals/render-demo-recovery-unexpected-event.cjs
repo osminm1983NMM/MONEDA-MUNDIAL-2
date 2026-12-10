@@ -32,6 +32,78 @@ for (const [before, after] of changes) {
   if (source.split(before).length !== 2) throw Error('Unexpected recovery event boundary');
   source = source.replace(before, after);
 }
+// Gate financial entry points and asynchronous continuations on the live
+// startup/recovery state rather than a potentially stale rendered screen.
+const financialChanges = [
+  [
+    "  const [quarantineReady, setQuarantineReady] = useState(false);",
+    "  const [quarantineReady, setQuarantineReady] = useState(false);\n  const financialStartupReadyRef = useRef(false);"
+  ],
+  [
+    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;",
+    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;\n  // Keep auth identity checks separate: password change and safe logout must work while blocked.\n  const isFinancialSessionCurrent = id => financialStartupReadyRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);"
+  ],
+  [
+    "      isCurrentUser: id => !!id && id === currentUserRef.current && id === authEventUserRef.current,",
+    "      isCurrentUser: isFinancialSessionCurrent,"
+  ],
+  [
+    "          setQuarantineReady(true);",
+    "          financialStartupReadyRef.current = true;\n          setQuarantineReady(true);"
+  ],
+  [
+    "        startupLinkFailed = true;",
+    "        startupLinkFailed = true;\n        financialStartupReadyRef.current = false;"
+  ],
+  [
+    "      active = false;\n      clearTimeout(startupTimer);",
+    "      active = false;\n      financialStartupReadyRef.current = false;\n      clearTimeout(startupTimer);"
+  ],
+  [
+    "isCurrentUser={id => isCurrentUser(id) && id === authEventUserRef.current}",
+    "isCurrentUser={isFinancialSessionCurrent}"
+  ],
+  [
+    "isActive={() => isCurrentUser(userId) && authEventUserRef.current === userId}",
+    "isActive={() => isFinancialSessionCurrent(userId)}"
+  ]
+];
+for (const [before, after] of financialChanges) {
+  if (source.split(before).length !== 2) throw Error('Unexpected financial guard boundary');
+  source = source.replace(before, after);
+}
+const financialRanges = [
+  [
+    "  function confirmSessionAction(",
+    "  function beginAuthBusy()",
+    2
+  ],
+  [
+    "  async function refreshAccount(",
+    "  async function authenticate(",
+    4
+  ],
+  [
+    "  async function recoverPendingOperation(",
+    "  function prepareOperation(",
+    4
+  ],
+  [
+    "  async function loadSwapWallet(",
+    "  function navigate(",
+    14
+  ]
+];
+for (const [begin, end, expected] of financialRanges) {
+  if (source.split(begin).length !== 2 || source.split(end).length !== 2) throw Error('Unexpected financial function boundary');
+  const start = source.indexOf(begin), stop = source.indexOf(end, start);
+  if (stop <= start) throw Error('Invalid financial range');
+  const section = source.slice(start, stop);
+  if ((section.match(/\bisCurrentUser\(/g) || []).length !== expected) throw Error('Unexpected financial guard count');
+  source = source.slice(0, start) + section.replace(/\bisCurrentUser\(/g, 'isFinancialSessionCurrent(') + source.slice(stop);
+}
+// In-flight requests sent before invalidation may still commit server-side.
+// Existing idempotency/reference reconciliation remains necessary.
 // This is a client-side containment proposal, not server-side authorization.
 // Independent events are not proven reachable in the pinned SDK configuration.
 // A crash before an unexpected-event marker persists remains unresolved.
