@@ -15,8 +15,9 @@ const {createHash}=require('node:crypto');
 const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
+// Dec 10 physical-acceptance candidate: reviewed disclosure, history, active header and smoke labels. New CI required; previous APK remains frozen.
 const expected={
-  "App.js": "a2debe0d12d42f34d4e6c4abc3904cb0e78720a1",
+  "App.js": "2c450009fd29cc81361a59a454af2cb7db3eeba3",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
   "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
@@ -63,13 +64,13 @@ const unifiedInputs={
  "financial-sandbox/mobile/order-status-expo.js": "c2dada5b657872302cf25f261d2caa9a86a630ce",
  "financial-sandbox/mobile/remittance-status-host.js": "c047a665e30ac61297109840dde1826f8a0e99be",
  "financial-sandbox/mobile/remittance-status-panel.js": "87ef44d9e2e9e80b71787ed1c959b125e7d85a3d",
- "financial-sandbox/mobile/unified-lab-entry.jsx": "692e363b0b0bc9069ddc4a7259cfd52479902cca",
+ "financial-sandbox/mobile/unified-lab-entry.jsx": "223a3e10933ec92b14c936e9bdeb85aac08f59c8",
  "financial-sandbox/mobile/unified-mode-latch.cjs": "5bf426b7ea63cd3e4c0a8b07afa6c947f321c044",
  "financial-sandbox/order-status-client.cjs": "4ac372e73fe7d0d022aa7bfcdcd202b870d040f9",
  "financial-sandbox/order-status-contract.cjs": "266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7",
  "financial-sandbox/order-status-presentation.cjs": "61c98dbebe835487f01e87559f3316a6531cc492",
  "financial-sandbox/order-status-route.cjs": "af4e2073373e1bcfa3a1882759f5799c86e01bc6",
- "scripts/smoke-unified-lab.py": "9ef3ab494f1e31927da1e1640893ca48db677f83",
+ "scripts/smoke-unified-lab.py": "cf952015fc3bce810f548221cb9784d950b1d2d7",
  "scripts/stage-unified-lab.cjs": "cffd61bfb11e34bca4588888c82f8113913a8500"
 };
 function blobSha(bytes){
