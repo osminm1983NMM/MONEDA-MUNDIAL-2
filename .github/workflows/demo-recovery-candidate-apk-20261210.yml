@@ -1,0 +1,161 @@
+name: DEMO recovery quarantine candidate APK
+on:
+  push:
+    branches: [docs/demo-reconciliation-20261210]
+    paths: ['.github/workflows/demo-recovery-candidate-apk-20261210.yml']
+permissions:
+  contents: read
+# Approved synthetic recovery (48600622972), PostgreSQL (48600786583)
+# and Android export (48600986395). No hosted migration, device install,
+# app-store release or real-money operations are authorized by this workflow.
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify reviewed source and generate candidate in disposable checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object App.js)" = 2c450009fd29cc81361a59a454af2cb7db3eeba3
+          test "$(git hash-object scripts/proposals/render-demo-recovery-quarantine.cjs)" = 6fc29a031484939e9ccab25805489591cec411ea
+          test "$(git hash-object scripts/proposals/demo-recovery-quarantine.cjs)" = 195a64bffb8d55e1ce3888068841766da930c864
+          test "$(git hash-object scripts/stage-unified-lab.cjs)" = 79044f5028a92c95b5cc4b6d8445f2ac37561371
+          test "$(git hash-object package-lock.json)" = 62a2024a1937be6243c710814c0b965813f594d7
+          node scripts/proposals/render-demo-recovery-quarantine.cjs > "$RUNNER_TEMP/ProposedApp.js"
+          test -s "$RUNNER_TEMP/ProposedApp.js"
+          cp "$RUNNER_TEMP/ProposedApp.js" App.js
+          cp scripts/proposals/demo-recovery-quarantine.cjs recovery-quarantine.js
+          node -e 'require("./scripts/stage-unified-lab.cjs").stage(process.cwd(),process.env.GITHUB_SHA)'
+          test "$(git hash-object HostedFinancialLab.jsx)" = 5c2d27af662d7bb742d04af32d7fc35da69e4702
+          test "$(git hash-object App.js)" = 223a3e10933ec92b14c936e9bdeb85aac08f59c8
+      - name: Verify committed dependency lock
+        run: test "$(git hash-object package-lock.json)" = 62a2024a1937be6243c710814c0b965813f594d7
+      - run: npm ci --no-audit --no-fund --engine-strict
+      - name: Require zero reported npm dependency vulnerabilities
+        run: |
+          set -euo pipefail
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/audit.json");if(r.error||r.metadata?.vulnerabilities?.total!==0)throw Error("AUDIT_NOT_CLEAR");console.log(r.metadata.vulnerabilities)'
+      - run: npx expo install --check
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build development-signed APK
+        run: |
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify APK package and signature
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/aapt"
+          test -x "$tools/apksigner"
+          "$tools/aapt" dump badging "$apk" > /tmp/unified-badging.txt
+          grep -F "package: name='com.monedamundial.unifiedlab'" /tmp/unified-badging.txt
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > /tmp/unified-signature.txt
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/unified-manifest.txt
+          "$tools/aapt" dump permissions "$apk" > /tmp/unified-permissions.txt
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          manifest=Path('/tmp/unified-manifest.txt').read_text()
+          permissions=Path('/tmp/unified-permissions.txt').read_text()
+          def bool_attr(name):
+              return re.findall(r'^\s*A: android:'+name+r'(?:\(0x[0-9a-fA-F]+\))?=\(type 0x12\)0x([0-9a-fA-F]+)\s*$',manifest,re.M)
+          backup=bool_attr('allowBackup')
+          assert len(backup)==1 and int(backup[0],16)==0, 'APK backup restriction missing'
+          for name in ('SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE'):
+              assert 'android.permission.'+name not in permissions, name
+          assert 'android.permission.INTERNET' in permissions
+          assert all(int(value,16)==0 for value in bool_attr('debuggable')), 'APK debuggable'
+          print('PASS: binary APK manifest and permissions')
+          PY
+          mkdir -p unified-artifact
+          cp "$apk" unified-artifact/MonedaMundial-LAB-Unificado.apk
+          cp /tmp/unified-badging.txt /tmp/unified-signature.txt /tmp/unified-manifest.txt /tmp/unified-permissions.txt unified-artifact/
+          git rev-parse HEAD > unified-artifact/revision.txt
+          test "$(git hash-object package-lock.json)" = 62a2024a1937be6243c710814c0b965813f594d7
+          sha256sum package-lock.json > unified-artifact/dependency-lock.sha256
+          cp "$RUNNER_TEMP/audit.json" unified-artifact/npm-audit.json
+          (cd unified-artifact && sha256sum MonedaMundial-LAB-Unificado.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: recovery-quarantine-apk-INTERNAL-NOT-VALIDATED
+          path: unified-artifact/
+          retention-days: 1
+          if-no-files-found: error
+
+  smoke:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: recovery-quarantine-apk-INTERNAL-NOT-VALIDATED
+          path: ${{ runner.temp }}/unified-apk
+      - name: Verify provenance, package, signature and architectures
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/unified-apk"
+          test "$(cat revision.txt)" = "$GITHUB_SHA"
+          sha256sum -c SHA256SUMS
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose MonedaMundial-LAB-Unificado.apk
+          "$tools/aapt" dump badging MonedaMundial-LAB-Unificado.apk > "$RUNNER_TEMP/unified-badging.txt"
+          grep -F "package: name='com.monedamundial.unifiedlab'" "$RUNNER_TEMP/unified-badging.txt"
+          grep '^native-code:' "$RUNNER_TEMP/unified-badging.txt" | grep -F "'x86_64'" | grep -F "'arm64-v8a'"
+      - name: Test both modes and visible build identity
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/unified-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n unifiedlab -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd unifiedlab -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim >"$RUNNER_TEMP/unified-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 480 adb -s emulator-5554 wait-for-device
+          timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          python3 scripts/smoke-unified-lab.py --serial emulator-5554 --artifact "$RUNNER_TEMP/unified-apk" --revision "$GITHUB_SHA"
+      - name: Record successful emulator validation for exact APK
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/unified-apk"
+          test "$(cat revision.txt)" = "$GITHUB_SHA"
+          sha256sum -c SHA256SUMS
+          printf 'revision=%s\nrun_id=%s\nrun_attempt=%s\nandroid_api=35\nsmoke=passed\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > emulator-validation.txt
+      - name: Save CI-verified candidate artifact only after emulator success
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonedaMundial-LAB-Recovery-CANDIDATE-verified-CI
+          path: ${{ runner.temp }}/unified-apk/
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: unified-emulator-diagnostics
+          path: |
+            ${{ runner.temp }}/unified-emulator.log
+            ${{ runner.temp }}/unified-badging.txt
+          if-no-files-found: ignore
+          retention-days: 7
