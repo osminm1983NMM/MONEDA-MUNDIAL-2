@@ -11,17 +11,22 @@ function section(start, end) {
   return app.slice(from, to);
 }
 
+const q={quoteId:'12345678-1234-4234-8234-123456789abc',fromAsset:'COIN',toAsset:'STABLE',amountInMicro:1000000,amountOutMicro:90000,feeOutMicro:1000};
+const conversionId='469bea32-c0b9-43bd-b2e4-cadcaf0a3883';
+const confirmed=(status='ok')=>({data:{status,conversionId,realPaymentsEnabled:false}});
+const reconciled=(status='executed',extra={})=>({data:{...q,mode:'sandbox_only',realPaymentsEnabled:false,status,conversionId:status==='expired'?null:conversionId,...extra}});
+
 function device(rpc, storage = new Map()) {
   const notices = [];
   const ctx = vm.createContext({
-    notices, userId: 'A', isCurrentUser: id => id === ctx.userId,
+    notices, userId: 'A', isCurrentUser: id => id === ctx.userId, isFinancialAction: id => id === ctx.userId,
     accountPrivacyRef:{current:{blocked:false}}, pickupOrdersBusyRef:{current:false}, pickupCancelBusyRef:{current:false},
     supabase: { rpc }, message: (title, detail) => notices.push([title, detail]),
     AsyncStorage: {
-      getItem: async key => storage.get(key), setItem: async (key, value) => storage.set(key, value),
+      getItem: async key => storage.get(key) ?? null, setItem: async (key, value) => storage.set(key, value),
       removeItem: async key => storage.delete(key),
     },
-    swapQuoteRef: { current: { quoteId: 'quote-A' } }, swapBusyTokenRef: { current: null },
+    swapQuoteRef: { current: {...q} }, swapBusyTokenRef: { current: null },
     swapBusy: false, pickupBusyRef: { current: false }, pickupPendingRef: { current: null },
     pendingPickup: null, pickupPendingError: '', pickupAmount: '10.00',
     uniqueRequestId: () => '469bea32-c0b9-43bd-b2e4-cadcaf0a3883',
@@ -44,16 +49,17 @@ test('el doble toque confirma una sola cotización y el fallo de lectura posteri
   const ctx = device(async (name, args) => {
     calls.push(name);
     if (name === 'mwd_conversion_wallet_demo') throw Error('offline');
-    assert.equal(args.p_quote_id, 'quote-A');
+    assert.equal(args.p_quote_id, q.quoteId);
+    if (name === 'mwd_conversion_reconcile_demo') return reconciled();
     await new Promise(resolve => { finish = resolve; });
-    return { data: {status:'ok'} };
+    return confirmed();
   });
-  const first = ctx.confirmSwap('quote-A');
-  await ctx.confirmSwap('quote-A');
+  const first = ctx.confirmSwap(q.quoteId);
+  await ctx.confirmSwap(q.quoteId);
   await new Promise(resolve => setImmediate(resolve));
   finish();
   await first;
-  assert.deepEqual(calls, ['mwd_conversion_confirm_demo','mwd_conversion_wallet_demo']);
+  assert.deepEqual(calls, ['mwd_conversion_confirm_demo','mwd_conversion_reconcile_demo','mwd_conversion_wallet_demo']);
   assert.equal(ctx.swapQuoteRef.current, null);
   assert.equal(ctx.notices.at(-1)[0], 'Saldo pendiente de actualizar');
 });
@@ -62,11 +68,11 @@ for (const [status, reason, keep] of [
   [400, 'Cotización vencida', false], [400, 'Reconciliación pendiente', true], [0,'Sin conexión',true],
 ]) {
   test('conversión ante ' + reason, async () => {
-    const ctx = device(async () => ({status, error:{code:'P0001',message:reason}}));
-    await ctx.confirmSwap('quote-A');
-    assert.equal(ctx.swapQuoteRef.current?.quoteId, keep ? 'quote-A' : undefined);
+    const ctx = device(async name => name === 'mwd_conversion_reconcile_demo' && !keep ? reconciled('expired') : ({status, error:{code:'P0001',message:reason}}));
+    await ctx.confirmSwap(q.quoteId);
+    assert.equal(ctx.swapQuoteRef.current?.quoteId, keep ? q.quoteId : undefined);
     assert.equal(ctx.swapBusy, false);
-    assert.equal(ctx.notices[0][0], keep ? 'Conversión no confirmada' : 'Cotización rechazada');
+    assert.equal(ctx.notices[0][0], keep ? 'Conversión no confirmada' : 'Cotización vencida');
   });
 }
 
@@ -105,7 +111,7 @@ test('retiro a Honduras conserva la referencia al reiniciar y resiste dos toques
 test('la confirmación de A que llega tras cambiar a B no modifica la pantalla de B', async () => {
   let finish;
   const ctx = device(() => new Promise(resolve => { finish = resolve; }));
-  const pending = ctx.confirmSwap('quote-A');
+  const pending = ctx.confirmSwap(q.quoteId);
   await new Promise(resolve => setImmediate(resolve));
   ctx.userId = 'B';
   const walletB={coinMicro:42};
@@ -158,7 +164,7 @@ for (const [label,method,reply,stateKey] of [
   });
 }
 for (const [label,method,args,reply,key] of [
-  ['conversion confirmation','confirmSwap',['quote-A'],{data:{status:'ok'}},'mwd:pending-swap:A'],
+  ['conversion confirmation','confirmSwap',[q.quoteId],{data:{status:'ok'}},'mwd:pending-swap:A'],
   ['pickup creation','createDemoPickup',[],{data:{status:'created',orderId:'469bea32-c0b9-43bd-b2e4-cadcaf0a3883',realPaymentsEnabled:false,isFunded:false,canPayOut:false,amountCents:1000,destinationCountry:'HN',pickupCode:'SIM-SECRET'}},'mwd_pending_pickup:A'],
 ]) {
   test(label+' preserves durable reference and suppresses late result', async ()=>{
@@ -174,5 +180,31 @@ for (const [label,method,args,reply,key] of [
     assert.equal(calls,1);assert.ok(storage.has(key));assert.deepEqual(ctx.notices,[]);
     assert.equal(ctx.swapBusyTokenRef.current,null);assert.equal(ctx.pickupBusyRef.current,false);
     assert.ok(!ctx.pickupResult?.pickupCode);
+  });
+}
+
+for (const [label, confirmation, result, cleared] of [
+  ['lost confirmation, executed', null, reconciled(), true],
+  ['HTTP rejection, unavailable reconciliation', {status:400,error:{code:'22023'}}, {error:{message:'offline'}}, false],
+  ['different amount', confirmed(), reconciled('executed',{amountOutMicro:999}), false],
+  ['contradictory confirmation', confirmed(), reconciled('expired'), false],
+  ['real payments enabled', confirmed(), reconciled('executed',{realPaymentsEnabled:true}), false],
+]) {
+  test(label, async () => {
+    const storage=new Map(), calls=[];
+    const ctx=device(async name=>{
+      calls.push(name);
+      if(name==='mwd_conversion_confirm_demo'){
+        if(!confirmation)throw Error('connection lost');
+        return confirmation;
+      }
+      if(name==='mwd_conversion_reconcile_demo')return result;
+      if(name==='mwd_conversion_wallet_demo')return {data:{coinMicro:1}};
+      throw Error('Unexpected RPC');
+    },storage);
+    await ctx.confirmSwap(q.quoteId);
+    assert.equal(storage.has('mwd:pending-swap:A'),!cleared);
+    assert.equal(calls.filter(name=>name==='mwd_conversion_confirm_demo').length,1);
+    assert.equal(calls.filter(name=>name==='mwd_conversion_reconcile_demo').length,1);
   });
 }
