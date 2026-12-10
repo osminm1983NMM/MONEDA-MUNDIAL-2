@@ -17,8 +17,10 @@ const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 // Dec 10 physical-acceptance candidate: reviewed disclosure, history, active header and smoke labels. New CI required; previous APK remains frozen.
 // Dependency trial 48569271584: exact audited manifest and lock; native build remains required.
+// Integrated recovery draft: candidate-only source pins. No passing CI or APK certification.
 const expected={
-  "App.js": "2c450009fd29cc81361a59a454af2cb7db3eeba3",
+  "App.js": "8ee2c12b04728f2fdff1f2be79eedd586ca62d86",
+  "recovery-quarantine.js": "195a64bffb8d55e1ce3888068841766da930c864",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
   "reservation-reader.js": "7c10f49c552ecfbfa42907591f673d5de03a9604",
   "reservation-response.js": "6a032d1963b09d7a847fa17191c689f08a25ec98",
@@ -73,7 +75,7 @@ const unifiedInputs={
  "financial-sandbox/order-status-presentation.cjs": "61c98dbebe835487f01e87559f3316a6531cc492",
  "financial-sandbox/order-status-route.cjs": "af4e2073373e1bcfa3a1882759f5799c86e01bc6",
  "scripts/smoke-unified-lab.py": "cf952015fc3bce810f548221cb9784d950b1d2d7",
- "scripts/stage-unified-lab.cjs": "79044f5028a92c95b5cc4b6d8445f2ac37561371"
+ "scripts/stage-unified-lab.cjs": "3220b8c450ac5b2e0914b7ae9c4cb3a783293def"
 };
 function blobSha(bytes){
  return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
@@ -114,7 +116,7 @@ test('boundary rejects changed source and unreviewed new root paths',()=>{
  assert.throws(()=>assertMobileBoundary([...paths,'unreviewed/index.js'],read),/Unreviewed root directory/);
  assert.throws(()=>assertMobileBoundary(paths,p=>p==='App.js'?Buffer.concat([read(p),Buffer.from(' ') ]):read(p)),/Mobile source\/config changed: App.js/);
  assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!=='package-lock.json'),read),/inventory changed/);
- for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js']){
+ for(const file of ['ReservationReadScreen.js','reservation-reader.js','reservation-response.js','reservation-writer.js','wallet-availability.js','wallet-availability.test.js','recovery-quarantine.js']){
   assert.throws(()=>assertMobileBoundary(paths.filter(p=>p!==file),read),/inventory changed/);
   assert.throws(()=>assertMobileBoundary(paths,p=>p===file?Buffer.concat([read(p),Buffer.from(' ')]):read(p)),/Mobile source\/config changed/);
  }

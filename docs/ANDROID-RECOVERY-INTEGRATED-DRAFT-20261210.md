@@ -25,3 +25,7 @@ La candidata materializada usa App.js (blob `8ee2c12b04728f2fdff1f2be79eedd586ca
 ## Regresiones adicionales preparadas
 
 Adaptados diez archivos de controles de cuenta, reservas, transferencias, retiros, cierre de sesión, confirmaciones y almacenamiento al código integrado. Casos adicionales: inicio bloqueado hasta verificar enlace y cuarentena, diálogo de confirmación con privacidad invalidada, referencia conflictiva no sustituible y verificación de referencia idéntica. Son cambios de pruebas sin ejecución. Pendiente revisar los controles restantes y ejecutar una única validación aislada autorizada antes de compilar.
+
+## Cierre del control de integridad de fuentes
+
+Se actualizaron exclusivamente las huellas de App.js y staging y se añadió recovery-quarantine.js al inventario estricto de raíz y a los casos de rechazo de alteraciones. Se compararon estáticamente los inventarios y los hashes de Git de los archivos de raíz, módulos móviles unificados y artefactos financieros alojados con la revisión `a4630b0caf288afcdfad44b29ccd803d029ae08f`; coinciden con el inventario propuesto. No se ejecutó el ensayo ni CI. No se repinaron artefactos financieros ni se aprobó un APK. Siguiente condición de salida: autorización y ejecución de la validación aislada de la candidata; no confundir la comparación de inventario con pruebas funcionales.
