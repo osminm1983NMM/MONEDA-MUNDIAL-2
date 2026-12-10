@@ -31,3 +31,10 @@ Revisión estática de App.js (blob 2c450009fd29cc81361a59a454af2cb7db3eeba3), t
 - Caso físico B: interrumpir la aplicación durante la recuperación, después de que se haya recibido el enlace. Al reabrir, comprobar que el acceso financiero permanece bloqueado si el intercambio ya ocurrió, y que la salida segura permite iniciar sesión nuevamente sin borrar datos.
 - Caso físico C: cambiar a la segunda cuenta DEMO tras salida segura. Verificar ausencia de saldo, historial y confirmaciones residuales de la primera cuenta. No realizar nuevas transferencias.
 - No capturar ni publicar enlaces PKCE, códigos, correos, contraseñas o tokens. Registrar únicamente revisión visible, resultado y descripción no sensible. No forzar desinstalación si las firmas no coinciden.
+
+## Comparación binaria de la nueva candidata (artefacto interno, no distribuir)
+- Run 48602668178, revisión 146152d37eb422485de3f7f39ce5da413f8a6f15, artefacto interno 16433191828. ZIP SHA-256 recalculado: 2589e18692ee52896d5066feecc48de92510bcc46cd9c9050d9161c21c6a4afb, coincide con metadatos GitHub.
+- APK SHA-256 recalculado: 1c41ff31f9860fc17bdc0d80a408dbbb7f8b076ad96e63a4c957b011fdf5dd36, coincide con manifiesto del artefacto.
+- Certificados DER extraídos de ambas APK v2: idénticos byte por byte, SHA-256 fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c. La verificación criptográfica de firma v2 consta en ambos informes CI.
+- Package com.monedamundial.unifiedlab, versionCode 1 y versionName 2.0.0 coinciden en ambos informes. No certifica que el teléfono tenga ese mismo certificado ni que su instalador acepte la actualización.
+- APK compilada y verificada en CI; falta concluir emulador y verificar el artefacto final antes de cualquier entrega. No instalar el artefacto interno.
