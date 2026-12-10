@@ -6,7 +6,7 @@
 
 import 'react-native-url-polyfill/auto';
 import 'react-native-get-random-values';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView, Linking,
   StyleSheet, Alert, Platform, StatusBar, ActivityIndicator
@@ -15,6 +15,7 @@ import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-nati
 import NativeAsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
+import { createRecoveryQuarantine } from './recovery-quarantine';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 import RemittanceQuoteScreen from './RemittanceQuoteScreen';
@@ -44,7 +45,13 @@ function createPendingStorage(nativeStorage) {
   }
   return {
     getItem: key => enqueue(key, () => nativeStorage.getItem(key)),
-    setItem: (key, value) => enqueue(key, () => nativeStorage.setItem(key, value)),
+    setItem: (key, value) => enqueue(key, async () => {
+      const existing = await nativeStorage.getItem(key);
+      // Never overwrite an uncertain or malformed reference with another request.
+      if (existing !== null && existing !== value) throw new Error('Referencia pendiente no reconciliada.');
+      if (existing === null) await nativeStorage.setItem(key, value);
+      if (await nativeStorage.getItem(key) !== value) throw new Error('No se pudo verificar la referencia guardada.');
+    }),
     removeItem: key => enqueue(key, () => nativeStorage.removeItem(key)),
   };
 }
@@ -60,6 +67,7 @@ const PASSWORD_RESET_REDIRECT = 'com.monedamundial.app://auth/reset-password';
 // Web DEMO uses volatile storage; persistent sessions are Android-only in this release.
 const AUTH_STORAGE_KEY = 'sb-egrsdrlpavrtbgxoyxvg-auth-token';
 const authStorage = Platform.OS === 'web' ? createMemoryAuthStorage() : createAuthStorage(SecureStore, NativeAsyncStorage, AUTH_STORAGE_KEY);
+const recoveryQuarantine = createRecoveryQuarantine(authStorage, AUTH_STORAGE_KEY);
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: authStorage,
@@ -184,6 +192,12 @@ function Btn({ title, onPress, secondary = false, disabled = false }) {
 
 export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
+  const [initialLinkReady, setInitialLinkReady] = useState(false);
+  const initialLinkReadyRef = useRef(false);
+  const recoveryResolvingRef = useRef(false);
+  const [initialLinkFailed, setInitialLinkFailed] = useState(false);
+  const [quarantineReady, setQuarantineReady] = useState(false);
+  const [quarantineBlocked, setQuarantineBlocked] = useState(true);
   const [session, setSession] = useState(null);
   const [preparedUserId, setPreparedUserId] = useState(null);
   const [sessionRevision, setSessionRevision] = useState(0);
@@ -249,6 +263,22 @@ export default function App() {
   currentUserRef.current = userId;
   swapQuoteRef.current = !accountPrivacyRef.current.blocked && userId === preparedUserId && sessionRevision === preparedSessionRevision && !recoveryActorRef.current ? swapQuote : null;
   const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;
+  // Keep actor identity usable for password reset and logout; restrict financial work separately.
+  const isFinancialUser = id => initialLinkReadyRef.current && !recoveryResolvingRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);
+  // The stable reservation reader uses live identity; render-bound actions also require their original session generation.
+  const isFinancialAction = id => isFinancialUser(id) && sessionRevision === reservationSessionRevisionRef.current;
+  // Only the owner screen receives this narrow, generation-scoped RPC adapter.
+  const ownerClient = useMemo(() => {
+    const allowed = () => isFinancialUser(userId) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked && accountPrivacyRef.current.owner === true;
+    const permitted = new Set(['mwd_owner_partners_demo', 'mwd_owner_partner_locations_demo', 'mwd_owner_partner_audit_demo', 'mwd_owner_partner_save_demo', 'mwd_owner_partner_set_status_demo', 'mwd_owner_partner_location_save_demo']);
+    return { async rpc(name, params) {
+      const privacy = accountPrivacyRef.current;
+      if (!permitted.has(name) || !allowed()) throw new Error('Sesión administrativa no disponible.');
+      const result = await supabase.rpc(name, params);
+      if (!allowed() || accountPrivacyRef.current !== privacy) throw new Error('Sesión administrativa no disponible.');
+      return result;
+    } };
+  }, [userId, sessionRevision]);
   function invalidateFinancialSession() {
     reservationSessionRevisionRef.current += 1;
     refreshAccountVersionRef.current += 1;
@@ -270,20 +300,23 @@ export default function App() {
   if (reservationReaderRef.current === null) {
     reservationReaderRef.current = createReservationReader({
       client: supabase, enabled: DEMO_RESERVATION_READ_ENABLED,
-      isCurrentUser: id => !!id && id === currentUserRef.current && id === authEventUserRef.current,
+      isCurrentUser: id => isFinancialUser(id),
       getSessionRevision: () => reservationSessionRevisionRef.current,
     });
   }
   // Las confirmaciones nativas pueden quedar abiertas después de cambiar de sesión.
   function confirmSessionAction(title, detail, action) {
     const actorId = userId;
-    if (!isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
+    const privacy = accountPrivacyRef.current;
+    if (privacy.blocked) return;
+    if (!isFinancialAction(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
     const token = {};
     confirmationRef.current = token;
     confirmAction(title, detail, () => {
       if (confirmationRef.current !== token) return;
       confirmationRef.current = null;
-      if (!isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
+      if (accountPrivacyRef.current !== privacy || privacy.blocked) return;
+      if (!isFinancialAction(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;
       action();
     });
   }
@@ -314,8 +347,18 @@ export default function App() {
   useEffect(() => {
     let active = true;
     let authEventReceived = false;
+    let expectedRecoveryExchange = false;
+    let authUrlTail = Promise.resolve();
+    const startupQuarantine = recoveryQuarantine.restore().catch(() => null).then(() => {
+      if (active) {
+        setQuarantineBlocked(recoveryQuarantine.isBlocked());
+        setQuarantineReady(true);
+      }
+    });
     const handleAuthUrl = async url => {
       if (!url) return;
+      await startupQuarantine;
+      if (!active) return;
       let claimedCode = null;
       let ownsAuthBusy = false;
       try {
@@ -336,6 +379,13 @@ export default function App() {
         ownsAuthBusy = true;
         codeState.inFlight.add(code);
         claimedCode = code;
+        // Persist the marker before the SDK can store the recovery session.
+        setQuarantineBlocked(true);
+        recoveryActorRef.current = null;
+        invalidateFinancialSession();
+        await recoveryQuarantine.begin();
+        if (!active) return;
+        expectedRecoveryExchange = true;
         const { data, error } = await supabase.auth.exchangeCodeForSession(code);
         if (error) throw new Error('No se pudo verificar el enlace. Solicita uno nuevo desde este dispositivo.');
         if (data?.redirectType !== 'recovery') {
@@ -362,8 +412,18 @@ export default function App() {
         if (active) message('Enlace de acceso', 'El enlace no pudo verificarse o ha vencido. Abre un enlace válido desde este dispositivo.');
       } finally {
         if (claimedCode) recoveryCodeStateRef.current.inFlight.delete(claimedCode);
-        if (ownsAuthBusy && active) endAuthBusy();
+        if (ownsAuthBusy) {
+          expectedRecoveryExchange = false;
+          if (active) endAuthBusy();
+        }
       }
+    };
+
+    // Serialize initial and warm links; do not allow a duplicate to bypass an in-flight exchange.
+    const enqueueAuthUrl = url => {
+      const result = authUrlTail.then(() => active ? handleAuthUrl(url) : undefined);
+      authUrlTail = result.catch(() => undefined);
+      return result;
     };
 
     supabase.auth.getSession()
@@ -389,10 +449,20 @@ export default function App() {
       setSession(nextSession);
       setAuthLoading(false);
       if (event === 'PASSWORD_RECOVERY' && nextUser) {
-        recoveryActorRef.current = nextUser;
+        // An unexpected recovery event is not a normal session even if the actor matches.
+        if (!expectedRecoveryExchange) {
+          setQuarantineBlocked(true);
+          // begin() blocks synchronously, then persists the marker. Never await SDK calls here.
+          void recoveryQuarantine.begin().catch(() => {
+            if (active) message('Recuperación pendiente', 'No se pudo guardar la protección. Cierra la sesión de forma segura antes de continuar.');
+          });
+        }
+        // The auth event alone does not authorize password entry.
+        // The awaited exchange must validate redirectType and the actor first.
+        recoveryActorRef.current = null;
         setNewPassword('');
         setConfirmNewPassword('');
-        setScreen('CambiarContraseña');
+        setScreen('Inicio');
       } else if (event === 'SIGNED_OUT' || !nextUser ||
                  (recoveryActorRef.current && recoveryActorRef.current !== nextUser)) {
         recoveryActorRef.current = null;
@@ -406,12 +476,24 @@ export default function App() {
       }
     });
     const linkingSubscription = Linking.addEventListener('url', ({ url }) => {
-      void handleAuthUrl(url);
+      void enqueueAuthUrl(url).catch(() => {
+        if (active) message('Enlace de acceso', 'No se pudo procesar el enlace de forma segura.');
+      });
     });
-    Linking.getInitialURL().then(url => {
-      if (active) void handleAuthUrl(url);
-    }).catch(error => {
-      if (active) message('Enlace de acceso', error.message || 'No se pudo abrir el enlace.');
+    // Fail closed until the initial Android link has been processed.
+    Linking.getInitialURL().then(async url => {
+      if (!active) return;
+      await enqueueAuthUrl(url);
+      if (active) {
+        initialLinkReadyRef.current = true;
+        setInitialLinkReady(true);
+      }
+    }).catch(() => {
+      if (active) {
+        initialLinkReadyRef.current = false;
+        setInitialLinkReady(false);
+        setInitialLinkFailed(true);
+      }
     });
     return () => {
       active = false;
@@ -462,16 +544,16 @@ export default function App() {
     // Habilitar las pantallas privadas solo tras limpiar los datos de la cuenta anterior.
     setPreparedUserId(userId || null);
     setPreparedSessionRevision(sessionRevision);
-    if (!userId || recoveryActorRef.current || !isCurrentUser(userId)) {
+    if (!initialLinkReady || !quarantineReady || recoveryQuarantine.isBlocked() || !userId || recoveryActorRef.current || !isCurrentUser(userId)) {
       return;
     }
     refreshAccount(userId);
     recoverPendingOperation(userId);
     recoverPendingPickup(userId);
-  }, [userId, sessionRevision]);
+  }, [userId, sessionRevision, quarantineReady, quarantineBlocked, initialLinkReady]);
 
   async function refreshAccount(id = userId) {
-    if (!isCurrentUser(id) || recoveryActorRef.current) return;
+    if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked() || !isFinancialAction(id) || recoveryActorRef.current) return;
     const requestVersion = ++refreshAccountVersionRef.current;
     verifiedWalletRef.current = null;
     setSyncing(true);
@@ -491,7 +573,7 @@ export default function App() {
         ]);
         return settled.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
       });
-      if (!isCurrentUser(id) || requestVersion !== refreshAccountVersionRef.current) return;
+      if (!isFinancialAction(id) || requestVersion !== refreshAccountVersionRef.current) return;
       if (w.error) throw w.error;
       if (h.error) throw h.error;
       if (a.error) throw a.error;
@@ -510,12 +592,15 @@ export default function App() {
       setWallet(w.data);
       setOperations(h.data);
       setAdminRole(a.data?.role || null);
-      if (accountPrivacyRef.current.blocked) accountPrivacyRef.current = {blocked:false};
+      const owner = a.data?.role === 'owner';
+      if (accountPrivacyRef.current.blocked || accountPrivacyRef.current.owner !== owner) {
+        accountPrivacyRef.current = {blocked:false, owner};
+      }
       setAccountPrivacyBlocked(false);
       setSyncNotice('Saldo e historial actualizados correctamente.');
       return true;
     } catch (error) {
-      if (isCurrentUser(id) && requestVersion === refreshAccountVersionRef.current) {
+      if (isFinancialAction(id) && requestVersion === refreshAccountVersionRef.current) {
         verifiedWalletRef.current = null;
         setWallet(null);
         // A failed account snapshot must not leave stale history or administrative UI visible.
@@ -539,12 +624,13 @@ export default function App() {
         return false;
       }
     } finally {
-      if (isCurrentUser(id) && requestVersion === refreshAccountVersionRef.current) {
+      if (isFinancialAction(id) && requestVersion === refreshAccountVersionRef.current) {
         setSyncing(false);
       }
     }
   }
   async function authenticate(action) {
+    if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked()) return;
     const cleanEmail = email.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) return message('Correo', 'Introduce un correo válido.');
     if (password.length < 8) return message('Contraseña', 'Debe tener por lo menos 8 caracteres.');
@@ -571,6 +657,7 @@ export default function App() {
   }
 
   async function requestPasswordReset() {
+    if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked()) return;
     const cleanEmail = email.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) {
       return message('Correo', 'Introduce un correo válido primero.');
@@ -591,6 +678,8 @@ export default function App() {
   }
 
   async function saveNewPassword() {
+    if (!recoveryQuarantine.isBlocked()) return;
+    const generation = recoveryQuarantine.currentRevision();
     if (newPassword.length < 8) return message('Contraseña', 'Usa por lo menos 8 caracteres.');
     if (newPassword !== confirmNewPassword) return message('Contraseña', 'Las contraseñas no coinciden.');
     const actorId = userId;
@@ -602,15 +691,41 @@ export default function App() {
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (!isCurrentUser(actorId) || recoveryActorRef.current !== actorId || authEventUserRef.current !== actorId) return;
       if (error) throw error;
+      // A successful password change does not turn a recovery session into
+      // a normal financial session. Force a fresh password sign-in.
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) throw signOutError;
+      const restored = await supabase.auth.getSession();
+      if (restored.error || restored.data.session || authEventUserRef.current) {
+        throw new Error('Sign-out not confirmed');
+      }
+      recoveryResolvingRef.current = true;
+      try {
+        await recoveryQuarantine.resolve(generation, 'signed-out-no-session');
+        if (authEventUserRef.current || recoveryQuarantine.currentRevision() !== generation || recoveryQuarantine.isBlocked()) {
+          setQuarantineBlocked(true);
+          if (!recoveryQuarantine.isBlocked()) await recoveryQuarantine.begin();
+          throw new Error('Recovery session changed during resolution');
+        }
+      } finally {
+        recoveryResolvingRef.current = false;
+      }
       recoveryActorRef.current = null;
+      setPassword('');
+      setQuarantineBlocked(false);
       invalidateFinancialSession();
       setNewPassword('');
       setConfirmNewPassword('');
       setScreen('Inicio');
-      message('Contraseña actualizada', 'La contraseña se actualizó. Tu sesión actual sigue activa.');
+      message('Contraseña actualizada', 'Inicia sesión nuevamente con tu contraseña nueva.');
     } catch (error) {
-      if (isCurrentUser(actorId) && recoveryActorRef.current === actorId && authEventUserRef.current === actorId) {
-        message('Contraseña', 'No se pudo actualizar la contraseña. Revisa los requisitos e inténtalo nuevamente.');
+      if (recoveryQuarantine.isBlocked()) {
+        recoveryActorRef.current = null;
+        setNewPassword('');
+        setConfirmNewPassword('');
+        setScreen('Inicio');
+        setQuarantineBlocked(true);
+        message('Recuperación pendiente', 'No se pudo confirmar todo el proceso. Restablece el acceso seguro antes de volver a iniciar sesión.');
       }
     } finally {
       // Liberar el formulario aunque la cuenta haya cambiado mientras esperaba la RPC.
@@ -619,10 +734,10 @@ export default function App() {
   }
 
   async function recoverPendingOperation(id = userId) {
-    if (!isCurrentUser(id) || busyRef.current) return;
+    if (!isFinancialAction(id) || busyRef.current) return;
     const token = {};
     busyRef.current = token;
-    const isActive = () => isCurrentUser(id) && busyRef.current === token;
+    const isActive = () => isFinancialAction(id) && busyRef.current === token;
     setBusy(true);
     const storageKey = pendingOperationStorageKey(id);
     let saved = null;
@@ -631,7 +746,7 @@ export default function App() {
     try {
       saved = await AsyncStorage.getItem(storageKey);
       if (!isActive()) return;
-      if (!saved) {
+      if (saved === null) {
         pendingRef.current = null;
         setPendingOperation(null);
         return;
@@ -695,12 +810,14 @@ export default function App() {
   }
 
   async function executeOperation(type, cents, code = '') {
-    if (busyRef.current) return;
+    const privacy = accountPrivacyRef.current;
+    if (privacy.blocked || busyRef.current) return;
+    const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
     const actorId = userId;
-    if (!isCurrentUser(actorId) || recoveryActorRef.current) return message('Sesión', 'Inicia sesión para continuar.');
+    if (!isFinancialAction(actorId) || recoveryActorRef.current) return message('Sesión', 'Inicia sesión para continuar.');
     const token = {};
     busyRef.current = token;
-    const isActive = () => isCurrentUser(actorId) && busyRef.current === token;
+    const isActive = () => isFinancialAction(actorId) && busyRef.current === token;
     setBusy(true);
     let referenceSaved = false;
     try {
@@ -708,8 +825,8 @@ export default function App() {
       let pending = pendingRef.current;
       if (!pending) {
         const saved = await AsyncStorage.getItem(storageKey);
-        if (!isActive()) return;
-        if (saved) pending = parsePendingOperation(saved, actorId);
+        if (!isActive() || !privacyCurrent()) return;
+        if (saved !== null) pending = parsePendingOperation(saved, actorId);
       }
       referenceSaved = !!pending;
       if (pending && (pending.userId !== actorId || pending.type !== type ||
@@ -724,7 +841,7 @@ export default function App() {
         const statusResponse = await supabase.rpc('mwd_operation_status_demo', {
           p_request_id: pending.id,
         });
-        if (!isActive()) return;
+        if (!isActive() || !privacyCurrent()) return;
         if (statusResponse.error) throw statusResponse.error;
         if (statusResponse.data?.status === 'processed') {
           const result = statusResponse.data;
@@ -733,14 +850,14 @@ export default function App() {
             throw new Error('La referencia local no coincide con la operación confirmada.');
           }
           await AsyncStorage.removeItem(storageKey);
-          if (!isActive()) return;
+          if (!isActive() || !privacyCurrent()) return;
           pendingRef.current = null;
           setPendingOperation(null);
           setAmount('');
           setRecipientCode('');
           setScreen('Inicio');
           await refreshAccount(actorId);
-          if (!isActive()) return;
+          if (!isActive() || !privacyCurrent()) return;
           message('Operación ya confirmada', 'La solicitud anterior ya quedó registrada. Puedes consultar el estado de la actualización en Inicio.');
           return;
         }
@@ -762,11 +879,11 @@ export default function App() {
         };
         await AsyncStorage.setItem(storageKey, JSON.stringify(pending));
         referenceSaved = true;
-        if (!isActive()) return;
+        if (!isActive() || !privacyCurrent()) return;
         pendingRef.current = pending;
         setPendingOperation(pending);
       }
-      if (!isActive()) return;
+      if (!isActive() || !privacyCurrent()) return;
       const requestId = pending.id;
       // An uncertain write must not leave the last wallet snapshot spendable.
       verifiedWalletRef.current = null;
@@ -780,11 +897,11 @@ export default function App() {
         : await supabase.rpc('mwd_contribute_demo', {
           p_amount_cents: cents, p_request_id: requestId,
         });
-      if (!isActive()) return;
+      if (!isActive() || !privacyCurrent()) return;
       if (response.error) {
         if (isDefinitiveRpcRejection(response.error, response.status)) {
           await AsyncStorage.removeItem(storageKey);
-          if (!isActive()) return;
+          if (!isActive() || !privacyCurrent()) return;
           pendingRef.current = null;
           setPendingOperation(null);
           message('Operación rechazada',
@@ -799,7 +916,7 @@ export default function App() {
         throw new Error('La operación no pudo ser confirmada.');
       }
       await AsyncStorage.removeItem(storageKey);
-      if (!isActive()) return;
+      if (!isActive() || !privacyCurrent()) return;
       pendingRef.current = null;
       setPendingOperation(null);
       setAmount('');
@@ -810,7 +927,7 @@ export default function App() {
         : 'Aportación de demostración registrada en Supabase.');
       await refreshAccount(actorId);
     } catch (error) {
-      if (isActive()) {
+      if (isActive() && privacyCurrent()) {
         if (!referenceSaved) {
           setPendingOperationRecoveryError('No se pudo verificar o guardar la referencia local. Reintenta la revisión antes de enviar otra operación.');
           message('Referencia no verificada', 'No se envió la operación. No pudimos confirmar el almacenamiento local. Reintenta la revisión.');
@@ -827,6 +944,7 @@ export default function App() {
     }
   }
   function prepareOperation(type) {
+    if (!isFinancialAction(userId)) return;
     if (pendingOperationRecoveryError) {
       return message('Referencia pendiente', 'Primero revisa la referencia local de la operación anterior.');
     }
@@ -862,7 +980,45 @@ export default function App() {
       () => executeOperation(type, cents, type === 'transfer' ? code : ''));
   }
 
+  async function discardInterruptedRecovery() {
+    if (!recoveryQuarantine.isBlocked() || !beginAuthBusy()) return;
+    const generation = recoveryQuarantine.currentRevision();
+    try {
+      const before = await supabase.auth.getSession();
+      if (before.error) throw before.error;
+      if (before.data.session) {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw error;
+      }
+      const after = await supabase.auth.getSession();
+      if (after.error || after.data.session || authEventUserRef.current) throw new Error('Session still present');
+      recoveryResolvingRef.current = true;
+      try {
+        await recoveryQuarantine.resolve(generation, 'signed-out-no-session');
+        if (authEventUserRef.current || recoveryQuarantine.currentRevision() !== generation || recoveryQuarantine.isBlocked()) {
+          setQuarantineBlocked(true);
+          if (!recoveryQuarantine.isBlocked()) await recoveryQuarantine.begin();
+          throw new Error('Recovery session changed during resolution');
+        }
+      } finally {
+        recoveryResolvingRef.current = false;
+      }
+      recoveryActorRef.current = null;
+      invalidateFinancialSession();
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPassword('');
+      setScreen('Inicio');
+      setQuarantineBlocked(false);
+    } catch {
+      message('Recuperación pendiente', 'No se pudo confirmar la salida segura. Reinténtalo sin borrar tus datos.');
+    } finally {
+      endAuthBusy();
+    }
+  }
+
   async function logout() {
+    if (recoveryQuarantine.isBlocked()) return discardInterruptedRecovery();
     const actorId = userId;
     if (!isCurrentUser(actorId) || !beginAuthBusy()) return;
     try {
@@ -887,10 +1043,10 @@ export default function App() {
     const privacy = accountPrivacyRef.current;
     if (privacy.blocked) return;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
-    if (!isCurrentUser(actorId)) return;
+    if (!isFinancialAction(actorId)) return;
     const busyToken = beginSwapBusy();
     if (!busyToken) return;
-    const isActive = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken;
+    const isActive = () => isFinancialAction(actorId) && swapBusyTokenRef.current === busyToken;
     try {
       // Do not keep a previous balance visible while checking the server.
       setSwapWallet(null);
@@ -909,16 +1065,16 @@ export default function App() {
     const privacy = accountPrivacyRef.current;
     if (privacy.blocked) return;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
-    if (!isCurrentUser(actorId)) return;
+    if (!isFinancialAction(actorId)) return;
     const busyToken = beginSwapBusy();
     if (!busyToken) return;
-    const isActive = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken;
+    const isActive = () => isFinancialAction(actorId) && swapBusyTokenRef.current === busyToken;
     swapQuoteRef.current = null;
     setSwapQuote(null);
     try {
       const saved = await AsyncStorage.getItem('mwd:pending-swap:' + actorId);
       if (!isActive() || !privacyCurrent()) return;
-      if (saved) {
+      if (saved !== null) {
         const pending = JSON.parse(saved);
         if (!pending || pending.userId !== actorId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pending.quote?.quoteId || '')) {
           throw new Error('Referencia de conversión pendiente inválida. No se iniciará otra conversión.');
@@ -959,15 +1115,15 @@ export default function App() {
     const actorId = userId;
     const privacy = accountPrivacyRef.current;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
-    if (!isCurrentUser(actorId)) return;
+    if (!isFinancialAction(actorId)) return;
     const busyToken = beginSwapBusy();
     if (!busyToken) return;
-    const isActive = () => isCurrentUser(actorId) && swapBusyTokenRef.current === busyToken;
+    const isActive = () => isFinancialAction(actorId) && swapBusyTokenRef.current === busyToken;
     try {
       const key = 'mwd:pending-swap:' + actorId;
       const saved = await AsyncStorage.getItem(key);
       if (!isActive() || !privacyCurrent()) return;
-      if (saved) {
+      if (saved !== null) {
         const pending = JSON.parse(saved);
         if (!pending || pending.userId !== actorId || pending.quote?.quoteId !== quote.quoteId) {
           throw new Error('Existe otra conversión pendiente. Recupera primero su referencia.');
@@ -978,24 +1134,44 @@ export default function App() {
       if (!isActive() || !privacyCurrent()) return;
       // A timeout or a failed follow-up read can leave the actual balance unknown.
       setSwapWallet(null);
-      const { data, error, status } = await supabase.rpc('mwd_conversion_confirm_demo', {
-        p_quote_id: quote.quoteId,
-      });
-      if (!isActive() || !privacyCurrent()) return;
-      if (error) {
-        if (isDefinitiveRpcRejection(error, status)) {
-          await AsyncStorage.removeItem(key);
-          if (!isActive() || !privacyCurrent()) return;
-          swapQuoteRef.current = null;
-          setSwapQuote(null);
-          message('Cotización rechazada',
-            (error.message || 'La cotización ya no se puede usar.') +
-            '\nLa conversión no se registró. Solicita una cotización nueva.');
-          return;
-        }
-        throw error;
+      // A response to confirmation is not sufficient evidence to retire a durable reference.
+      // Read the authoritative, actor-scoped reconciliation projection even after a lost response.
+      let confirmation = null;
+      try {
+        confirmation = await supabase.rpc('mwd_conversion_confirm_demo', { p_quote_id: quote.quoteId });
+      } catch {
+        // The write may have committed. Never issue a second write here.
       }
-      if (!['ok', 'already_processed'].includes(data?.status)) throw new Error('Confirmación no reconocida.');
+      if (!isActive() || !privacyCurrent()) return;
+      const reconciliation = await supabase.rpc('mwd_conversion_reconcile_demo', { p_quote_id: quote.quoteId });
+      if (!isActive() || !privacyCurrent()) return;
+      if (reconciliation.error) throw new Error('No se pudo conciliar la conversión. Conservamos su referencia.');
+      const result = reconciliation.data;
+      const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const matches = result?.mode === 'sandbox_only' && result.realPaymentsEnabled === false &&
+        result.quoteId === quote.quoteId && result.fromAsset === quote.fromAsset &&
+        result.toAsset === quote.toAsset &&
+        ['amountInMicro','amountOutMicro','feeOutMicro'].every(field =>
+          Number.isSafeInteger(quote[field]) && quote[field] >= 0 && result[field] === quote[field]);
+      if (!matches) throw new Error('La conciliación no coincide con la cotización guardada.');
+      if (result.status === 'expired' && result.conversionId === null) {
+        if (['ok','already_processed'].includes(confirmation?.data?.status)) {
+          throw new Error('Confirmación y conciliación contradictorias. Conservamos la referencia.');
+        }
+        await AsyncStorage.removeItem(key);
+        if (!isActive() || !privacyCurrent()) return;
+        swapQuoteRef.current = null;
+        setSwapQuote(null);
+        message('Cotización vencida', 'La conciliación confirmó que no se ejecutó. Solicita una nueva cotización.');
+        return;
+      }
+      if (result.status !== 'executed' || !uuid.test(result.conversionId || '')) {
+        throw new Error('La conversión sigue pendiente de conciliación.');
+      }
+      if (['ok','already_processed'].includes(confirmation?.data?.status) &&
+          (confirmation.data.conversionId !== result.conversionId || confirmation.data.realPaymentsEnabled !== false)) {
+        throw new Error('La confirmación no coincide con la conciliación.');
+      }
       await AsyncStorage.removeItem(key);
       if (!isActive() || !privacyCurrent()) return;
       swapQuoteRef.current = null;
@@ -1023,15 +1199,15 @@ export default function App() {
     }
   }
   async function recoverPendingPickup(id = userId) {
-    if (!isCurrentUser(id) || pickupBusyRef.current) return;
+    if (!isFinancialAction(id) || pickupBusyRef.current) return;
     const token = {};
     pickupBusyRef.current = token;
-    const isActive = () => isCurrentUser(id) && pickupBusyRef.current === token;
+    const isActive = () => isFinancialAction(id) && pickupBusyRef.current === token;
     setPickupBusy(true);
     setPickupPendingError('');
     try {
       const saved = await AsyncStorage.getItem(pendingPickupStorageKey(id));
-      if (!isActive() || !saved) return;
+      if (!isActive() || saved === null) return;
       const pending = parsePendingPickup(saved, id);
       pickupPendingRef.current = pending;
       setPendingPickup(pending);
@@ -1058,10 +1234,10 @@ export default function App() {
     const actorId = userId;
     const privacy = accountPrivacyRef.current;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
-    if (!isCurrentUser(actorId)) return;
+    if (!isFinancialAction(actorId)) return;
     const token = {};
     pickupBusyRef.current = token;
-    const isActive = () => isCurrentUser(actorId) && pickupBusyRef.current === token;
+    const isActive = () => isFinancialAction(actorId) && pickupBusyRef.current === token;
     setPickupBusy(true);
     const storageKey = pendingPickupStorageKey(actorId);
     setPickupResult(null);
@@ -1071,7 +1247,7 @@ export default function App() {
       if (!pending) {
         const saved = await AsyncStorage.getItem(storageKey);
         if (!isActive() || !privacyCurrent()) return;
-        if (saved) pending = parsePendingPickup(saved, actorId);
+        if (saved !== null) pending = parsePendingPickup(saved, actorId);
       }
       referenceSaved = !!pending;
       if (pending && (pending.userId !== actorId || pending.cents !== cents ||
@@ -1158,10 +1334,10 @@ export default function App() {
     const privacy = accountPrivacyRef.current;
     if (privacy.blocked) return;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
-    if (!isCurrentUser(actorId) || (pickupOrdersBusyRef.current && force !== true)) return;
+    if (!isFinancialAction(actorId) || (pickupOrdersBusyRef.current && force !== true)) return;
     const token = {};
     pickupOrdersBusyRef.current = token;
-    const isLatest = () => isCurrentUser(actorId) && pickupOrdersBusyRef.current === token;
+    const isLatest = () => isFinancialAction(actorId) && pickupOrdersBusyRef.current === token;
     setPickupOrdersBusy(true);
     try {
       const { data, error } = await supabase.rpc('mwd_pickup_my_orders_demo');
@@ -1186,10 +1362,10 @@ export default function App() {
     const privacy = accountPrivacyRef.current;
     if (privacy.blocked) return;
     const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;
-    if (!isCurrentUser(actorId) || pickupCancelBusyRef.current) return;
+    if (!isFinancialAction(actorId) || pickupCancelBusyRef.current) return;
     const token = {};
     pickupCancelBusyRef.current = token;
-    const isActive = () => isCurrentUser(actorId) && pickupCancelBusyRef.current === token;
+    const isActive = () => isFinancialAction(actorId) && pickupCancelBusyRef.current === token;
     setPickupCancelBusy(true);
     try {
       const { data, error } = await supabase.rpc('mwd_pickup_cancel_demo', { p_order_id: orderId });
@@ -1209,6 +1385,7 @@ export default function App() {
     }
   }
   function navigate(to) {
+    if (!isFinancialAction(userId)) return;
     setScreen(to);
     if (to === 'Convertir') loadSwapWallet();
     if (to === 'MisRetiros') loadPickupOrders();
@@ -1220,6 +1397,7 @@ export default function App() {
   }
 
   function resumePendingOperation() {
+    if (!isFinancialAction(userId)) return;
     const pending = pendingRef.current || pendingOperation;
     if (!pending) return;
     setAmount(formatMWD(pending.cents));
@@ -1228,6 +1406,7 @@ export default function App() {
   }
 
   function resumePendingPickup() {
+    if (!isFinancialAction(userId)) return;
     const pending = pickupPendingRef.current || pendingPickup;
     if (!pending) return;
     setPickupAmount(formatMWD(pending.cents));
@@ -1244,7 +1423,13 @@ export default function App() {
         <Text selectable style={styles.buildIdentity}>Compilación: {BUILD_COMMIT}</Text>
         <Text style={styles.warning}>SOLO DEMOSTRACIÓN • SIN DINERO REAL</Text>
 
-        {authLoading || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
+        {initialLinkFailed ? (<View style={styles.card}><Text style={styles.heading}>Acceso protegido</Text><Text style={styles.muted}>No se pudo verificar el enlace inicial. Cierra completamente la aplicación y vuelve a abrirla. Tus datos permanecen ocultos.</Text></View>) : authLoading || !initialLinkReady || !quarantineReady || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ? <ActivityIndicator color="#4a8dff" size="large" /> : quarantineBlocked && !(session && recoveryActorRef.current === userId && screen === 'CambiarContraseña') ? (
+          <View style={styles.card}>
+            <Text style={styles.heading}>Recuperación pendiente</Text>
+            <Text style={styles.muted}>Tus datos permanecen ocultos. Cierra la sesión de forma segura y solicita un nuevo enlace si lo necesitas.</Text>
+            <Btn title="Restablecer acceso seguro" onPress={discardInterruptedRecovery} disabled={authBusy} />
+          </View>
+        ) : !session ? (
           <View style={styles.card}>
             <Text style={styles.heading}>Accede a Moneda Mundial</Text>
             <Text style={styles.muted}>Crea una cuenta de prueba o inicia sesión.</Text>
@@ -1331,7 +1516,7 @@ export default function App() {
             </>}
 
             {DEMO_RESERVATION_READ_ENABLED && screen === 'ReservasMWD' &&
-               <ReservationReadScreen key={userId + ':' + reservationSessionRevisionRef.current} reader={reservationReaderRef.current} actorId={userId} isCurrentUser={id => isCurrentUser(id) && id === authEventUserRef.current} />}
+               <ReservationReadScreen key={userId + ':' + reservationSessionRevisionRef.current} reader={reservationReaderRef.current} actorId={userId} isCurrentUser={id => isFinancialUser(id) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked} />}
 
              {screen === 'MisRetiros' && <View style={styles.card}>
               <Text style={styles.heading}>Mis retiros ficticios</Text>
@@ -1356,8 +1541,8 @@ export default function App() {
               ))}
             </View>}
 
-            {screen === 'CotizarRemesa' && <RemittanceQuoteScreen key={userId} supabase={supabase}
-              isActive={() => isCurrentUser(userId) && authEventUserRef.current === userId} />}
+            {screen === 'CotizarRemesa' && <RemittanceQuoteScreen key={userId + ':' + sessionRevision} supabase={supabase}
+              isActive={() => isFinancialUser(userId) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked} />}
             
             {screen === 'Retiros' && <View style={styles.card}>
               <Text style={styles.heading}>Retiro ficticio a Honduras</Text>
@@ -1464,7 +1649,7 @@ export default function App() {
             {screen === 'Admin' && <View style={styles.card}>
               <Text style={styles.heading}>Administración MWD</Text>
               {adminRole === 'owner' ? (
-                <PartnerRegistryScreen supabase={supabase} />
+                <PartnerRegistryScreen key={userId + ':' + sessionRevision} supabase={ownerClient} />
               ) : adminRole ? (
                 <Text style={styles.muted}>Tu rol es: {adminRole}. El registro de socios requiere permisos de propietario.</Text>
               ) : (
