@@ -16,6 +16,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../..');
 // Dec 10 physical-acceptance candidate: reviewed disclosure, history, active header and smoke labels. New CI required; previous APK remains frozen.
+// Dependency trial 48569271584: exact audited manifest and lock; native build remains required.
 const expected={
   "App.js": "2c450009fd29cc81361a59a454af2cb7db3eeba3",
   "ReservationReadScreen.js": "4e2b1000ff6ebcfd24acf438380fadb670961468",
@@ -29,8 +30,8 @@ const expected={
   "app.json": "ca7d5498f8e7831f4553074f6a8683d57881fb9c",
   "auth-storage.js": "56c08654c79860615322084e3f6e64af11684263",
   "eas.json": "d338997611e261bc328d9055db9eb387d60721dd",
-  "package-lock.json": "1d56d406edaeeceb1d948d3977ced2103f5eb45d",
-  "package.json": "94970755e6e13ac9e7ed965e7f1543dbc7e17019",
+  "package-lock.json": "62a2024a1937be6243c710814c0b965813f594d7",
+  "package.json": "193b7c5061c6dbf923093335a473dd6bc5159258",
   "remittance-quote.js": "d7643131307fae5b643073317a9178ec4ab4932e"
 };
 // Reviewed hosted artifacts only. Pin the manual HTTPS proof separately by exact blob; arbitrary files remain forbidden.
