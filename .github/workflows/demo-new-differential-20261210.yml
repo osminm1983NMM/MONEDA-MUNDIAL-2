@@ -1,0 +1,39 @@
+name: Authorized DEMO differential validation
+on:
+  push:
+    branches: [docs/demo-reconciliation-20261210]
+    paths: ['.github/workflows/demo-new-differential-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Only new local recovery and staging checks
+        run: |
+          set -euo pipefail
+          node --test scripts/tests/demo-recovery-quarantine.manual.cjs scripts/tests/demo-recovery-integration.manual.cjs scripts/tests/demo-recovery-staging.manual.cjs
+  postgres-isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Ensure PostgreSQL 17 server binaries
+        run: |
+          set -euo pipefail
+          if ! test -x /usr/lib/postgresql/17/bin/initdb; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-17
+          fi
+          test -x /usr/lib/postgresql/17/bin/initdb
+      - name: Run only new synthetic database checks
+        run: bash scripts/audit/launch-demo-disposable-security-rehearsal.sh --authorized-disposable-only
