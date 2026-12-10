@@ -44,7 +44,7 @@ CREATE TABLE mwd_finance_private.demo_wallet_opening_audit_v1(audit_status text,
 CREATE TABLE mwd_finance_private.demo_wallet_reconciliation_v1(reconciliation_status text);
 CREATE TABLE mwd_swap_private.demo_quotes(id int PRIMARY KEY,user_id text,status text,from_asset text,to_asset text,amount_in_micro bigint,amount_out_micro bigint,fee_out_micro bigint,stable_per_coin numeric);
 CREATE TABLE mwd_swap_private.demo_conversions(id int PRIMARY KEY,quote_id int,user_id text,from_asset text,to_asset text,amount_in_micro bigint,amount_out_micro bigint,fee_out_micro bigint,stable_per_coin numeric);
-CREATE TABLE mwd_swap_private.demo_journal(conversion_id int,asset_code text,delta_micro bigint);
+CREATE TABLE mwd_swap_private.demo_journal(conversion_id int,asset_code text,account_type text,delta_micro bigint);
 COMMIT;
 """
 
@@ -76,7 +76,9 @@ INSERT INTO mwd_swap_private.demo_quotes VALUES
 (4,'A','executed','COIN','DIGITAL',100,200,0,2),
 (5,'A','quoted','COIN','DIGITAL',100,200,0,2),
 (6,'A','executed','DIGITAL','COIN',200,100,0,2),
-(7,'A','executed','COIN','DIGITAL',100,200,0,2);
+(7,'A','executed','COIN','DIGITAL',100,200,0,2),
+(8,'A','executed','COIN','DIGITAL',100,200,0,2),
+(9,'A','executed','DIGITAL','COIN',200,100,0,2);
 INSERT INTO mwd_swap_private.demo_conversions VALUES
 (1,1,'A','COIN','DIGITAL',100,200,0,2),
 (2,2,'B','DIGITAL','COIN',201,100,0,2),
@@ -84,15 +86,21 @@ INSERT INTO mwd_swap_private.demo_conversions VALUES
 (4,1,'A','COIN','DIGITAL',100,200,0,2),
 (5,999,'A','COIN','DIGITAL',100,200,0,2),
 (6,6,'A','DIGITAL','COIN',200,100,0,2),
-(7,7,'A','COIN','DIGITAL',100,200,0,2);
+(7,7,'A','COIN','DIGITAL',100,200,0,2),
+(8,8,'A','COIN','DIGITAL',100,200,0,2),
+(9,9,'A','DIGITAL','COIN',200,100,0,2);
 INSERT INTO mwd_swap_private.demo_journal VALUES
-(1,'COIN',-100),(1,'COIN',100),(1,'DIGITAL',-200),(1,'DIGITAL',200),
-(2,'COIN',-100),(2,'COIN',100),(2,'COIN',-200),(2,'COIN',200),
-(3,'COIN',-100),(3,'COIN',100),(3,'DIGITAL',NULL),(3,'DIGITAL',0),
-(4,'COIN',-100),(4,'COIN',100),(4,'DIGITAL',-200),(4,'DIGITAL',200),
-(6,'DIGITAL',-200),(6,'DIGITAL',200),(6,'COIN',-100),(6,'COIN',100),
-(7,'COIN',-100),(7,'COIN',100),(7,'OTHER',-200),(7,'OTHER',200),
-(999,'COIN',1),(NULL,'COIN',1);
+(1,'COIN','user',-100),(1,'COIN','sandbox_pool',100),(1,'DIGITAL','sandbox_pool',-200),(1,'DIGITAL','user',200),
+(2,'COIN','sandbox_pool',-100),(2,'COIN','user',100),(2,'COIN','user',-200),(2,'COIN','sandbox_pool',200),
+(3,'COIN','user',-100),(3,'COIN','sandbox_pool',100),(3,'DIGITAL','sandbox_pool',NULL),(3,'DIGITAL','user',0),
+(4,'COIN','user',-100),(4,'COIN','sandbox_pool',100),(4,'DIGITAL','sandbox_pool',-200),(4,'DIGITAL','user',200),
+(6,'DIGITAL','user',-200),(6,'DIGITAL','sandbox_pool',200),(6,'COIN','sandbox_pool',-100),(6,'COIN','user',100),
+(7,'COIN','user',-100),(7,'COIN','sandbox_pool',100),(7,'OTHER','sandbox_pool',-200),(7,'OTHER','user',200),
+-- Balanced but incorrect amounts.
+(8,'COIN','user',-99),(8,'COIN','sandbox_pool',99),(8,'DIGITAL','sandbox_pool',-200),(8,'DIGITAL','user',200),
+-- Correct magnitudes but reversed accounts on the input leg.
+(9,'DIGITAL','sandbox_pool',-200),(9,'DIGITAL','user',200),(9,'COIN','sandbox_pool',-100),(9,'COIN','user',100),
+(999,'COIN','user',1),(NULL,'COIN','user',1);
 COMMIT;
 """
 
@@ -124,7 +132,7 @@ def main():
     accounting = ROOT / "scripts/audit/demo-accounting-readiness.sql"
     psql(sql=SETUP)
     controls = [
-        "conversion_journal", "conversion_journal_reference",
+        "conversion_journal", "conversion_journal_exact_postings", "conversion_journal_reference",
         "conversion_quote_cardinality", "conversion_quote_match",
         "ledger_alerts", "ledger_balance", "opening_balance_evidence",
         "opening_balance_matches_default", "transfer_reconciliation",
@@ -134,10 +142,11 @@ def main():
     psql(sql=DATA)
     require(psql(path=opening), ["wallets|4|1|2|1", "opening_transactions|5|0|1|0"], "opening classifications")
     expected = [
-        "conversion_journal|7|4|REVIEW_REQUIRED",
-        "conversion_journal_reference|26|2|REVIEW_REQUIRED",
-        "conversion_quote_cardinality|7|3|REVIEW_REQUIRED",
-        "conversion_quote_match|7|3|REVIEW_REQUIRED",
+        "conversion_journal|9|4|REVIEW_REQUIRED",
+        "conversion_journal_exact_postings|9|6|REVIEW_REQUIRED",
+        "conversion_journal_reference|34|2|REVIEW_REQUIRED",
+        "conversion_quote_cardinality|9|3|REVIEW_REQUIRED",
+        "conversion_quote_match|9|3|REVIEW_REQUIRED",
         "ledger_balance|6|5|REVIEW_REQUIRED",
     ]
     expected += [f"{c}|0|0|NO_EVIDENCE" for c in controls if not c.startswith("conversion_") and c != "ledger_balance"]
