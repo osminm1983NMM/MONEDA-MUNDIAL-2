@@ -1,0 +1,58 @@
+name: LAB physical acceptance preflight
+on:
+  push:
+    branches: [fix/lab-physical-acceptance-20261210]
+    paths: ['.github/workflows/lab-physical-acceptance-preflight.yml', 'App.js', 'financial-sandbox/mobile/**', 'scripts/smoke-unified-lab.py', 'tests/financial/android-boundary.test.cjs']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/lab-physical-acceptance-20261210'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify DEMO restore evidence tooling (synthetic only)
+        run: |
+          node --check scripts/capture-demo-restore.cjs
+          node --check scripts/compare-demo-restore.cjs
+          node scripts/capture-demo-restore.cjs --self-test
+          node scripts/compare-demo-restore.cjs --self-test
+      - name: Verify exact integrated mobile source boundary
+        run: node --test tests/financial/android-boundary.test.cjs
+      - name: Verify account refresh privacy and transfer recovery
+        run: node --test tests/android/account-refresh-deadline.test.cjs tests/android/account-privacy.test.cjs scripts/test-transfer-recovery.cjs
+      - name: Verify staging and hosted shared-session isolation
+        run: node --test tests/financial/unified-lab-stage.test.cjs tests/financial/hosted-shared-session.test.cjs tests/financial/hosted-status-client.test.cjs tests/financial/order-status-client.test.cjs
+      - name: Verify reservation contracts and read-only activation gate
+        run: |
+          node --test tests/android/reservation-response.test.js tests/android/reservation-reader.test.js
+          grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' App.js
+      - name: Stage isolated LAB in disposable checkout
+        run: node scripts/stage-unified-lab.cjs --disposable-checkout
+      - name: Verify staged reservation read-only feature remains enabled
+        run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
+      - name: Verify committed dependency lock
+        run: echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
+      - run: npm ci --no-audit --no-fund --engine-strict
+      - name: Require zero reported npm dependency vulnerabilities
+        run: |
+          set -euo pipefail
+          audit_status=0
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json" || audit_status=$?
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/audit.json','utf8'));
+          console.log(JSON.stringify({error: report.error ? {code: report.error.code, summary: report.error.summary} : null, counts: report.metadata?.vulnerabilities, findings: Object.entries(report.vulnerabilities || {}).map(([name,v])=>({name,severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==='string'?x:{source:x.source,title:x.title,url:x.url,range:x.range,severity:x.severity})}))},null,2));
+          if (report.error || report.metadata?.vulnerabilities?.total !== 0 || Object.keys(report.vulnerabilities || {}).length !== 0) process.exitCode=1;
+          NODE
+          test "$audit_status" -eq 0
+      - run: npx expo install --check
+      - name: Verify Android JavaScript bundle
+        run: npx expo export --platform android --output-dir /tmp/mwd-unified-export
+
