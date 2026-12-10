@@ -168,4 +168,37 @@ for (const [before, after] of childBoundaries) {
   if (source.split(before).length !== 2) throw Error('Unexpected child screen boundary');
   source = source.replace(before, after);
 }
+// Keep transfer dispatch and native confirmation tied to the verified privacy snapshot.
+const transferBoundaries = [
+  [
+    "  function confirmSessionAction(title, detail, action) {\n    const actorId = userId;",
+    "  function confirmSessionAction(title, detail, action) {\n    const actorId = userId;\n    const privacy = accountPrivacyRef.current;\n    if (privacy.blocked) return;"
+  ],
+  [
+    "      if (confirmationRef.current !== token) return;\n      confirmationRef.current = null;",
+    "      if (confirmationRef.current !== token) return;\n      confirmationRef.current = null;\n      if (accountPrivacyRef.current !== privacy || privacy.blocked) return;"
+  ],
+  [
+    "  async function executeOperation(type, cents, code = '') {\n    if (busyRef.current) return;",
+    "  async function executeOperation(type, cents, code = '') {\n    const privacy = accountPrivacyRef.current;\n    if (privacy.blocked || busyRef.current) return;\n    const privacyCurrent = () => accountPrivacyRef.current === privacy && !privacy.blocked;"
+  ]
+];
+for (const [before, after] of transferBoundaries) {
+  if (source.split(before).length !== 2) throw Error('Unexpected transfer boundary');
+  source = source.replace(before, after);
+}
+const transferStart = source.indexOf('  async function executeOperation(');
+const transferEnd = source.indexOf('  function prepareOperation(', transferStart);
+if (transferStart < 0 || transferEnd <= transferStart) throw Error('Missing transfer function');
+let transfer = source.slice(transferStart, transferEnd);
+// Keep cleanup of the local busy token separate from the privacy gate.
+// All other post-await actions, including dispatch and removal of references,
+// must stop when the account snapshot becomes invalid.
+const cleanup = '    } finally {\n      if (isActive()) {';
+if (transfer.split(cleanup).length !== 2) throw Error('Unexpected transfer cleanup');
+const [work, finalCleanup] = transfer.split(cleanup);
+transfer = work.replace(/if \(!isActive\(\)\) return;/g, 'if (!isActive() || !privacyCurrent()) return;')
+  .replace('    } catch (error) {\n      if (isActive()) {', '    } catch (error) {\n      if (isActive() && privacyCurrent()) {')
+  + cleanup + finalCleanup;
+source = source.slice(0, transferStart) + transfer + source.slice(transferEnd);
 process.stdout.write(source);
