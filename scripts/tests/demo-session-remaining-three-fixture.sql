@@ -179,6 +179,28 @@ INSERT INTO public.mwd_operations(id,actor_id,request_id,kind,source_user_id,des
 INSERT INTO mwd_finance_private.demo_fee_routes VALUES ('US','HN',true,false,'Honduras','HNL',100,200,50,25);
 INSERT INTO mwd_finance_private.world_country_catalog VALUES ('HN','Honduras','fixture');
 CREATE TEMP TABLE original_definitions AS SELECT oid,md5(pg_get_functiondef(oid)) AS digest,to_jsonb(p) AS metadata FROM pg_proc p WHERE oid IN (to_regprocedure('public.mwd_history_demo()'),to_regprocedure('public.mwd_quote_international_demo(text,bigint,text)'),to_regprocedure('public.mwd_world_countries_demo()'),to_regprocedure('mwd_pickup_private.has_live_reservation_session_v1()'));
+-- Record exact baseline outputs and data locally in the synthetic fixture.
+CREATE TEMP TABLE mwd_three_expected(actor text PRIMARY KEY,jwt text NOT NULL,history jsonb,quote jsonb,countries jsonb);
+DO $baseline$
+DECLARE actor text; sid text; claims text;
+BEGIN
+ FOR actor,sid IN VALUES
+ ('00000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001'),
+ ('00000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002')
+ LOOP
+  claims:=jsonb_build_object('role','authenticated','is_anonymous',false,'session_id',sid)::text;
+  PERFORM set_config('fixture.user_id',actor,false);
+  PERFORM set_config('fixture.jwt',claims,false);
+  INSERT INTO mwd_three_expected VALUES(actor,claims,public.mwd_history_demo(),public.mwd_quote_international_demo('HN',10000,'card'),public.mwd_world_countries_demo());
+ END LOOP;
+END $baseline$;
+GRANT SELECT ON mwd_three_expected TO authenticated;
+CREATE TEMP TABLE mwd_three_data_before AS SELECT
+ (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM public.mwd_operations t) AS operations,
+ (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM auth.sessions t) AS sessions,
+ (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM auth.users t) AS users,
+ (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.destination_country) FROM mwd_finance_private.demo_fee_routes t) AS routes,
+ (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.country_code) FROM mwd_finance_private.world_country_catalog t) AS countries;
 -- Execute exact proposal, including its intentional rollback; then verify the original four definitions.
 \ir ../proposals/demo-session-remaining-three-rehearsal.sql
 DO $$ BEGIN
@@ -186,6 +208,12 @@ DO $$ BEGIN
  SELECT 1 FROM original_definitions b LEFT JOIN pg_proc p ON p.oid=b.oid
  WHERE p.oid IS NULL OR md5(pg_get_functiondef(p.oid)) IS DISTINCT FROM b.digest OR to_jsonb(p) IS DISTINCT FROM b.metadata
  ) THEN RAISE EXCEPTION 'ORIGINAL_DEFINITION_OR_ACL_NOT_RESTORED'; END IF;
- IF (SELECT count(*) FROM public.mwd_operations)<>2 OR (SELECT sum(amount_cents) FROM public.mwd_operations)<>300 THEN RAISE EXCEPTION 'FIXTURE_DATA_CHANGED'; END IF;
+ IF EXISTS (SELECT 1 FROM mwd_three_data_before b WHERE
+ b.operations IS DISTINCT FROM (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM public.mwd_operations t)
+ OR b.sessions IS DISTINCT FROM (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM auth.sessions t)
+ OR b.users IS DISTINCT FROM (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id) FROM auth.users t)
+ OR b.routes IS DISTINCT FROM (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.destination_country) FROM mwd_finance_private.demo_fee_routes t)
+ OR b.countries IS DISTINCT FROM (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.country_code) FROM mwd_finance_private.world_country_catalog t))
+ THEN RAISE EXCEPTION 'FIXTURE_DATA_CHANGED'; END IF;
 END $$;
 \echo PASS: differential structural rehearsal rolled back; exact original function catalog preserved
