@@ -45,12 +45,12 @@ function createRecoveryQuarantine(storage, authKey) {
         return generation;
       });
     },
-    // Call ONLY after confirmed password update for the same recovery actor,
-    // or confirmed sign-out and an empty restored auth session.
+    // Call ONLY after confirmed sign-out and an empty restored auth session.
+    // A password update alone never unlocks a recovery session.
     // The caller must serialize all auth actions and recheck actor/session
     // after awaiting this method, before allowing any private UI or RPC.
     resolve(generation, outcome) {
-      if (!['password-updated','signed-out-no-session'].includes(outcome) ||
+      if (outcome !== 'signed-out-no-session' ||
           generation !== revision || !blocked) {
         return Promise.reject(new Error('Unverified recovery resolution'));
       }
