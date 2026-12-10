@@ -12,7 +12,8 @@ WITH checks AS (
  count(*) FILTER (WHERE structurally_valid IS DISTINCT FROM true OR difference_cents IS DISTINCT FROM 0) AS issues
  FROM mwd_finance_private.demo_transfer_reconciliation_v1
  UNION ALL
- SELECT 'ledger_balance', count(*), count(*) FILTER (WHERE total_debits IS DISTINCT FROM total_credits OR entry_count < 2)
+ SELECT 'ledger_balance', count(*), count(*) FILTER (WHERE total_debits IS NULL OR total_credits IS NULL OR total_debits <= 0 OR total_credits <= 0
+ OR total_debits IS DISTINCT FROM total_credits OR entry_count IS NULL OR entry_count < 2)
  FROM mwd_finance_private.ledger_balance_check
  UNION ALL
  SELECT 'ledger_alerts', count(*), count(*) FILTER (WHERE alert_status IS DISTINCT FROM 'ok')
@@ -25,16 +26,19 @@ WITH checks AS (
  FROM mwd_finance_private.demo_wallet_reconciliation_v1
  UNION ALL
  SELECT 'conversion_journal', count(*), count(*) FILTER (
- WHERE entries <> 4 OR assets <> 2 OR NOT balanced_pairs)
+ WHERE entries <> 4 OR assets <> 2 OR NOT balanced_pairs OR NOT expected_assets)
  FROM (
  SELECT c.id, count(j.conversion_id) AS entries, count(DISTINCT j.asset_code) AS assets,
+ coalesce(c.from_asset <> c.to_asset
+ AND count(*) FILTER (WHERE j.asset_code=c.from_asset)=2
+ AND count(*) FILTER (WHERE j.asset_code=c.to_asset)=2,false) AS expected_assets,
  coalesce((SELECT bool_and(pair_valid) FROM (
    SELECT asset_code IS NOT NULL AND count(*)=2 AND count(delta_micro)=2
       AND min(delta_micro)<0 AND max(delta_micro)>0 AND sum(delta_micro)=0 AS pair_valid
    FROM mwd_swap_private.demo_journal j2 WHERE j2.conversion_id=c.id GROUP BY j2.asset_code
  ) pairs),false) AS balanced_pairs
  FROM mwd_swap_private.demo_conversions c
- LEFT JOIN mwd_swap_private.demo_journal j ON j.conversion_id=c.id GROUP BY c.id
+ LEFT JOIN mwd_swap_private.demo_journal j ON j.conversion_id=c.id GROUP BY c.id,c.from_asset,c.to_asset
  ) x
  UNION ALL
  SELECT 'conversion_journal_reference', count(*), count(*) FILTER (
