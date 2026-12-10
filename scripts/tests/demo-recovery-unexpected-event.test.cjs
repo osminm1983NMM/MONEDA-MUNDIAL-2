@@ -160,3 +160,93 @@ test('live financial gate denies access before startup and during recovery', () 
   ready.current = false;
   assert.equal(gate('synthetic-A'), false);
 });
+
+function operationHarness({ existing = false, pause = 'storage' } = {}) {
+  const begin = '  async function executeOperation(';
+  const end = '  function prepareOperation(';
+  assert.equal(generated.split(begin).length, 2);
+  assert.equal(generated.split(end).length, 2);
+  const section = generated.slice(generated.indexOf(begin), generated.indexOf(end));
+  let release, entered;
+  const suspended = new Promise(resolve => { release = resolve; });
+  const atBoundary = new Promise(resolve => { entered = resolve; });
+  let allowed = true;
+  const calls = [], ui = [];
+  let saved = existing ? JSON.stringify({
+    userId: 'synthetic-A', type: 'transfer', cents: 100,
+    code: 'synthetic-B', id: 'synthetic-request',
+  }) : null;
+  const context = vm.createContext({
+    userId: 'synthetic-A',
+    busyRef: { current: false }, pendingRef: { current: null },
+    recoveryActorRef: { current: null },
+    verifiedWalletRef: { current: {} },
+    refreshAccountVersionRef: { current: 0 },
+    isFinancialSessionCurrent: id => allowed && id === 'synthetic-A',
+    pendingOperationStorageKey: () => 'synthetic-key',
+    parsePendingOperation: value => JSON.parse(value),
+    canStartVerifiedWalletOperation: () => true,
+    uniqueRequestId: () => 'synthetic-request',
+    AsyncStorage: {
+      getItem: async () => saved,
+      setItem: async (_, value) => {
+        if (pause === 'storage') { entered(); await suspended; }
+        saved = value;
+      },
+      removeItem: async () => { saved = null; calls.push('remove'); },
+    },
+    supabase: { rpc: async (name) => {
+      calls.push(name);
+      if (pause === 'status' || pause === 'response') { entered(); await suspended; }
+      return { data: name === 'mwd_operation_status_demo' ? { status: 'unconfirmed' } :
+        { status: 'ok', operation_id: '00000000-0000-4000-8000-000000000001' } };
+    } },
+    setBusy: () => {}, setPendingOperation: () => {}, setSyncing: () => {},
+    setWallet: () => {}, setAmount: () => {}, setRecipientCode: () => {},
+    setScreen: value => ui.push(value),
+    setPendingOperationRecoveryError: () => {},
+    message: title => ui.push(title),
+    refreshAccount: async () => { calls.push('refresh'); },
+  });
+  const execute = vm.runInContext('(' + section.trim() + ')', context, { timeout: 1000 });
+  return { execute, atBoundary, release, calls, ui,
+    block: () => { allowed = false; }, reference: () => saved };
+}
+
+test('transfer interrupted during reference storage cannot dispatch a financial write', { timeout: 2000 }, async () => {
+  const h = operationHarness();
+  const operation = h.execute('transfer', 100, 'synthetic-B');
+  await h.atBoundary;
+  h.block();
+  h.release();
+  await operation;
+  assert.deepEqual(h.calls, []);
+  assert.ok(h.reference());
+  assert.deepEqual(h.ui, []);
+});
+
+test('recovery while checking an old reference prevents resubmission', { timeout: 2000 }, async () => {
+  const h = operationHarness({ existing: true, pause: 'status' });
+  const operation = h.execute('transfer', 100, 'synthetic-B');
+  await h.atBoundary;
+  h.block();
+  h.release();
+  await operation;
+  assert.deepEqual(h.calls, ['mwd_operation_status_demo']);
+  assert.ok(h.reference());
+  assert.deepEqual(h.ui, []);
+});
+
+test('late write response during recovery leaves reference for reconciliation', { timeout: 2000 }, async () => {
+  const h = operationHarness({ pause: 'response' });
+  const operation = h.execute('transfer', 100, 'synthetic-B');
+  await h.atBoundary;
+  h.block();
+  h.release();
+  await operation;
+  assert.deepEqual(h.calls, ['mwd_transfer_demo']);
+  assert.ok(h.reference());
+  assert.deepEqual(h.ui, []);
+});
+// These three cases exercise the generated transfer continuation, not the
+// backend, real storage or React. A dispatched RPC may have committed.
