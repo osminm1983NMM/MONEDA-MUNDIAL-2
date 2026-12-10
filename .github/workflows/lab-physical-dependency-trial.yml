@@ -35,10 +35,18 @@ jobs:
           o['cross-spawn']='7.1.1';
           for(const v of Object.values(o))if(v&&typeof v==='object'&&v.minimatch==='11.0.9')v.minimatch='11.0.10';
           // Major glob replacement is experimental; legacy callback APIs may be incompatible.
-          o.glob='14.0.6';
+          delete o['glob@14.0.6'];
+          o.glob={'.':'14.0.6',minimatch:'11.0.10'};
           fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
           NODE
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund --engine-strict --registry=https://registry.npmjs.org
+          node <<'NODE'
+          const lock=require('./package-lock.json');
+          for(const [name,p] of Object.entries(lock.packages))if(name.endsWith('/minimatch')){
+            console.log(name,p.version);
+            if(/^11\.0\.[6-9]$/.test(p.version))throw Error('STALE_MINIMATCH_RESOLUTION');
+          }
+          NODE
       - name: Strict vulnerability gate on trial lock
         run: |
           set -euo pipefail
