@@ -15,22 +15,46 @@ if (blob !== '6fc29a031484939e9ccab25805489591cec411ea') {
 let source = execFileSync(process.execPath, [original], { encoding: 'utf8' });
 const changes = [
   [
-    '        setQuarantineBlocked(recoveryQuarantine.isBlocked());\n        setQuarantineReady(true);',
-    '        setQuarantineBlocked(recoveryQuarantine.isBlocked());'
+    "  const [quarantineBlocked, setQuarantineBlocked] = useState(true);",
+    "  const [quarantineBlocked, setQuarantineBlocked] = useState(true);\n  const [startupLinkFailed, setStartupLinkFailed] = useState(false);"
+  ],
+  [
+    "    let authEventReceived = false;\n    const startupQuarantine",
+    "    let authEventReceived = false;\n    let startupLinkFailed = false;\n    let startupTimer = null;\n    const startupQuarantine"
+  ],
+  [
+    "        setQuarantineBlocked(recoveryQuarantine.isBlocked());\n        setQuarantineReady(true);",
+    "        setQuarantineBlocked(recoveryQuarantine.isBlocked());"
+  ],
+  [
+    "      await startupQuarantine;\n      if (!active) return;\n      let claimedCode",
+    "      await startupQuarantine;\n      if (!active || startupLinkFailed) return;\n      let claimedCode"
   ],
   [
     "    Linking.getInitialURL().then(url => {\n      if (active) void handleAuthUrl(url);\n    }).catch(error => {\n      if (active) message('Enlace de acceso', error.message || 'No se pudo abrir el enlace.');\n    });",
-    "    // Keep the financial UI closed until both storage restoration and\n    // initial link processing finish. The SDK and Linking can resolve independently.\n    Linking.getInitialURL().then(async url => {\n      await startupQuarantine;\n      if (!active) return;\n      await handleAuthUrl(url);\n      if (active) {\n        setQuarantineBlocked(recoveryQuarantine.isBlocked());\n        setQuarantineReady(true);\n      }\n    }).catch(() => {\n      // Fail closed; do not log URL, token, or native exception text.\n      if (active) {\n        invalidateFinancialSession();\n        message('Acceso seguro', 'No se pudo verificar el inicio. Cierra y vuelve a abrir la aplicación.');\n      }\n    });"
+    "    // Only bound the initial URL lookup and marker restoration, not an\n    // exchange already in progress. A timeout must never authorize access.\n    const startupDeadline = new Promise((_, reject) => {\n      startupTimer = setTimeout(() => reject(new Error('STARTUP_LINK_TIMEOUT')), 15000);\n    });\n    Promise.race([Promise.all([Linking.getInitialURL(), startupQuarantine]), startupDeadline])\n      .then(async ([url]) => {\n        clearTimeout(startupTimer);\n        if (!active || startupLinkFailed) return;\n        await handleAuthUrl(url);\n        if (active && !startupLinkFailed) {\n          setQuarantineBlocked(recoveryQuarantine.isBlocked());\n          setQuarantineReady(true);\n        }\n      }).catch(() => {\n        clearTimeout(startupTimer);\n        startupLinkFailed = true;\n        if (active) {\n          invalidateFinancialSession();\n          setStartupLinkFailed(true);\n        }\n      });"
   ],
+  [
+    "      active = false;\n      subscription.unsubscribe();",
+    "      active = false;\n      clearTimeout(startupTimer);\n      subscription.unsubscribe();"
+  ],
+  [
+    "{authLoading || !quarantineReady || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ?",
+    "{startupLinkFailed ? (\n          <View style={styles.card}>\n            <Text style={styles.heading}>Inicio seguro no disponible</Text>\n            <Text style={styles.muted}>Tus datos permanecen ocultos. Cierra completamente la aplicación y vuelve a abrirla. No borres tus datos.</Text>\n          </View>\n        ) : authLoading || !quarantineReady || (session && (userId !== preparedUserId || sessionRevision !== preparedSessionRevision)) ?"
+  ]
 ];
 for (const [before, after] of changes) {
   if (source.split(before).length !== 2) throw Error('Unexpected startup gate boundary');
   source = source.replace(before, after);
 }
-// This proposal does not handle an independent PASSWORD_RECOVERY event that
-// lacks a validated link exchange, nor a Linking promise that never settles.
-// Required differential acceptance: delayed/null/error initial URL; existing
-// session plus cold recovery; duplicate warm/cold delivery; interruption;
-// no private UI or financial request until gate ready; no secret logging.
+// This proposal does not handle an independent PASSWORD_RECOVERY event
+// without a validated link exchange. Nor does it bound an exchange already
+// in flight: never retry or release the quarantine on an ambiguous result.
+// The 15-second startup lookup threshold is a proposed UX choice, not an SDK
+// guarantee. Late lookup completion cannot re-enable the financial UI.
+// Required differential acceptance: delayed/null/error/never-settled initial
+// URL or marker restoration; unmount before deadline; late completion after
+// timeout; warm/cold duplicate delivery; interrupted recovery; no private UI
+// or financial requests before gate ready; no secret logging.
 // Verify on Android before changing any build workflow or delivering an APK.
 process.stdout.write(source);
