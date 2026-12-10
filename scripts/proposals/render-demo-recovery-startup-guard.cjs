@@ -13,7 +13,7 @@ let source = execFileSync(process.execPath,[renderer],{encoding:'utf8'});
 const changes = [
   [
     "  const [authLoading, setAuthLoading] = useState(true);",
-    "  const [authLoading, setAuthLoading] = useState(true);\n  const [initialLinkReady, setInitialLinkReady] = useState(false);\n  const initialLinkReadyRef = useRef(false);\n  const [initialLinkFailed, setInitialLinkFailed] = useState(false);"
+    "  const [authLoading, setAuthLoading] = useState(true);\n  const [initialLinkReady, setInitialLinkReady] = useState(false);\n  const initialLinkReadyRef = useRef(false);\n  const recoveryResolvingRef = useRef(false);\n  const [initialLinkFailed, setInitialLinkFailed] = useState(false);"
   ],
   [
     "    Linking.getInitialURL().then(url => {\n      if (active) void handleAuthUrl(url);\n    }).catch(error => {\n      if (active) message('Enlace de acceso', error.message || 'No se pudo abrir el enlace.');\n    });",
@@ -41,19 +41,19 @@ const changes = [
   ],
   [
     "      isCurrentUser: id => !!id && id === currentUserRef.current && id === authEventUserRef.current,",
-    "      isCurrentUser: id => initialLinkReadyRef.current && !recoveryQuarantine.isBlocked() && !!id && id === currentUserRef.current && id === authEventUserRef.current,"
+    "      isCurrentUser: id => isFinancialUser(id),"
   ],
   [
     "    if (!isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;",
-    "    if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked() || !isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
+    "    if (!isFinancialUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
   ],
   [
     "      if (!isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;",
-    "      if (!initialLinkReadyRef.current || recoveryQuarantine.isBlocked() || !isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
+    "      if (!isFinancialUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
   ],
   [
     "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;",
-    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;\n  // Keep actor identity usable for password reset and logout; restrict financial work separately.\n  const isFinancialUser = id => initialLinkReadyRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);"
+    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;\n  // Keep actor identity usable for password reset and logout; restrict financial work separately.\n  const isFinancialUser = id => initialLinkReadyRef.current && !recoveryResolvingRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);"
   ],
   [
     "  async function requestPasswordReset() {\n    const cleanEmail",
@@ -118,4 +118,19 @@ for (const name of financialFunctions) {
   if (!body.includes('isCurrentUser(')) throw Error('Missing financial identity check: ' + name);
   source = source.slice(0, start) + body.replace(/\bisCurrentUser\(/g, 'isFinancialUser(') + source.slice(end);
 }
+// Keep financial entry points closed while the durable marker is being removed.
+// Recheck the live auth actor and quarantine generation after that asynchronous step.
+const resolveLine = "      await recoveryQuarantine.resolve(generation, 'signed-out-no-session');";
+if (source.split(resolveLine).length !== 3) throw Error('Unexpected recovery resolution count');
+source = source.split(resolveLine).join(`      recoveryResolvingRef.current = true;
+      try {
+        await recoveryQuarantine.resolve(generation, 'signed-out-no-session');
+        if (authEventUserRef.current || recoveryQuarantine.currentRevision() !== generation || recoveryQuarantine.isBlocked()) {
+          setQuarantineBlocked(true);
+          if (!recoveryQuarantine.isBlocked()) await recoveryQuarantine.begin();
+          throw new Error('Recovery session changed during resolution');
+        }
+      } finally {
+        recoveryResolvingRef.current = false;
+      }`);
 process.stdout.write(source);
