@@ -1,0 +1,89 @@
+name: Android integrated APK offline acceptance
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/android-integrated-native-acceptance-20261210.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b39639f5c8ed9b7c6e3b9dcb47bf0c55599208a1
+          persist-credentials: false
+      - name: Verify original build revision and smoke script
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b39639f5c8ed9b7c6e3b9dcb47bf0c55599208a1
+          test "$(git hash-object scripts/smoke-unified-lab.py)" = cf952015fc3bce810f548221cb9784d950b1d2d7
+      - name: Fetch exact successful APK artifact and verify archive digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/48666358075 > "$RUNNER_TEMP/build-run.json"
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ['RUNNER_TEMP'])/'build-run.json').read_text())
+          assert r['status']=='completed' and r['conclusion']=='success'
+          assert r['head_sha']=='b39639f5c8ed9b7c6e3b9dcb47bf0c55599208a1'
+          PY
+          gh api repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/artifacts/16466410149/zip > "$RUNNER_TEMP/apk.zip"
+          printf '%s  %s\n' '9f1d03a6defc7dc64a4c222c9ef8e4696d8333f0407d6dabec789bc90a23f743' "$RUNNER_TEMP/apk.zip" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/unified-apk"
+          unzip -q "$RUNNER_TEMP/apk.zip" -d "$RUNNER_TEMP/unified-apk"
+          cd "$RUNNER_TEMP/unified-apk"
+          test "$(cat revision.txt)" = b39639f5c8ed9b7c6e3b9dcb47bf0c55599208a1
+          sha256sum -c SHA256SUMS
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose MonedaMundial-LAB-Unificado.apk
+          "$tools/aapt" dump badging MonedaMundial-LAB-Unificado.apk > "$RUNNER_TEMP/native-badging.txt"
+          grep -F "package: name='com.monedamundial.unifiedlab'" "$RUNNER_TEMP/native-badging.txt"
+          grep '^native-code:' "$RUNNER_TEMP/native-badging.txt" | grep -F "'arm64-v8a'" | grep -F "'x86_64'"
+      - name: Run offline entry screen checks on a disposable emulator
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/unified-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n unifiedlab -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd unifiedlab -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim >"$RUNNER_TEMP/native-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 480 adb -s emulator-5554 wait-for-device
+          timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          test "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          adb -s emulator-5554 shell cmd connectivity airplane-mode enable
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          test "$(adb -s emulator-5554 shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          test "$(adb -s emulator-5554 shell settings get global wifi_on | tr -d '\r')" = 0
+          python3 scripts/smoke-unified-lab.py --serial emulator-5554 --artifact "$RUNNER_TEMP/unified-apk" --revision b39639f5c8ed9b7c6e3b9dcb47bf0c55599208a1
+      - name: Record offline acceptance for the exact APK
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/unified-apk"
+          sha256sum -c SHA256SUMS
+          printf 'build_revision=%s\nbuild_run=48666358075\nbuild_artifact=16466410149\nvalidation_run=%s\nandroid_api=35\noffline_entry_smoke=passed\n' 'b39639f5c8ed9b7c6e3b9dcb47bf0c55599208a1' "$GITHUB_RUN_ID" > emulator-validation.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MonedaMundial-LAB-native-accepted-internal
+          path: ${{ runner.temp }}/unified-apk/
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: offline-native-diagnostics
+          path: |
+            ${{ runner.temp }}/native-emulator.log
+            ${{ runner.temp }}/native-badging.txt
+          if-no-files-found: ignore
+          retention-days: 3
