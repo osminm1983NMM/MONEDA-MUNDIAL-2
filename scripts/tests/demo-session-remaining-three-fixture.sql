@@ -1,10 +1,10 @@
 \set ON_ERROR_STOP on
 DO $$ BEGIN IF current_database()<>'mwd_joint_session_differential_fixture' THEN RAISE EXCEPTION 'wrong database'; END IF; END $$;
-DO $ BEGIN
+DO $fixture_guard$ BEGIN
  IF current_setting('server_version_num')::int/10000<>17
  OR (SELECT shobj_description(oid,'pg_database') FROM pg_database WHERE datname=current_database()) IS DISTINCT FROM 'MWD_DISPOSABLE_JOINT_SESSION_DIFFERENTIAL_20261210'
  THEN RAISE EXCEPTION 'DISPOSABLE_FIXTURE_REQUIRED'; END IF;
-END $;
+END $fixture_guard$;
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE SCHEMA auth;
