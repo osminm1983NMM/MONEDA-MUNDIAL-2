@@ -12,3 +12,10 @@
 - Antes de instalar una APK candidata: verificar emulador, hash, procedencia y compatibilidad de firma con la APK instalada; no borrar datos ni desinstalar para forzar actualización.
 - No repetir transferencias conciliadas. La aceptación física diferencial requiere recuperación real de cuenta DEMO existente, aislamiento entre cuentas, acceso LAB financiero de solo lectura y verificación de privacidad.
 - Producción, dinero real, tiendas y migraciones alojadas permanecen fuera del alcance.
+
+## Referencia de actualización Android verificada — 10 diciembre 2026
+- Artefacto previo 16426125321, run 48585494858, revisión f777a1230c1956cd6abea480422ef819e8865f36. ZIP descargado y SHA-256 recalculado localmente: `8c7013373359a99fd82cafa2d1db53bb1e42cc2d08aba2f95ba29022c4b23bdf`, coincide con GitHub.
+- APK extraído en memoria, SHA-256 recalculado: `dc6cbad5f3dc7a368f3ad30d146c4078ad41c78bc12e2a30b9f1b4540290933e`, coincide con SHA256SUMS.
+- Certificado DER extraído del bloque de firma v2 del APK y huella SHA-256 recalculada: `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, coincide con el informe de apksigner incluido. Firma v2 aprobada en CI; la extracción local de certificado no sustituye una verificación criptográfica completa mediante apksigner.
+- La nueva candidata debe tener certificado compatible y package idéntico; verificar ambos binarios y la versión instalada antes de actualización. La huella de la instalación física todavía no se leyó del teléfono.
+- [Compilación corregida 48602668178](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/48602668178): adaptador Expo 54.0.28 / tar 8.0.2 y prebuild aprobados; APK en ejecución al consultar. No instalar ni borrar datos hasta completar puertas de entrega.
