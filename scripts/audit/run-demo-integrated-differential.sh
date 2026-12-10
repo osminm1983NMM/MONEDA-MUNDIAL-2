@@ -24,8 +24,8 @@ check_blob 6fc29a031484939e9ccab25805489591cec411ea scripts/proposals/render-dem
 check_blob 195a64bffb8d55e1ce3888068841766da930c864 scripts/proposals/demo-recovery-quarantine.cjs
 check_blob bb96110f2a500195dfa85f1aa40d5896b85b28c7 scripts/proposals/render-demo-recovery-startup-gate.cjs
 check_blob f7eb7b4262713570d8f74326e0df4fb487755fbd scripts/tests/demo-recovery-startup-gate.test.cjs
-check_blob 7650c47cdf8594cb9122f3c7b982d34feb8cb728 scripts/proposals/render-demo-recovery-unexpected-event.cjs
-check_blob 9d6e08aab3134e8707cec70a7b189fa63117c812 scripts/tests/demo-recovery-unexpected-event.test.cjs
+check_blob 9a7660c5a0e72151cd89442841260554616f2111 scripts/proposals/render-demo-recovery-unexpected-event.cjs
+check_blob f71f03d3257e3e9ef227bfb28422e78e03f22d00 scripts/tests/demo-recovery-unexpected-event.test.cjs
 check_blob a88394b6655ff183972dec238785385b51308cd4 scripts/tests/demo-accounting-audit-differential.py
 check_blob 5ec42d674bf0ef87060f930d8b123e47bb1693a4 scripts/audit/demo-accounting-readiness.sql
 check_blob e2db19f20e075f36e8800e785cccaa46308184ee scripts/audit/demo-opening-journal-evidence.sql
