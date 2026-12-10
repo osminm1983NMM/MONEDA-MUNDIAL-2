@@ -11,7 +11,7 @@ function harness(){
  let actor='A',reads=[],calls=[],removed=[],alerts=[],visible=[],notices=[],busyStates=[];
  const busy={current:false},ref={current:null};
  const verified={current:{user_id:'A',balance_cents:1000,reserved_cents:100}},version={current:0};
- const values={userId:'A',isCurrentUser:id=>id===actor,recoveryActorRef:{current:null},busyRef:busy,pendingRef:ref,
+ const values={userId:'A',isFinancialAction:id=>id===actor,accountPrivacyRef:{current:{blocked:false}},recoveryActorRef:{current:null},busyRef:busy,pendingRef:ref,
   verifiedWalletRef:verified,refreshAccountVersionRef:version,canStartVerifiedWalletOperation,
   AsyncStorage:{getItem:()=>new Promise(resolve=>reads.push(resolve)),setItem:async()=>{},removeItem:async k=>removed.push(k)},
   pendingOperationStorageKey:id=>id,parsePendingOperation:JSON.parse,setBusy:v=>busyStates.push(v),

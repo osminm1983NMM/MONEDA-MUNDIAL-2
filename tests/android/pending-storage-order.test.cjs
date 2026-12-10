@@ -17,12 +17,12 @@ function harness(){
 const tick=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
 test('pending reference read waits for earlier write after account reentry',async()=>{
  const h=harness(),k='mwd_pending_operation:A';const write=h.store.setItem(k,'old-ref');const read=h.store.getItem(k);
- await tick();assert.deepEqual(h.calls,['set:'+k]);h.gates[0].finish();await write;assert.equal(await read,'old-ref');
+ await tick();assert.deepEqual(h.calls,['get:'+k,'set:'+k]);h.gates[0].finish();await write;assert.equal(await read,'old-ref');
 });
 test('older removal cannot erase a later write to the same key',async()=>{
  const h=harness(),k='mwd_pending_pickup:A';h.values.set(k,'old');
  const remove=h.store.removeItem(k),write=h.store.setItem(k,'new');
- await tick();assert.deepEqual(h.calls,['remove:'+k]);h.gates[0].finish();await remove;await tick();assert.deepEqual(h.calls,['remove:'+k,'set:'+k]);h.gates[1].finish();await write;assert.equal(await h.store.getItem(k),'new');
+ await tick();assert.deepEqual(h.calls,['remove:'+k]);h.gates[0].finish();await remove;await tick();assert.deepEqual(h.calls,['remove:'+k,'get:'+k,'set:'+k]);h.gates[1].finish();await write;assert.equal(await h.store.getItem(k),'new');
 });
 test('storage failure does not poison next read or swallow error',async()=>{
  const h=harness(),k='mwd:pending-swap:A';h.values.set(k,'preserved');
@@ -40,3 +40,6 @@ test('all pending reference methods queue and authentication uses separate secur
  assert.ok(source.includes('createAuthStorage(SecureStore, NativeAsyncStorage, AUTH_STORAGE_KEY)'));
  assert.ok(!source.includes('storage: AsyncStorage,'));
 });
+
+test('existing conflicting reference is never overwritten',async()=>{const h=harness(),k='mwd_pending_operation:A';h.values.set(k,'old');await assert.rejects(h.store.setItem(k,'new'),/Referencia pendiente/);assert.equal(h.values.get(k),'old');assert.equal(h.gates.length,0);});
+test('same reference can be verified without a second physical write',async()=>{const h=harness(),k='mwd_pending_operation:A';h.values.set(k,'same');await h.store.setItem(k,'same');assert.equal(h.gates.length,0);assert.deepEqual(h.calls,['get:'+k,'get:'+k]);});

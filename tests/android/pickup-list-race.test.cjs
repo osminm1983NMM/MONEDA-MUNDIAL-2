@@ -9,7 +9,7 @@ const body=source.slice(start,end);
 function harness(){
  let actor='A',orders=[],busy=false,alerts=[],calls=[];
  const list={current:false},cancel={current:false};
- const api=new Function('userId','isCurrentUser','pickupOrdersBusyRef','pickupCancelBusyRef','setPickupOrdersBusy','setPickupCancelBusy','setPickupOrders','message','supabase','const accountPrivacyRef={current:{blocked:false}};'+ body+';return {loadPickupOrders,cancelDemoPickup};')('A',id=>id===actor,list,cancel,v=>{busy=v;},()=>{},v=>{orders=v;},(...v)=>alerts.push(v),{rpc:(name)=>new Promise(resolve=>calls.push({name,resolve}))});
+ const api=new Function('userId','isFinancialAction','pickupOrdersBusyRef','pickupCancelBusyRef','setPickupOrdersBusy','setPickupCancelBusy','setPickupOrders','message','supabase','const accountPrivacyRef={current:{blocked:false}};'+ body+';return {loadPickupOrders,cancelDemoPickup};')('A',id=>id===actor,list,cancel,v=>{busy=v;},()=>{},v=>{orders=v;},(...v)=>alerts.push(v),{rpc:(name)=>new Promise(resolve=>calls.push({name,resolve}))});
  return {...api,calls,state:()=>({orders,busy,alerts}),switchAccount:()=>{actor='B';list.current=false;}};
 }
 test('confirmed cancellation supersedes older list response',async()=>{

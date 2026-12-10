@@ -7,9 +7,9 @@ const z=source.indexOf('const microDisplay',a);
 assert.ok(a>=0 && z>a);
 function harness(signOut){
  let actor='A',busy=false,calls=0,clears=0;const notices=[];
- const logout=new Function('userId','isCurrentUser','beginAuthBusy','endAuthBusy','supabase','setPassword','message',source.slice(a,z)+';return logout;')(
+ const logout=new Function('userId','isCurrentUser','beginAuthBusy','endAuthBusy','supabase','setPassword','message','recoveryQuarantine',source.slice(a,z)+';return logout;')(
   'A',id=>id===actor,()=>{if(busy)return false;busy=true;return true;},()=>{busy=false;},
-  {auth:{signOut:async()=>{calls++;return signOut();}}},()=>{clears++;},(title,body)=>notices.push([title,body]));
+  {auth:{signOut:async()=>{calls++;return signOut();}}},()=>{clears++;},(title,body)=>notices.push([title,body]),{isBlocked:()=>false});
  return {logout,changeActor:id=>{actor=id;},state:()=>({busy,calls,clears,notices})};
 }
 test('double tap sends one sign-out request',async()=>{

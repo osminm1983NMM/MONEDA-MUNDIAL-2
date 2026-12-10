@@ -16,7 +16,7 @@ function fixture({snapshot=wallet,amount='70',pending=null,actor='A'}={}){
  const verifiedWalletRef={current:snapshot},pendingRef={current:pending},busyRef={current:false},version={current:0};
  const stored=new Map(pending?[['A',JSON.stringify(pending)]]:[]);
  const values={
-  userId:actor,isCurrentUser:id=>id===actor,recoveryActorRef:{current:null},
+  userId:actor,isFinancialAction:id=>id===actor,accountPrivacyRef:{current:{blocked:false}},recoveryActorRef:{current:null},
   busyRef,pendingRef,verifiedWalletRef,refreshAccountVersionRef:version,
   pendingOperation:pending,pendingOperationRecoveryError:'',
   amount,amountToCents:s=>Math.round(Number(s)*100),recipientCode:code,

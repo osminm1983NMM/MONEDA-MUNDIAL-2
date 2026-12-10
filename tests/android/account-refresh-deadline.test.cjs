@@ -13,7 +13,7 @@ function fixture(){
  }};
  const read=createQuoteReader(1);
  const verified={current:{user_id:'A',balance_cents:100,reserved_cents:20}},auth={current:'A'};
- const values={userId:'A',isCurrentUser:id=>id===current.current&&id===auth.current,currentUserRef:current,
+ const values={userId:'A',isFinancialAction:id=>id===current.current&&id===auth.current,initialLinkReadyRef:{current:true},recoveryQuarantine:{isBlocked:()=>false},currentUserRef:current,
   recoveryActorRef:{current:null},verifiedWalletRef:verified,refreshAccountVersionRef:version,availableWalletCents,
   setSyncing:v=>sync.push(v),setSyncNotice:v=>notices.push(v),supabase,
   setWallet:v=>updates.push(['wallet',v]),setOperations:v=>updates.push(['operations',v]),setAdminRole:v=>updates.push(['role',v]),

@@ -21,3 +21,7 @@ La candidata materializada usa App.js (blob `8ee2c12b04728f2fdff1f2be79eedd586ca
 ## Plantilla de compilación interna (inactiva)
 
 `scripts/proposals/android-integrated-recovery-build.manual.yml` conserva el procedimiento Android anterior de dependencias, firma de desarrollo, manifiesto, arquitecturas, emulador e integridad, pero utiliza el código integrado en vez de regenerar la propuesta anterior. Exige autorización manual, SHA exacto de la revisión, hashes de ocho archivos de entrada y regresiones aisladas antes de empaquetar. Está fuera de `.github/workflows` deliberadamente: no es un workflow ejecutable ni se ha verificado su funcionamiento. La activación deberá revisar los controles restantes, actualizar los hashes si cambia el código y resolver la disponibilidad de workflow_dispatch en la rama por defecto sin publicar la candidata. No se modifica main. No se ha generado APK ni se declara aprobación de CI. El LAB financiero no recibe cambios de código.
+
+## Regresiones adicionales preparadas
+
+Adaptados diez archivos de controles de cuenta, reservas, transferencias, retiros, cierre de sesión, confirmaciones y almacenamiento al código integrado. Casos adicionales: inicio bloqueado hasta verificar enlace y cuarentena, diálogo de confirmación con privacidad invalidada, referencia conflictiva no sustituible y verificación de referencia idéntica. Son cambios de pruebas sin ejecución. Pendiente revisar los controles restantes y ejecutar una única validación aislada autorizada antes de compilar.
