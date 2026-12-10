@@ -178,5 +178,6 @@ BEGIN
  OR position('mwd_pickup_private.has_live_reservation_session_v1()' in p.prosrc)=0
  ) THEN RAISE EXCEPTION 'DIFFERENTIAL_METADATA_MISMATCH'; END IF;
 END $verify$;
--- Deliberately roll back; this is a structural rehearsal, not installer.
+\ir ../tests/demo-session-remaining-three-behavior.sql
+-- Deliberately roll back; this is a structural and behavioral rehearsal, not installer.
 ROLLBACK;
