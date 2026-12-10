@@ -25,7 +25,8 @@ test('staging keeps LAB package, Auth redirects and mode selection separate',t=>
  a.doesNotMatch(read('DemoApp.jsx'),/const BUILD_COMMIT = 'sin verificar'/);
  a.equal(read('App.js'),entry);a.equal(read('HostedFinancialLab.jsx'),hosted);
  a.match(read('DemoApp.jsx'),/com\.monedamundial\.unifiedlab:\/\/auth\/reset-password/);
- a.doesNotMatch(read('DemoApp.jsx'),/resetPasswordForEmail\(|com\.monedamundial\.app/);
+ a.match(read('DemoApp.jsx'),/resetPasswordForEmail\(cleanEmail, \{\s*redirectTo: PASSWORD_RESET_REDIRECT/);
+ a.doesNotMatch(read('DemoApp.jsx'),/com\.monedamundial\.app/);
  a.match(entry,/const latch=createModeLatch\(\)/);a.match(entry,/useState\(\(\)=>latch.current\(\)\)/);
  a.match(entry,/choose\('demo'\)/);a.match(entry,/choose\('financial'\)/);a.doesNotMatch(entry,/setMode\(null\)/);
  a.throws(()=>stage(root,revision),/UNEXPECTED_BASE_CONFIG/);
@@ -57,21 +58,31 @@ test('runtime mode latch survives a root remount and rejects switching',()=>{
  }
 });
 
-test('staged unified LAB recovery remains isolated and email initiation disabled',async t=>{
+test('staged unified LAB recovery uses only the authorized PKCE redirect',async t=>{
  const root=fixture(t);
  stage(root,revision);
  const source=fs.readFileSync(path.join(root,'DemoApp.jsx'),'utf8');
  const {run}=require('../../scripts/test-password-recovery.cjs');
- const count=await run(source,URL,scheme);
- a.equal(count,13);
+ a.equal(await run(source,URL,scheme),13);
  const start=source.indexOf('  async function requestPasswordReset() {');
  const end=source.indexOf('  async function saveNewPassword() {',start);
  a.ok(start>=0&&end>start);
- const messages=[];
- const request=Function('message',source.slice(start,end)+'\nreturn requestPasswordReset;')((...args)=>messages.push(args));
- await request();
- a.equal(messages.length,1);
- a.match(messages[0][1],/no tiene redirección autorizada/);
- a.doesNotMatch(source,/resetPasswordForEmail\(/);
+ const redirect=scheme+'://auth/reset-password';
+ const messages=[],calls=[];let fail=false,busy=false,locked=false;
+ const supabase={auth:{async resetPasswordForEmail(email,options){calls.push({email,options});return {error:fail?new Error('private-error-token'):null};}}};
+ const make=Function('email','message','supabase','PASSWORD_RESET_REDIRECT','beginAuthBusy','endAuthBusy',source.slice(start,end)+'\nreturn requestPasswordReset;');
+ const request=email=>make(email,(...args)=>messages.push(args),supabase,redirect,()=>{if(locked)return false;busy=true;return true;},()=>{busy=false;})();
+ await request('invalid');
+ a.equal(calls.length,0);
+ locked=true;await request('test@example.com');a.equal(calls.length,0);locked=false;
+ await request(' TEST@example.com ');
+ a.deepEqual(calls,[{email:'test@example.com',options:{redirectTo:redirect}}]);
+ a.equal(busy,false);
+ a.match(messages.at(-1)[1],/Si existe una cuenta/);
+ fail=true;await request('test@example.com');
+ a.equal(busy,false);
+ a.doesNotMatch(messages.at(-1)[1],/private-error-token/);
  a.doesNotMatch(source,/com\.monedamundial\.lab\.samsung:\/\//);
+ const hosted=fs.readFileSync(path.join(root,'HostedFinancialLab.jsx'),'utf8');
+ a.doesNotMatch(hosted,/resetPasswordForEmail\(|exchangeCodeForSession\(/);
 });

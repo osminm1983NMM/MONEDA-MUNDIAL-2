@@ -1,4 +1,4 @@
-name: LAB physical acceptance candidate APK
+name: LAB physical acceptance and recovery candidate APK
 on:
   push:
     branches: [fix/lab-physical-acceptance-20261210]

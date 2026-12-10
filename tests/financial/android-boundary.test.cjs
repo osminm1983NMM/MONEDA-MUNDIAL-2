@@ -52,6 +52,7 @@ const hostedArtifacts={
 // Candidate 3 Dec: only the hosted status client input is repinned for the
 // reviewed HTTP 404 fix. The earlier verified APK remains frozen at its own revision.
 // This checkpoint requires new CI and APK acceptance; no historical APK is certified by it.
+// Dec 10: exact unified recovery redirect authorized; repeat staging/PKCE checks and native acceptance.
 const unifiedInputs={
  ".github/workflows/unified-hardened-apk.yml": "9d20754e1cafee4d8c73ab3d2148c244f79c909f",
  "financial-sandbox/digital-coin-portfolio-client.cjs": "46d70e661f1d253b48dfdbaa3d4cb5ff26fc10e1",
@@ -72,7 +73,7 @@ const unifiedInputs={
  "financial-sandbox/order-status-presentation.cjs": "61c98dbebe835487f01e87559f3316a6531cc492",
  "financial-sandbox/order-status-route.cjs": "af4e2073373e1bcfa3a1882759f5799c86e01bc6",
  "scripts/smoke-unified-lab.py": "cf952015fc3bce810f548221cb9784d950b1d2d7",
- "scripts/stage-unified-lab.cjs": "cffd61bfb11e34bca4588888c82f8113913a8500"
+ "scripts/stage-unified-lab.cjs": "79044f5028a92c95b5cc4b6d8445f2ac37561371"
 };
 function blobSha(bytes){
  return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');
