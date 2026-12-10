@@ -38,7 +38,7 @@ jobs:
       - name: Verify staged reservation read-only feature remains enabled
         run: grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
       - name: Verify committed dependency lock
-        run: echo '642beb2b407e62881095458143c51b0f20e82a54371219ee5db14f2b9947d7eb  package-lock.json' | sha256sum -c -
+        run: echo '40ee8c45d7abaf48981bd3cea272bbba872014611e134e01ae2a8a961e0ced60  package-lock.json' | sha256sum -c -
       - run: npm ci --no-audit --no-fund --engine-strict
       - name: Require zero reported npm dependency vulnerabilities
         run: |
