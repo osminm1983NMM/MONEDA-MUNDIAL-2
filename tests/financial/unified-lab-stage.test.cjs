@@ -6,7 +6,7 @@ const revision='a'.repeat(40);
 function fixture(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'mwd-unified-'));
  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- for(const p of ['App.js','app.json','financial-sandbox/mobile/hosted-lab-entry.jsx','financial-sandbox/mobile/unified-lab-entry.jsx']){
+ for(const p of ['App.js','app.json','recovery-quarantine.js','financial-sandbox/mobile/hosted-lab-entry.jsx','financial-sandbox/mobile/unified-lab-entry.jsx']){
   const dest=path.join(root,p);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(source,p),dest);
  }
  return root;
@@ -63,15 +63,15 @@ test('staged unified LAB recovery uses only the authorized PKCE redirect',async 
  stage(root,revision);
  const source=fs.readFileSync(path.join(root,'DemoApp.jsx'),'utf8');
  const {run}=require('../../scripts/test-password-recovery.cjs');
- a.equal(await run(source,URL,scheme),13);
+ a.equal(await run(source,URL,scheme),15);
  const start=source.indexOf('  async function requestPasswordReset() {');
  const end=source.indexOf('  async function saveNewPassword() {',start);
  a.ok(start>=0&&end>start);
  const redirect=scheme+'://auth/reset-password';
  const messages=[],calls=[];let fail=false,busy=false,locked=false;
  const supabase={auth:{async resetPasswordForEmail(email,options){calls.push({email,options});return {error:fail?new Error('private-error-token'):null};}}};
- const make=Function('email','message','supabase','PASSWORD_RESET_REDIRECT','beginAuthBusy','endAuthBusy',source.slice(start,end)+'\nreturn requestPasswordReset;');
- const request=email=>make(email,(...args)=>messages.push(args),supabase,redirect,()=>{if(locked)return false;busy=true;return true;},()=>{busy=false;})();
+ const make=Function('email','message','supabase','PASSWORD_RESET_REDIRECT','beginAuthBusy','endAuthBusy','initialLinkReadyRef','recoveryQuarantine',source.slice(start,end)+'\nreturn requestPasswordReset;');
+ const request=email=>make(email,(...args)=>messages.push(args),supabase,redirect,()=>{if(locked)return false;busy=true;return true;},()=>{busy=false;},{current:true},{isBlocked:()=>false})();
  await request('invalid');
  a.equal(calls.length,0);
  locked=true;await request('test@example.com');a.equal(calls.length,0);locked=false;
@@ -85,4 +85,10 @@ test('staged unified LAB recovery uses only the authorized PKCE redirect',async 
  a.doesNotMatch(source,/com\.monedamundial\.lab\.samsung:\/\//);
  const hosted=fs.readFileSync(path.join(root,'HostedFinancialLab.jsx'),'utf8');
  a.doesNotMatch(hosted,/resetPasswordForEmail\(|exchangeCodeForSession\(/);
+});
+
+test('integrated staging refuses a missing recovery helper before changing sources',t=>{
+ const root=fixture(t);fs.unlinkSync(path.join(root,'recovery-quarantine.js'));
+ a.throws(()=>stage(root,revision));
+ a.equal(fs.existsSync(path.join(root,'DemoApp.jsx')),false);
 });

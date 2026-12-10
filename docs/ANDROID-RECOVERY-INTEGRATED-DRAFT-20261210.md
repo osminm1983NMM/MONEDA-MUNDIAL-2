@@ -13,3 +13,7 @@ Se adaptaron los tres archivos de pruebas de conversiones y retiros al contrato 
 ## Preparación de autenticación y transferencias
 
 Se actualizaron los dos ensayos existentes para usar la cuarentena persistente, salida confirmada, nueva barrera de identidad y almacenamiento local con ausencia explícita. Se añadieron casos de salida fallida, evento de recuperación no solicitado, referencia corrupta y pérdida de verificación antes del envío. No ejecutados. Revisar el resto de las pruebas y los flujos de CI antes de aprobar la candidata.
+
+## Preparación de compilación y staging
+
+La candidata materializada usa App.js (blob `8ee2c12b04728f2fdff1f2be79eedd586ca62d86`) y recovery-quarantine.js (blob `195a64bffb8d55e1ce3888068841766da930c864`). El procedimiento anterior demo-recovery-candidate-apk-20261210.yml está fijado a una versión anterior y **no debe reutilizarse para esta candidata**. Se adaptó el staging y sus ensayos manuales para usar el código materializado, exigir el módulo de cuarentena, preservar redirección y paquete LAB, y no cambiar el módulo financiero alojado. Queda pendiente revisar el resto de regresiones, autorizar y ejecutar validación aislada, y preparar el flujo de compilación exacto con hashes actualizados y aprobación explícita. No se disparó ningún workflow ni se compiló APK.

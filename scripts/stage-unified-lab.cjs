@@ -11,6 +11,12 @@ function stage(root,revision){
  if(config.expo?.android?.package!=='com.monedamundial.app'||config.expo.scheme!=='com.monedamundial.app')throw Error('UNEXPECTED_BASE_CONFIG');
  if(!demo.includes("const PASSWORD_RESET_REDIRECT = 'com.monedamundial.app://auth/reset-password';")||!demo.includes('  async function requestPasswordReset() {')||!demo.includes("parsed.protocol !== 'com.monedamundial.app:'"))throw Error('UNEXPECTED_DEMO_AUTH');
  if(!hosted.includes('SOLO PRUEBAS')||!entry.includes('SIN DINERO REAL'))throw Error('MISSING_LAB_WARNING');
+ // The integrated recovery module is mandatory whenever the DEMO imports it.
+ if(demo.includes("from './recovery-quarantine'")){
+  const helper=read('recovery-quarantine.js');
+  if(!helper.includes('function createRecoveryQuarantine(')||!helper.includes('module.exports = { createRecoveryQuarantine }'))throw Error('INVALID_RECOVERY_HELPER');
+  if(!demo.includes('const isFinancialAction =')||!demo.includes('mwd_conversion_reconcile_demo')||!demo.includes('initialLinkReadyRef'))throw Error('INCOMPLETE_INTEGRATED_RECOVERY');
+ }
  if(['DemoApp.jsx','HostedFinancialLab.jsx'].some(p=>fs.existsSync(target(p))))throw Error('ALREADY_STAGED');
  // The exact unified LAB recovery redirect was authorized in the DEMO dashboard.
  // Keep the same PKCE flow; never send to the standalone DEMO scheme.

@@ -3,10 +3,10 @@
 // No SDK, network, device, credentials or build. Run only on explicit authorization.
 const {test}=require('node:test');
 const a=require('node:assert/strict');
-const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
-const {createRecoveryQuarantine}=require('../proposals/demo-recovery-quarantine.cjs');
+const fs=require('node:fs'),path=require('node:path');
+const {createRecoveryQuarantine}=require('../../recovery-quarantine.js');
 const root=path.resolve(__dirname,'../..');
-const source=()=>execFileSync(process.execPath,[path.join(root,'scripts/proposals/render-demo-recovery-quarantine.cjs')],{encoding:'utf8'});
+const source=()=>fs.readFileSync(path.join(root,'App.js'),'utf8');
 function harness(app,store){
  function section(start,end){const i=app.indexOf(start),j=app.indexOf(end,i+start.length);a.ok(i>=0&&j>i);return app.slice(i,j);}
  const code=section('function invalidateFinancialSession()', 'const reservationReaderRef')+'\n'+
@@ -29,9 +29,9 @@ function harness(app,store){
   async signOut(){outs++;if(control.signOutError)return {error:Error('synthetic')};emit('SIGNED_OUT',null);return {error:null};},
   async getSession(){return {data:{session:current?{user:{id:current}}:null},error:null};}
  }};
- const scope={...refs,supabase,URL,recoveryQuarantine:q,startupQuarantine,beginAuthBusy:()=>{if(busy)return false;busy=true;return true;},endAuthBusy:()=>{busy=false;},setNewPassword:v=>{fields[0]=v;},setConfirmNewPassword:v=>{fields[1]=v;},setPassword:noop,setScreen:v=>{screen=v;},setSession:s=>{current=s?.user?.id||null;},setAuthLoading:noop,setSessionRevision:noop,setWallet:noop,setSyncing:noop,setAccountPrivacyBlocked:noop,setQuarantineBlocked:v=>{blocked=v;},message:(...args)=>messages.push(args),getCurrent:()=>current,getFields:()=>fields};
+ const scope={...refs,supabase,URL,recoveryQuarantine:q,startupQuarantine,recoveryResolvingRef:ref(false),beginAuthBusy:()=>{if(busy)return false;busy=true;return true;},endAuthBusy:()=>{busy=false;},setNewPassword:v=>{fields[0]=v;},setConfirmNewPassword:v=>{fields[1]=v;},setPassword:noop,setScreen:v=>{screen=v;},setSession:s=>{current=s?.user?.id||null;},setAuthLoading:noop,setSessionRevision:noop,setWallet:noop,setSyncing:noop,setAccountPrivacyBlocked:noop,setQuarantineBlocked:v=>{blocked=v;},message:(...args)=>messages.push(args),getCurrent:()=>current,getFields:()=>fields};
  const patched=code.replace('async function saveNewPassword() {','async function saveNewPassword() { userId=getCurrent(); [newPassword,confirmNewPassword]=getFields();');
- const handlers=Function(...Object.keys(scope),'let active=true,authEventReceived=false,userId,newPassword,confirmNewPassword; const isCurrentUser=id=>!!id&&id===getCurrent()&&id===authEventUserRef.current;'+patched)(...Object.values(scope));
+ const handlers=Function(...Object.keys(scope),'let active=true,authEventReceived=false,expectedRecoveryExchange=false,authUrlTail=Promise.resolve(),userId,newPassword,confirmNewPassword; const isCurrentUser=id=>!!id&&id===getCurrent()&&id===authEventUserRef.current;'+patched)(...Object.values(scope));
  return {...handlers,control,emit,q,ready:startupQuarantine,setFields:(x,y)=>{fields=[x,y];},state:()=>({current,screen,busy,blocked,exchanges,updates,outs,messages})};
 }
 const link='com.monedamundial.app://auth/reset-password?code=synthetic';
