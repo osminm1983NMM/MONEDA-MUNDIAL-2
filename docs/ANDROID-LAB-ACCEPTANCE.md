@@ -1,5 +1,25 @@
 # Aceptación Android LAB — Moneda Mundial
 
+## Cierre diferencial — 10 de diciembre de 2026 (estado vigente)
+
+- Candidata instalada anteriormente: `91ac4217444222c9bc31ff40c9006ef641159fe7`. La identidad visible de compilación y el acceso a la primera cuenta DEMO fueron comprobados físicamente por el titular. La transferencia ficticia previa fue conciliada en servidor; el acceso a la segunda cuenta no se pudo completar por credenciales rechazadas. No repetir transferencias aprobadas para diagnosticar acceso.
+- Candidata de recuperación: `f777a1230c1956cd6abea480422ef819e8865f36`, [CI 48585494858](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/48585494858). Preflight y compilación/firma aprobados; emulador todavía en ejecución al registrar. El artefacto interno 16424106917 no es una entrega aprobada.
+- El titular autorizó la ruta exacta del esquema unificado en el proyecto DEMO. El código de esta candidata permite solicitar recuperación PKCE desde DEMO; véase [procedimiento actualizado](AUTH_PASSWORD_RESET_SETUP.md). Las instrucciones históricas de bloqueo de recuperación no describen la nueva candidata. Site URL se conservó. No se modificaron credenciales ni saldos.
+- [Preflight independiente 48585752695](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/48585752695) aprobado tras sincronizar el hash de dependencias, sin alterar el código ejecutable de la candidata.
+
+### Secuencia de aceptación pendiente (solo con autorización del titular)
+
+| Puerta | Evidencia necesaria |
+| --- | --- |
+| Entrega | Emulador aprobado, artefacto final identificado, procedencia y compatibilidad de firma con candidata anterior verificadas; no instalar artefacto interno. |
+| Actualización | Conservar datos; no desinstalar si Android rechaza la actualización. Comprobar revisión visible exacta. |
+| Recuperación DEMO | Solicitar enlace desde el dispositivo, abrir el correo nuevo, elegir DEMO si aparece el selector, guardar contraseña localmente, verificar nuevo acceso a la cuenta existente. No compartir enlace ni contraseña. |
+| Privacidad DEMO | Confirmar identidad, saldo e historial propios de la segunda cuenta, sin datos residuales de la primera. Sin repetir movimientos conciliados. |
+| LAB financiero | Usar exclusivamente credenciales sintéticas autorizadas e independientes de DEMO. Confirmar consulta propia y ausencia de datos residuales tras logout; la aceptación HTTPS conjunta con sesiones válidas permanece pendiente. |
+| Producción | Fuera del alcance de esta candidata: recuperación integral privada, requisitos regulatorios y autorización explícita. Sin dinero real. |
+
+No crear cuentas sustitutas para aparentar una recuperación aprobada. Si faltan credenciales del LAB financiero, resolver su acceso por separado con un procedimiento administrativo autorizado; no reutilizar contraseñas DEMO ni modificar directamente auth.users. El emulador no acredita entrega de correo ni autenticación física. No se relanzan pruebas aprobadas solo por actualizar documentación.
+
 ## Candidata integrada — 3 de diciembre de 2026 (prevalece sobre estados anteriores)
 
 - Revisión ejecutable `aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e`, [CI 47258272917](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917): preflight 144791036819, APK 144791278183 y smoke 144794272370 completed/success. Padre exacto f7575cc con 222/222 pruebas aprobadas; no cambios ejecutables posteriores a esa revisión para esta compilación.
