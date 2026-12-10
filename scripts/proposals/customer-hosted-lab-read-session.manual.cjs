@@ -14,6 +14,15 @@ function createHostedLabReadSession({environment,locale='es',publishableKey,enro
  const orders=createOrderStatusClient({...opts,transport:'hosted-rpc'});
  let epoch=0,token=null,disposed=false;
  const active=new Set();
+ // Weakly tracked receipts let the consumer reject already-resolved results
+ // immediately before rendering; no private payload is retained by this host.
+ const receipts=new WeakMap();
+ function currentRead(snapshot,service,revision){return !disposed&&token!==null&&epoch===revision&&nav.canOpenReadOnlyView(snapshot,service);}
+ function isCurrentResult(snapshot,service,result){
+  if(!result||typeof result!=='object')return false;
+  const receipt=receipts.get(result);
+  return !!receipt&&receipt.snapshot===snapshot&&receipt.service===service&&currentRead(snapshot,service,receipt.revision);
+ }
  function clear(){
   const revision=++epoch;token=null;
   const old=[...active];active.clear();
@@ -37,14 +46,15 @@ function createHostedLabReadSession({environment,locale='es',publishableKey,enro
   active.add(controller);
   try{
    const result=await invoke(session,controller.signal);
-   if(disposed||epoch!==revision||controller.signal.aborted||!nav.canOpenReadOnlyView(snapshot,service))return fail('AUTH_REQUIRED');
+   if(controller.signal.aborted||!currentRead(snapshot,service,revision))return fail('AUTH_REQUIRED');
    if(result?.ok===false&&result.code==='AUTH_REQUIRED'){invalidate();return fail('AUTH_REQUIRED');}
    // No cache or durable copy. Only exact, current-session client results are returned.
+   if(result?.ok===true)receipts.set(result,{snapshot,service,revision});
    return result;
-  }catch{return fail('UNAVAILABLE');}
+  }catch{return fail(currentRead(snapshot,service,revision)?'UNAVAILABLE':'AUTH_REQUIRED');}
   finally{active.delete(controller);}
  }
- return Object.freeze({current:nav.current,replaceSession,signOut,invalidate,dispose,
+ return Object.freeze({current:nav.current,replaceSession,signOut,invalidate,dispose,isCurrentResult,
   readWallet(snapshot){return read(snapshot,'wallet',(session,signal)=>portfolio.read(session,signal));},
   readDigitalCoin(snapshot){return read(snapshot,'digital_coin',(session,signal)=>portfolio.read(session,signal));},
   readRemittance(snapshot,orderId){return read(snapshot,'remittances',(sessionToken,signal)=>orders.read({sessionToken,orderId},signal));}
