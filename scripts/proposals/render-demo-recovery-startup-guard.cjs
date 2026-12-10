@@ -45,15 +45,15 @@ const changes = [
   ],
   [
     "    if (!isCurrentUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;",
-    "    if (!isFinancialUser(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
+    "    if (!isFinancialAction(actorId) || preparedUserId !== actorId || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
   ],
   [
     "      if (!isCurrentUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;",
-    "      if (!isFinancialUser(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
+    "      if (!isFinancialAction(actorId) || preparedSessionRevision !== reservationSessionRevisionRef.current || recoveryActorRef.current || authBusyRef.current) return;"
   ],
   [
     "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;",
-    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;\n  // Keep actor identity usable for password reset and logout; restrict financial work separately.\n  const isFinancialUser = id => initialLinkReadyRef.current && !recoveryResolvingRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);"
+    "  const isCurrentUser = id => !!id && id === currentUserRef.current && id === authEventUserRef.current;\n  // Keep actor identity usable for password reset and logout; restrict financial work separately.\n  const isFinancialUser = id => initialLinkReadyRef.current && !recoveryResolvingRef.current && !recoveryQuarantine.isBlocked() && !recoveryActorRef.current && isCurrentUser(id);\n  // The stable reservation reader uses live identity; render-bound actions also require their original session generation.\n  const isFinancialAction = id => isFinancialUser(id) && sessionRevision === reservationSessionRevisionRef.current;"
   ],
   [
     "  async function requestPasswordReset() {\n    const cleanEmail",
@@ -61,15 +61,15 @@ const changes = [
   ],
   [
     "  function navigate(to) {\n    setScreen(to);",
-    "  function navigate(to) {\n    if (!isFinancialUser(userId)) return;\n    setScreen(to);"
+    "  function navigate(to) {\n    if (!isFinancialAction(userId)) return;\n    setScreen(to);"
   ],
   [
     "  function resumePendingOperation() {\n    const pending",
-    "  function resumePendingOperation() {\n    if (!isFinancialUser(userId)) return;\n    const pending"
+    "  function resumePendingOperation() {\n    if (!isFinancialAction(userId)) return;\n    const pending"
   ],
   [
     "  function resumePendingPickup() {\n    const pending",
-    "  function resumePendingPickup() {\n    if (!isFinancialUser(userId)) return;\n    const pending"
+    "  function resumePendingPickup() {\n    if (!isFinancialAction(userId)) return;\n    const pending"
   ],
   [
     "    let authEventReceived = false;\n    const startupQuarantine",
@@ -116,7 +116,7 @@ for (const name of financialFunctions) {
   const end = start + startMarker.length + next;
   const body = source.slice(start, end);
   if (!body.includes('isCurrentUser(')) throw Error('Missing financial identity check: ' + name);
-  source = source.slice(0, start) + body.replace(/\bisCurrentUser\(/g, 'isFinancialUser(') + source.slice(end);
+  source = source.slice(0, start) + body.replace(/\bisCurrentUser\(/g, 'isFinancialAction(') + source.slice(end);
 }
 // Keep financial entry points closed while the durable marker is being removed.
 // Recheck the live auth actor and quarantine generation after that asynchronous step.
@@ -141,7 +141,7 @@ const childBoundaries = [
   ],
   [
     "  function prepareOperation(type) {\n    if (pendingOperationRecoveryError)",
-    "  function prepareOperation(type) {\n    if (!isFinancialUser(userId)) return;\n    if (pendingOperationRecoveryError)"
+    "  function prepareOperation(type) {\n    if (!isFinancialAction(userId)) return;\n    if (pendingOperationRecoveryError)"
   ],
   [
     "isCurrentUser={id => isCurrentUser(id) && id === authEventUserRef.current}",
@@ -153,11 +153,11 @@ const childBoundaries = [
   ],
   [
     "      if (accountPrivacyRef.current.blocked) accountPrivacyRef.current = {blocked:false};",
-    "      accountPrivacyRef.current = {blocked:false, owner: a.data?.role === 'owner'};"
+    "      const owner = a.data?.role === 'owner';\n      if (accountPrivacyRef.current.blocked || accountPrivacyRef.current.owner !== owner) {\n        accountPrivacyRef.current = {blocked:false, owner};\n      }"
   ],
   [
     "  function invalidateFinancialSession() {",
-    "  // Only the owner screen receives this narrow, generation-scoped RPC adapter.\n  const ownerClient = useMemo(() => {\n    const allowed = () => isFinancialUser(userId) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked && accountPrivacyRef.current.owner === true;\n    return { async rpc(name, params) {\n      if (!allowed()) throw new Error('Sesión administrativa no disponible.');\n      const result = await supabase.rpc(name, params);\n      if (!allowed()) throw new Error('Sesión administrativa no disponible.');\n      return result;\n    } };\n  }, [userId, sessionRevision]);\n  function invalidateFinancialSession() {"
+    "  // Only the owner screen receives this narrow, generation-scoped RPC adapter.\n  const ownerClient = useMemo(() => {\n    const allowed = () => isFinancialUser(userId) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked && accountPrivacyRef.current.owner === true;\n    const permitted = new Set(['mwd_owner_partners_demo', 'mwd_owner_partner_locations_demo', 'mwd_owner_partner_audit_demo', 'mwd_owner_partner_save_demo', 'mwd_owner_partner_set_status_demo', 'mwd_owner_partner_location_save_demo']);\n    return { async rpc(name, params) {\n      const privacy = accountPrivacyRef.current;\n      if (!permitted.has(name) || !allowed()) throw new Error('Sesión administrativa no disponible.');\n      const result = await supabase.rpc(name, params);\n      if (!allowed() || accountPrivacyRef.current !== privacy) throw new Error('Sesión administrativa no disponible.');\n      return result;\n    } };\n  }, [userId, sessionRevision]);\n  function invalidateFinancialSession() {"
   ],
   [
     "<PartnerRegistryScreen supabase={supabase} />",
