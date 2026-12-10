@@ -39,3 +39,12 @@ La compilación LAB usa un esquema distinto al de producción. Agregar también 
 ## Refuerzo de seguridad — 26 de noviembre de 2026
 
 Se serializa el intercambio de enlaces con el bloqueo de autenticación, se vincula el formulario a la identidad de recuperación y se descartan respuestas tardías de otra cuenta. Los cambios de identidad y el cierre de sesión limpian las contraseñas introducidas. `node scripts/test-password-recovery.cjs` comprueba nueve escenarios mediante sesiones simuladas. Los nueve escenarios pasaron al ejecutar los cuerpos de las funciones de App.js con un sustituto de URL y Supabase Auth. No sustituye la validación del SDK, el correo real ni la instalación física. La configuración del dashboard continúa pendiente. La actualización de App.js puede activar la compilación automática de LAB.
+
+## LAB Unificado — 10 de diciembre de 2026
+
+- La dirección exacta `com.monedamundial.unifiedlab://auth/reset-password` se añadió al listado de Redirect URLs del proyecto DEMO mediante su dashboard. No se cambió Site URL ni se eliminaron las rutas anteriores. La aplicación debe solicitar explícitamente esta dirección; el envío administrativo desde el dashboard no sustituye el flujo PKCE del dispositivo.
+- La revisión `f777a1230c1956cd6abea480422ef819e8865f36` conserva el flujo PKCE del DEMO independiente y adapta el esquema al LAB Unificado, con mensajes genéricos de error. El LAB financiero permanece sin esta función. No se activó ningún flujo de dinero real.
+- La APK anterior `91ac4217444222c9bc31ff40c9006ef641159fe7` conserva el bloqueo del envío de recuperación; no usarla para solicitar otro correo.
+- La validación automatizada usa transporte simulado, sin envío real de correo. La compilación candidata, la recepción de correo, la apertura del enlace y el cambio de contraseña real de una cuenta ficticia aún requieren aceptación.
+- Tras instalar la APK validada sin borrar sus datos, entrar a DEMO, solicitar un enlace nuevo desde el mismo teléfono y abrir únicamente el mensaje reciente. Si aparece el selector al regresar, elegir DEMO, no LAB financiero. Si aparece el sitio antiguo, no compartir la URL ni introducir credenciales allí; detener la prueba y revisar la plantilla de correo y la redirección efectiva. El usuario introduce su nueva contraseña localmente; nunca se registra en el repositorio ni en capturas.
+- La ruta de recuperación no debe cambiarse a un comodín, ni debe cambiarse Site URL sin revisar también las otras rutas de autenticación. No repetir movimientos contables para comprobar un cambio de contraseña.
