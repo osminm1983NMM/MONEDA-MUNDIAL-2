@@ -9,3 +9,7 @@ Antes de integrar: revisar el diff, adaptar pruebas existentes al contrato de co
 ## Preparación de validación (sin ejecución)
 
 Se adaptaron los tres archivos de pruebas de conversiones y retiros al contrato de conciliación y a la nueva barrera de identidad. Se añadieron casos de respuesta perdida, rechazo sin conciliación, importe inconsistente, contradicción y señal de dinero real. Queda pendiente ejecutar y revisar estas pruebas, además de adaptar los demás ensayos de autenticación y transferencias. Ningún resultado de aprobación se declara en este commit.
+
+## Preparación de autenticación y transferencias
+
+Se actualizaron los dos ensayos existentes para usar la cuarentena persistente, salida confirmada, nueva barrera de identidad y almacenamiento local con ausencia explícita. Se añadieron casos de salida fallida, evento de recuperación no solicitado, referencia corrupta y pérdida de verificación antes del envío. No ejecutados. Revisar el resto de las pruebas y los flujos de CI antes de aprobar la candidata.

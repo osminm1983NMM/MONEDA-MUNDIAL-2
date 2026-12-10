@@ -28,11 +28,11 @@ function device(storage, rpc) {
   const ctx = vm.createContext({
     LIMIT_CENTS: 100000000, AbortController, setTimeout, clearTimeout,
     userId: 'sender', currentUserRef: { current: 'sender' }, busyRef: { current: false },
-    pendingRef: { current: null }, isCurrentUser: id => id === 'sender',
+    pendingRef: { current: null }, isCurrentUser: id => id === 'sender', isFinancialAction: id => id === 'sender', initialLinkReadyRef:{current:true}, recoveryQuarantine:{isBlocked:()=>false},
     recoveryActorRef: { current: null }, verifiedWalletRef: { current: { user_id:'sender', balance_cents:10000, reserved_cents:0 } },
     refreshAccountVersionRef: { current: 0 }, availableWalletCents, canStartVerifiedWalletOperation,
     AsyncStorage: {
-      getItem: async key => storage.get(key),
+      getItem: async key => storage.get(key) ?? null,
       setItem: async (key, value) => storage.set(key, value),
       removeItem: async key => storage.delete(key),
     },
@@ -184,7 +184,7 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
   const ctx = vm.createContext({
     AbortController, currentUserRef: { current: 'A' }, refreshAccountVersionRef: { current: 0 },
     recoveryActorRef: { current:null }, verifiedWalletRef: { current:null }, availableWalletCents,
-    isCurrentUser: id => id === ctx.currentUserRef.current,
+    isCurrentUser: id => id === ctx.currentUserRef.current, isFinancialAction: id => id === ctx.currentUserRef.current, initialLinkReadyRef:{current:true}, recoveryQuarantine:{isBlocked:()=>false},
     setSyncing: value => { syncing = value; }, setWallet: value => { wallet = value; },
     setSyncNotice: noop, setOperations: noop, setAdminRole: noop, message: noop,
     accountPrivacyRef:{current:{blocked:false}}, setAccountPrivacyBlocked: noop, confirmationRef:{current:null}, swapQuoteRef:{current:null}, setSwapWallet:noop, setSwapQuote:noop, setPickupOrders:noop, setPickupResult:noop, setScreen:noop,
@@ -257,4 +257,28 @@ test('failed verified snapshot hides private screens and preserves pending refer
   assert.equal(state.blocked,false);
   assert.deepEqual([...storage.entries()],before);
   assert.match(app,/accountPrivacyBlocked && screen !== 'CambiarContraseña'/);
+});
+
+for (const saved of ['', '{invalid']) {
+  test('malformed durable transfer reference blocks new dispatch', async () => {
+    const key='mwd_pending_operation:sender', storage=new Map([[key,saved]]);
+    let calls=0;
+    const ctx=device(storage,async()=>{calls++;throw Error('Unexpected RPC');});
+    await ctx.recoverPendingOperation();
+    await ctx.executeOperation('transfer',100,recipient);
+    assert.equal(calls,0);
+    assert.equal(storage.get(key),saved);
+  });
+}
+test('privacy failure during local persistence blocks dispatch but retains reference',async()=>{
+  const storage=new Map();let release;let calls=0;
+  const ctx=device(storage,async()=>{calls++;throw Error('Unexpected RPC');});
+  ctx.AsyncStorage.setItem=async(key,value)=>{storage.set(key,value);await new Promise(resolve=>{release=resolve;});};
+  const work=ctx.executeOperation('transfer',100,recipient);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(typeof release,'function');
+  ctx.accountPrivacyRef.current={blocked:true};
+  release();await work;
+  assert.equal(calls,0);
+  assert.equal(JSON.parse(storage.get('mwd_pending_operation:sender')).id,requestId);
 });
