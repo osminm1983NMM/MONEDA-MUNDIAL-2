@@ -12,6 +12,8 @@ PACKAGE = "com.monedamundial.unifiedlab"
 DEMO = "DEMO · Créditos ficticios MWD"
 FINANCIAL = "LAB financiero · Consultas de solo lectura"
 WARNING = "MONEDA MUNDIAL · LAB UNIFICADO · SIN DINERO REAL"
+DEMO_ACTIVE = "DEMO · SIN DINERO REAL"
+FINANCIAL_ACTIVE = "LAB FINANCIERO · SOLO LECTURA · SIN DINERO REAL"
 
 def run(serial, *args, timeout=45):
     return subprocess.check_output(["adb", "-s", serial, *args], timeout=timeout, text=True).strip()
@@ -83,10 +85,10 @@ def main():
     try:
         nodes = start(serial)
         tap(serial, nodes, DEMO)
-        wait_ui(serial, [WARNING, "SOLO DEMOSTRACIÓN", "Iniciar sesión", args.revision], [DEMO, FINANCIAL, "sin verificar"])
+        wait_ui(serial, [DEMO_ACTIVE, "SOLO DEMOSTRACIÓN", "Iniciar sesión", args.revision], [DEMO, FINANCIAL, FINANCIAL_ACTIVE, "sin verificar"])
         nodes = start(serial)
         tap(serial, nodes, FINANCIAL)
-        wait_ui(serial, [WARNING, "Moneda Mundial | LAB Financiero", "Correo de la cuenta de laboratorio"], [DEMO, FINANCIAL, "SOLO DEMOSTRACIÓN"])
+        wait_ui(serial, [FINANCIAL_ACTIVE, "Moneda Mundial | LAB Financiero", "Correo de la cuenta de laboratorio"], [DEMO, FINANCIAL, DEMO_ACTIVE, "SOLO DEMOSTRACIÓN"])
         start(serial)
         print("PASS: both mode entry screens and selector reset after force-stop")
     finally:
