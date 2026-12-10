@@ -856,7 +856,9 @@ export default function App() {
       if (!samePending && code === verifiedWalletRef.current?.account_code) return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
     }
     confirmSessionAction(type === 'transfer' ? 'Transferencia de prueba' : 'Aportación de prueba',
-      `${formatMWD(cents)} MWD ficticios${type === 'transfer' ? '\nDestino: ' + code : '\nFondo de demostración'}`,
+      type === 'transfer'
+        ? `Monto: ${formatMWD(cents)} MWD ficticios\nComisión DEMO: 0.00 MWD\nTotal a descontar: ${formatMWD(cents)} MWD\nDestino: ${code}`
+        : `${formatMWD(cents)} MWD ficticios\nFondo de demostración`,
       () => executeOperation(type, cents, type === 'transfer' ? code : ''));
   }
 
@@ -1384,6 +1386,11 @@ export default function App() {
                 value={recipientCode} onChangeText={changeRecipient} />
               <TextInput style={styles.input} placeholder="Cantidad MWD" keyboardType="decimal-pad"
                 placeholderTextColor="#9fb1c8" value={amount} onChangeText={changeAmount} />
+              <Text style={styles.muted}>Comisión de esta transferencia DEMO: 0.00 MWD</Text>
+              {amountToCents(amount) !== null && <>
+                <Text style={styles.small}>Monto que recibe el destinatario: {formatMWD(amountToCents(amount))} MWD</Text>
+                <Text style={styles.itemHeading}>Total a descontar: {formatMWD(amountToCents(amount))} MWD</Text>
+              </>}
               <Btn title={busy ? 'Procesando...' : 'Confirmar transferencia ficticia'}
                 onPress={() => prepareOperation('transfer')} disabled={busy} />
             </View>}
