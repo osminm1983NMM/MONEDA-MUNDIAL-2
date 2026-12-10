@@ -24,6 +24,8 @@ check_blob 6fc29a031484939e9ccab25805489591cec411ea scripts/proposals/render-dem
 check_blob 195a64bffb8d55e1ce3888068841766da930c864 scripts/proposals/demo-recovery-quarantine.cjs
 check_blob bb96110f2a500195dfa85f1aa40d5896b85b28c7 scripts/proposals/render-demo-recovery-startup-gate.cjs
 check_blob f7eb7b4262713570d8f74326e0df4fb487755fbd scripts/tests/demo-recovery-startup-gate.test.cjs
+check_blob f744ed3e0ed46eb7d09f5dc356359eeb8a03604e scripts/proposals/render-demo-recovery-unexpected-event.cjs
+check_blob dfc4a4bf1ea90a5aa11801138b5bebc3b3efbc19 scripts/tests/demo-recovery-unexpected-event.test.cjs
 check_blob a88394b6655ff183972dec238785385b51308cd4 scripts/tests/demo-accounting-audit-differential.py
 check_blob 5ec42d674bf0ef87060f930d8b123e47bb1693a4 scripts/audit/demo-accounting-readiness.sql
 check_blob e2db19f20e075f36e8800e785cccaa46308184ee scripts/audit/demo-opening-journal-evidence.sql
@@ -35,7 +37,7 @@ python3 -I -c 'import sys; sys.exit(0 if sys.version_info >= (3,9) else 2)'
 while IFS= read -r variable; do unset "$variable"; done < <(compgen -A variable DOCKER_ || true)
 docker --host unix:///var/run/docker.sock image inspect postgres:17 >/dev/null
 echo 'BLOCK 1/2: synthetic recovery startup differential'
-MWD_STARTUP_GATE_TEST_AUTHORIZED=1 node --test scripts/tests/demo-recovery-startup-gate.test.cjs
+MWD_STARTUP_GATE_TEST_AUTHORIZED=1 node --test scripts/tests/demo-recovery-startup-gate.test.cjs scripts/tests/demo-recovery-unexpected-event.test.cjs
 echo 'BLOCK 2/2: synthetic accounting differential in network-isolated Docker'
 python3 -I scripts/tests/demo-accounting-audit-differential.py --authorized --docker-image postgres:17
 echo 'PASS: both scoped differential suites completed.'
