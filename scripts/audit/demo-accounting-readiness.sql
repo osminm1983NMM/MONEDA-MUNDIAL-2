@@ -2,7 +2,8 @@
 -- Execute as a trusted database operator. Never expose this query as a client RPC.
 -- An empty dataset is not evidence of successful accounting.
 -- Opening balances must be verified independently before declaring reconciliation complete.
--- These structural checks do not prove ownership, quote amounts or historical origin.
+-- Quote matching checks recorded fields, not independent price validity or journal ownership.
+-- No historical opening evidence is inferred from a configured default.
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '10s';
 SET LOCAL lock_timeout = '2s';
@@ -40,6 +41,34 @@ WITH checks AS (
  WHERE j.conversion_id IS NULL OR c.id IS NULL)
  FROM mwd_swap_private.demo_journal j
  LEFT JOIN mwd_swap_private.demo_conversions c ON c.id=j.conversion_id
+ UNION ALL
+ SELECT 'conversion_quote_match', count(*), count(*) FILTER (
+ WHERE q.id IS NULL OR q.status IS DISTINCT FROM 'executed'
+ OR c.user_id IS NULL OR c.user_id IS DISTINCT FROM q.user_id
+ OR c.from_asset IS NULL OR c.to_asset IS NULL
+ OR c.from_asset IS NOT DISTINCT FROM c.to_asset
+ OR c.from_asset IS DISTINCT FROM q.from_asset
+ OR c.to_asset IS DISTINCT FROM q.to_asset
+ OR c.amount_in_micro IS NULL OR c.amount_in_micro <= 0
+ OR c.amount_out_micro IS NULL OR c.amount_out_micro <= 0
+ OR c.fee_out_micro IS NULL OR c.fee_out_micro < 0
+ OR c.stable_per_coin IS NULL OR c.stable_per_coin <= 0
+ OR c.amount_in_micro IS DISTINCT FROM q.amount_in_micro
+ OR c.amount_out_micro IS DISTINCT FROM q.amount_out_micro
+ OR c.fee_out_micro IS DISTINCT FROM q.fee_out_micro
+ OR c.stable_per_coin IS DISTINCT FROM q.stable_per_coin)
+ FROM mwd_swap_private.demo_conversions c
+ LEFT JOIN mwd_swap_private.demo_quotes q ON q.id=c.quote_id
+ UNION ALL
+ SELECT 'conversion_quote_cardinality', count(*), count(*) FILTER (
+ WHERE (status IS NOT DISTINCT FROM 'executed' AND conversion_count<>1)
+ OR (status IS DISTINCT FROM 'executed' AND conversion_count<>0))
+ FROM (
+ SELECT q.id,q.status,count(c.id) AS conversion_count
+ FROM mwd_swap_private.demo_quotes q
+ LEFT JOIN mwd_swap_private.demo_conversions c ON c.quote_id=q.id
+ GROUP BY q.id,q.status
+ ) quotes
 )
 SELECT control, inspected, issues, CASE WHEN inspected=0 THEN 'NO_EVIDENCE' WHEN issues>0 THEN 'REVIEW_REQUIRED' ELSE 'PASS' END AS result
 FROM checks ORDER BY control;
