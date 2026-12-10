@@ -562,7 +562,9 @@ export default function App() {
       }
       setPassword('');
     } catch (error) {
-      message('Acceso', error.message || 'No se pudo completar la operación.');
+      message('Acceso', error?.code === 'invalid_credentials' || error?.message === 'Invalid login credentials'
+        ? 'Correo o contraseña incorrectos para la DEMO. Verifica que estés en el entorno correcto.'
+        : 'No se pudo completar el acceso. Verifica tu conexión e inténtalo nuevamente.');
     } finally {
       endAuthBusy();
     }
@@ -1414,6 +1416,7 @@ export default function App() {
                     <Text style={styles.itemHeading}>{label}</Text>
                     <Text style={styles.amount}>{sent ? '-' : '+'}{formatMWD(op.amount_cents)} MWD</Text>
                     <Text style={styles.muted}>{new Date(op.created_at).toLocaleString()}</Text>
+                    <Text selectable style={styles.small}>Referencia: {op.id}</Text>
                   </View>
                 );
               })}
