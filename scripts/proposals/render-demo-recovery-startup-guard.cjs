@@ -133,4 +133,39 @@ source = source.split(resolveLine).join(`      recoveryResolvingRef.current = tr
       } finally {
         recoveryResolvingRef.current = false;
       }`);
+// Apply the recovery boundary to child-screen callbacks and owner RPCs.
+const childBoundaries = [
+  [
+    "import React, { useEffect, useRef, useState } from 'react';",
+    "import React, { useEffect, useMemo, useRef, useState } from 'react';"
+  ],
+  [
+    "  function prepareOperation(type) {\n    if (pendingOperationRecoveryError)",
+    "  function prepareOperation(type) {\n    if (!isFinancialUser(userId)) return;\n    if (pendingOperationRecoveryError)"
+  ],
+  [
+    "isCurrentUser={id => isCurrentUser(id) && id === authEventUserRef.current}",
+    "isCurrentUser={id => isFinancialUser(id) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked}"
+  ],
+  [
+    "<RemittanceQuoteScreen key={userId} supabase={supabase}\n              isActive={() => isCurrentUser(userId) && authEventUserRef.current === userId} />",
+    "<RemittanceQuoteScreen key={userId + ':' + sessionRevision} supabase={supabase}\n              isActive={() => isFinancialUser(userId) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked} />"
+  ],
+  [
+    "      if (accountPrivacyRef.current.blocked) accountPrivacyRef.current = {blocked:false};",
+    "      accountPrivacyRef.current = {blocked:false, owner: a.data?.role === 'owner'};"
+  ],
+  [
+    "  function invalidateFinancialSession() {",
+    "  // Only the owner screen receives this narrow, generation-scoped RPC adapter.\n  const ownerClient = useMemo(() => {\n    const allowed = () => isFinancialUser(userId) && sessionRevision === reservationSessionRevisionRef.current && !accountPrivacyRef.current.blocked && accountPrivacyRef.current.owner === true;\n    return { async rpc(name, params) {\n      if (!allowed()) throw new Error('Sesión administrativa no disponible.');\n      const result = await supabase.rpc(name, params);\n      if (!allowed()) throw new Error('Sesión administrativa no disponible.');\n      return result;\n    } };\n  }, [userId, sessionRevision]);\n  function invalidateFinancialSession() {"
+  ],
+  [
+    "<PartnerRegistryScreen supabase={supabase} />",
+    "<PartnerRegistryScreen key={userId + ':' + sessionRevision} supabase={ownerClient} />"
+  ]
+];
+for (const [before, after] of childBoundaries) {
+  if (source.split(before).length !== 2) throw Error('Unexpected child screen boundary');
+  source = source.replace(before, after);
+}
 process.stdout.write(source);
