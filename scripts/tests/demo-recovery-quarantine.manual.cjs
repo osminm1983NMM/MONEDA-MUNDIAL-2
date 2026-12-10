@@ -1,9 +1,9 @@
 'use strict';
-// Manual-only tests for the proposed recovery helper; no network, no device,
+// Manual-only tests for the integrated recovery helper; no network, no device,
 // no real credentials. Run explicitly with node --test on this file.
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {createRecoveryQuarantine}=require('../proposals/demo-recovery-quarantine.cjs');
+const {createRecoveryQuarantine}=require('../../recovery-quarantine.js');
 const {createAuthStorage}=require('../../auth-storage.js');
 const key='sb-synthetic-auth-token';
 const markerKey=key+'-recovery-quarantine-v1';
