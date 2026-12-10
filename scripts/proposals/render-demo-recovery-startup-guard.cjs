@@ -201,4 +201,36 @@ transfer = work.replace(/if \(!isActive\(\)\) return;/g, 'if (!isActive() || !pr
   .replace('    } catch (error) {\n      if (isActive()) {', '    } catch (error) {\n      if (isActive() && privacyCurrent()) {')
   + cleanup + finalCleanup;
 source = source.slice(0, transferStart) + transfer + source.slice(transferEnd);
+// Fail closed on corrupt local references and verify durable writes before dispatch.
+const pendingBoundaries = [
+  [
+    "    setItem: (key, value) => enqueue(key, () => nativeStorage.setItem(key, value)),",
+    "    setItem: (key, value) => enqueue(key, async () => {\n      const existing = await nativeStorage.getItem(key);\n      // Never overwrite an uncertain or malformed reference with another request.\n      if (existing !== null && existing !== value) throw new Error('Referencia pendiente no reconciliada.');\n      if (existing === null) await nativeStorage.setItem(key, value);\n      if (await nativeStorage.getItem(key) !== value) throw new Error('No se pudo verificar la referencia guardada.');\n    }),"
+  ],
+  [
+    "      if (!saved) {\n        pendingRef.current = null;",
+    "      if (saved === null) {\n        pendingRef.current = null;"
+  ],
+  [
+    "        if (saved) pending = parsePendingOperation(saved, actorId);",
+    "        if (saved !== null) pending = parsePendingOperation(saved, actorId);"
+  ],
+  [
+    "      if (saved) {\n        const pending = JSON.parse(saved);",
+    "      if (saved !== null) {\n        const pending = JSON.parse(saved);",
+    2
+  ],
+  [
+    "      if (!isActive() || !saved) return;",
+    "      if (!isActive() || saved === null) return;"
+  ],
+  [
+    "        if (saved) pending = parsePendingPickup(saved, actorId);",
+    "        if (saved !== null) pending = parsePendingPickup(saved, actorId);"
+  ]
+];
+for (const [before, after, count = 1] of pendingBoundaries) {
+  if (source.split(before).length !== count + 1) throw Error('Unexpected pending storage boundary');
+  source = source.split(before).join(after);
+}
 process.stdout.write(source);
