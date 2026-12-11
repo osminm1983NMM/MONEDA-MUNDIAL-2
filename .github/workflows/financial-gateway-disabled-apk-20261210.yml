@@ -1,0 +1,134 @@
+name: Disabled financial Android candidate build
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/financial-gateway-disabled-apk-20261210.yml']
+permissions:
+  contents: read
+concurrency:
+  group: disabled-financial-candidate-${{ github.ref }}
+  cancel-in-progress: false
+# Internal disabled build only. Prior isolated validation: 48693337208.
+# No hosted migration, device install, app-store release or real-money operation.
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Require exact validated source revision
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/android-recovery-integrated-20261210
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 109177570ee44e6400a0265d96bbccf4bd72f75f
+          git diff --exit-code HEAD^ HEAD -- . ':!.github/workflows/financial-gateway-disabled-apk-20261210.yml'
+          test "$(git hash-object scripts/stage-financial-gateway-candidate.cjs)" = e091c3e6c5a765bc83851da2b46e2716d43b123e
+      - name: Stage reviewed disabled financial candidate
+        run: |
+          set -euo pipefail
+          node scripts/stage-financial-gateway-candidate.cjs --disposable-disabled-candidate
+          test "$(git hash-object App.js)" = 221bbf6df16fa3ac4ebe1c56a4d12a6e6f5dac5b
+          node -e 'const c=require("./app.json").expo;if(c.android.package!=="com.monedamundial.financialcandidate"||c.extra.candidateMode!=="disabled"||c.extra.buildRevision!==process.env.GITHUB_SHA)throw Error("INVALID_CANDIDATE")'
+          grep -Fx 'const approvedGatewayOrigin=null;' App.js
+          grep -Fx 'const publishableKey=null;' App.js
+      - name: Verify committed dependency lock
+        run: test "$(git hash-object package-lock.json)" = 62a2024a1937be6243c710814c0b965813f594d7
+      - run: npm ci --no-audit --no-fund --engine-strict
+      - name: Require zero reported npm dependency vulnerabilities
+        run: |
+          set -euo pipefail
+          npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/audit.json"
+          node -e 'const r=require(process.env.RUNNER_TEMP+"/audit.json");if(r.error||r.metadata?.vulnerabilities?.total!==0)throw Error("AUDIT_NOT_CLEAR");console.log(r.metadata.vulnerabilities)'
+      - run: npx expo install --check
+      - name: Adapt pinned Expo CLI template extraction to audited tar 8 API
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),path=require('node:path');
+          const cli=path.join(process.cwd(),'node_modules/expo/node_modules/@expo/cli');
+          const tar=path.join(process.cwd(),'node_modules/tar');
+          if(JSON.parse(fs.readFileSync(path.join(cli,'package.json'),'utf8')).version!=='54.0.28'||JSON.parse(fs.readFileSync(path.join(tar,'package.json'),'utf8')).version!=='8.0.2')throw Error('UNREVIEWED_EXPO_OR_TAR_VERSION');
+          const target=path.join(cli,'build/src/utils/npm.js');
+          const source=fs.readFileSync(target,'utf8');
+          const pattern=/^async function extractNpmTarballAsync\(stream, props\) \{[\s\S]*?^\}/gm;
+          const matches=[...source.matchAll(pattern)];
+          if(matches.length!==1||!['createEntryResolver','checksumAlgorithm','pipeline','extract','fileList','ensureDirectoryAsync'].every(x=>matches[0][0].includes(x)))throw Error('UNREVIEWED_EXPO_EXTRACTION_SOURCE');
+          // Preserve checksum, entry renaming, filters, and default extraction protections.
+          const replacement=`async function extractNpmTarballAsync(stream, props) {
+              const { cwd, strip, name, fileList = [], filter } = props;
+              await require('./dir').ensureDirectoryAsync(cwd);
+              const hash = require('node:crypto').createHash(props.checksumAlgorithm ?? 'md5');
+              async function* input() {
+                  for await (const chunk of stream) {
+                      hash.update(chunk);
+                      yield chunk;
+                  }
+              }
+              await require('tar').extract({
+                  cwd, filter, onEntry: require('./createFileTransform').createEntryResolver(name),
+                  strip: strip ?? 1, input: input()
+              }, fileList);
+              return hash.digest('hex');
+          }`;
+          fs.writeFileSync(target,source.replace(pattern,()=>replacement));
+          console.log('Applied scoped build-only adapter for Expo 54.0.28 / tar 8.0.2');
+          NODE
+      - run: npx expo prebuild --platform android --no-install
+      - name: Build development-signed APK
+        run: |
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon
+      - name: Verify APK package and signature
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -x "$tools/aapt"
+          test -x "$tools/apksigner"
+          "$tools/aapt" dump badging "$apk" > /tmp/candidate-badging.txt
+          grep -F "package: name='com.monedamundial.financialcandidate'" /tmp/candidate-badging.txt
+          grep '^native-code:' /tmp/candidate-badging.txt | grep -F "'arm64-v8a'" | grep -F "'x86_64'"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > /tmp/candidate-signature.txt
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/candidate-manifest.txt
+          "$tools/aapt" dump permissions "$apk" > /tmp/candidate-permissions.txt
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          manifest=Path('/tmp/candidate-manifest.txt').read_text()
+          permissions=Path('/tmp/candidate-permissions.txt').read_text()
+          def bool_attr(name):
+              return re.findall(r'^\s*A: android:'+name+r'(?:\(0x[0-9a-fA-F]+\))?=\(type 0x12\)0x([0-9a-fA-F]+)\s*$',manifest,re.M)
+          backup=bool_attr('allowBackup')
+          assert len(backup)==1 and int(backup[0],16)==0, 'APK backup restriction missing'
+          for name in ('SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE'):
+              assert 'android.permission.'+name not in permissions, name
+          assert 'android.permission.INTERNET' in permissions
+          assert all(int(value,16)==0 for value in bool_attr('debuggable')), 'APK debuggable'
+          print('PASS: binary APK manifest and permissions')
+          PY
+          mkdir -p financial-candidate-artifact
+          cp "$apk" financial-candidate-artifact/MonedaMundial-Financial-Candidate-DISABLED.apk
+          cp /tmp/candidate-badging.txt /tmp/candidate-signature.txt /tmp/candidate-manifest.txt /tmp/candidate-permissions.txt financial-candidate-artifact/
+          git rev-parse HEAD > financial-candidate-artifact/revision.txt
+          test "$(git hash-object package-lock.json)" = 62a2024a1937be6243c710814c0b965813f594d7
+          sha256sum package-lock.json > financial-candidate-artifact/dependency-lock.sha256
+          cp "$RUNNER_TEMP/audit.json" financial-candidate-artifact/npm-audit.json
+          (cd financial-candidate-artifact && sha256sum MonedaMundial-Financial-Candidate-DISABLED.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: financial-candidate-DISABLED-INTERNAL-AWAITING-NATIVE-VALIDATION
+          path: financial-candidate-artifact/
+          retention-days: 7
+          if-no-files-found: error
