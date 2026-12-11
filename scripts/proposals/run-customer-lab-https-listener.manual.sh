@@ -2,7 +2,7 @@
 # Manual-only synthetic TLS listener validation; requires specific authorization.
 # No hosted accounts, database, external network or APK. Loopback TLS only.
 set -euo pipefail
-if [[ $# != 1 || "$1" != --authorize-synthetic-tls-validation ]]; then
+if [[ $# != 1 || "$1" != --authorize-focused-tls-retest ]]; then
   echo 'Explicit authorization for synthetic TLS validation required.' >&2
   exit 2
 fi
@@ -10,7 +10,7 @@ cd "$(git rev-parse --show-toplevel)"
 [[ -z "$(git status --porcelain)" ]] || { echo 'Clean checkout required.' >&2; exit 2; }
 [[ -z "${DOCKER_HOST:-}" && -z "${DOCKER_CONTEXT:-}" ]] || { echo 'Use a verified local Docker context.' >&2; exit 2; }
 [[ "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix://* ]] || { echo 'Local Unix Docker socket required.' >&2; exit 2; }
-# These inputs are from 112a5c2dc2ed6a06947e7425208d5e1ec1a6ffe1; do not copy mutable working files.
+# These inputs are from 76faf553c0b572252dd1fafde52599caa9bc6470; do not copy mutable working files.
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 while read -r expected path; do
@@ -34,8 +34,8 @@ af4e2073373e1bcfa3a1882759f5799c86e01bc6 financial-sandbox/order-status-route.cj
 ef205c6bd048c0a5343841ec668c0dd335c1da28 scripts/proposals/customer-lab-request-service.manual.cjs
 5e309b26d4ca8a99c0dab753da064f8a53565c1b scripts/proposals/customer-navigation-contract.manual.cjs
 33dbc37812379b365056e52211b2e4bf18e36830 scripts/proposals/customer-session-navigation.manual.cjs
-a2e10ea544a8294d8ba3a95d18a79d3b5e5238ee scripts/proposals/customer-lab-https-listener.manual.cjs
-4d25cd976fc9af1088b009fdf9cfde484a0005fc scripts/proposals/customer-lab-https-listener.manual.test.cjs
+189f982a65099a1eb8e4cc70fb78798b36668a09 scripts/proposals/customer-lab-https-listener.manual.cjs
+69553058aa30079742589b44814aa461761d6511 scripts/proposals/customer-lab-https-listener.manual.test.cjs
 PINNED_INPUTS
 chmod -R a+rX "$tmp"
 chmod 755 "$tmp"
@@ -60,6 +60,6 @@ docker run --rm --pull=never --network none --read-only --cap-drop ALL \
         -keyout "$prefix"key.pem -out "$prefix"cert.pem >/dev/null 2>&1
     done
     cd /fixture
-    node --test --test-timeout=40000 scripts/proposals/customer-lab-https-listener.manual.test.cjs
+    node --test --test-timeout=40000 --test-name-pattern="actual local TLS handshake|host, route, method" scripts/proposals/customer-lab-https-listener.manual.test.cjs
   '
-echo 'PASS: differential synthetic TLS listener suite completed'
+echo 'PASS: focused TLS response correction checks completed'
