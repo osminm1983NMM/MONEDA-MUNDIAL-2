@@ -36,7 +36,7 @@ function validResult(data,service,orderId,locale){
  if(service==='remittances')return exact(data,['ok','value'])&&validOrderStatus(data.value,orderId);
  return exact(data,['ok','value','snapshot'])&&exact(data.snapshot,['kind','exportedAt'])&&validSnapshot({...data.snapshot,portfolio:data.value});
 }
-async function readWire(response,signal){
+async function readWire(response,signal,limit=maxBytes){
  const reader=response.body?.getReader();if(!reader)throw Error('INVALID_RESPONSE');
  const cancel=()=>{void reader.cancel().catch(()=>{});};
  signal.addEventListener('abort',cancel,{once:true});
@@ -47,7 +47,7 @@ async function readWire(response,signal){
    const {done,value}=await reader.read();
    if(signal.aborted)throw Error('ABORTED');
    if(done)break;
-   if(!(value instanceof Uint8Array)||(size+=value.byteLength)>maxBytes)throw Error('INVALID_RESPONSE');
+   if(!(value instanceof Uint8Array)||(size+=value.byteLength)>limit)throw Error('INVALID_RESPONSE');
    for(const b of value)if(b>127)throw Error('INVALID_RESPONSE');
    for(let i=0;i<value.length;i+=8192)chunks.push(String.fromCharCode(...value.subarray(i,i+8192)));
   }
@@ -85,8 +85,14 @@ function createCustomerLabClient({environment,approvedGatewayOrigin,locale='es',
      void response.body?.cancel().catch(()=>{});return fail('UNAVAILABLE');
     }
     if(response.status!==200){
-     void response.body?.cancel().catch(()=>{});
-     return fail(response.status===401||response.status===403?'AUTH_REQUIRED':response.status===404&&service==='remittances'?'NOT_FOUND':'UNAVAILABLE');
+     // A missing gateway route is not evidence that a customer's order is absent.
+     // Accept only the exact bounded error contract emitted by this gateway.
+     if(![401,404].includes(response.status)){void response.body?.cancel().catch(()=>{});return fail('UNAVAILABLE');}
+     const error=await readWire(response,controller.signal,256);
+     if(controller.signal.aborted||!exact(error,['ok','code'])||error.ok!==false)return fail('UNAVAILABLE');
+     if(response.status===401&&error.code==='AUTH_REQUIRED'&&response.headers.get('www-authenticate')==='Bearer')return fail('AUTH_REQUIRED');
+     if(response.status===404&&service==='remittances'&&error.code==='NOT_FOUND')return fail('NOT_FOUND');
+     return fail('UNAVAILABLE');
     }
     const result=await readWire(response,controller.signal);
     return !controller.signal.aborted&&validResult(result,service,orderId,locale)?result:fail('UNAVAILABLE');
