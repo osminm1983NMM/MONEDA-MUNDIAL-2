@@ -34,7 +34,8 @@ function createCustomerGatewayAuthScreen({React,Native,environment,approvedGatew
  const style={body:{padding:16,gap:12},title:{fontSize:22,fontWeight:'700',color:'#fff'},warning:{color:'#f4cc81',fontWeight:'700'},text:{color:'#d4e0f1',fontSize:15},input:{color:'#fff',borderColor:'#36506f',borderWidth:1,padding:12,borderRadius:8},button:{padding:14,backgroundColor:'#276af1',borderRadius:8},buttonText:{color:'#fff',textAlign:'center',fontWeight:'700'}};
  return function CustomerGatewayAuthScreen(){
   const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[binding,setBinding]=useState(null),[busy,setBusy]=useState(false),[info,setInfo]=useState('');
-  const life=useRef(null);
+  const life=useRef(null),committed=useRef(null);
+  const usedAdapters=useRef(new WeakSet());
   useLayoutEffect(()=>{
    const ctx={live:true,generation:0,attempt:null,active:null};
    life.current=ctx;
@@ -44,12 +45,13 @@ function createCustomerGatewayAuthScreen({React,Native,environment,approvedGatew
     // Each adapter belongs to exactly one attempt. Retire it independently;
     // a late result can never log out a newer account's adapter.
     let timer;
-    const operation=Promise.resolve().then(()=>adapter.signOut({scope:'local'})).then(r=>r?.error?false:true,()=>false);
+    const operation=Promise.resolve().then(()=>adapter.signOut({scope:'local'})).then(r=>r!==null&&typeof r==='object'&&Object.hasOwn(r,'error')&&r.error===null,()=>false);
     const deadline=new Promise(resolve=>{timer=setTimeout(()=>resolve(false),15000);});
     void Promise.race([operation,deadline]).then(ok=>{if(!ok&&current(rev))setInfo(t.unconfirmed);}).finally(()=>clearTimeout(timer));
    }
    function close(reason){
-    if(!ctx.live)return;
+    if(!ctx.live||life.current!==ctx)return;
+    committed.current=null;
     const rev=++ctx.generation,old=ctx.active;ctx.active=null;
     if(ctx.attempt){ctx.attempt.cancelled=true;clearTimeout(ctx.attempt.timer);}
     setBinding(null);setPassword('');setEmail('');setInfo(reason==='timeout'?t.timeout:t.closed);
@@ -59,24 +61,33 @@ function createCustomerGatewayAuthScreen({React,Native,environment,approvedGatew
     retire(old?.adapter,rev);
    }
    ctx.close=close;ctx.current=current;ctx.retire=retire;
-   const subscription=configured?Native.AppState.addEventListener('change',state=>{if(state!=='active'&&(ctx.active||ctx.attempt))close('background');}):null;
+   const subscription=configured?Native.AppState.addEventListener('change',state=>{if(state!=='active')close('background');}):null;
    return ()=>{
-    ctx.live=false;++ctx.generation;subscription?.remove();
+    ctx.live=false;++ctx.generation;subscription?.remove();committed.current=null;
     const old=ctx.active;ctx.active=null;
     if(ctx.attempt){ctx.attempt.cancelled=true;clearTimeout(ctx.attempt.timer);}
     if(old)retire(old.adapter,ctx.generation);
     if(life.current===ctx)life.current=null;
    };
   },[]);
+  // Only handlers from the currently committed form may submit or edit it.
+  // This prevents a delayed native press from reusing a retired password or
+  // cancelling an unrelated later attempt. Invalidate before starting login.
+  const form={};
+  useLayoutEffect(()=>{committed.current=form;return ()=>{if(committed.current===form)committed.current=null;};});
+  const formCurrent=()=>committed.current===form&&life.current?.live===true&&Native.AppState.currentState==='active';
   async function login(){
    const ctx=life.current,clean=email.trim();
-   if(!configured||!ctx?.live||ctx.active||ctx.attempt||Native.AppState.currentState!=='active'||!clean||clean.length>254||!password||password.length>1024)return;
+   if(!configured||!formCurrent()||!ctx?.live||ctx.active||ctx.attempt||Native.AppState.currentState!=='active'||!clean||clean.length>254||!password||password.length>1024)return;
+   committed.current=null;
    const rev=++ctx.generation,attempt={cancelled:false,timer:null};ctx.attempt=attempt;
    const secret=password;setPassword('');setBusy(true);setInfo('');
    let adapter;
    try{
     adapter=createLabAuth();
     if(typeof adapter?.signInWithPassword!=='function'||typeof adapter?.signOut!=='function')throw Error('INVALID_LAB_AUTH_ADAPTER');
+    if(usedAdapters.current.has(adapter)){adapter=null;throw Error('REUSED_LAB_AUTH_ADAPTER');}
+    usedAdapters.current.add(adapter);
     attempt.timer=setTimeout(()=>{if(ctx.current(rev))ctx.close('timeout');},15000);
     const result=await adapter.signInWithPassword({email:clean,password:secret});
     const session=sessionFrom(result);
@@ -99,10 +110,10 @@ function createCustomerGatewayAuthScreen({React,Native,environment,approvedGatew
    h(Text,{style:style.title,accessibilityRole:'header'},t.title),
    h(Text,{style:style.warning},t.warning),
    !configured?h(Text,{style:style.text},t.unavailable):h(View,{style:{gap:12}},
-    h(TextInput,{style:style.input,accessibilityLabel:t.email,placeholder:t.email,autoCapitalize:'none',autoCorrect:false,keyboardType:'email-address',value:email,maxLength:254,editable:!busy,onChangeText:setEmail}),
-    h(TextInput,{style:style.input,accessibilityLabel:t.password,placeholder:t.password,autoCapitalize:'none',autoCorrect:false,secureTextEntry:true,value:password,maxLength:1024,editable:!busy,onChangeText:setPassword}),
+    h(TextInput,{style:style.input,accessibilityLabel:t.email,placeholder:t.email,autoCapitalize:'none',autoCorrect:false,keyboardType:'email-address',value:email,maxLength:254,editable:!busy,onChangeText:value=>{if(formCurrent()&&!busy&&typeof value==='string'&&value.length<=254)setEmail(value);}}),
+    h(TextInput,{style:style.input,accessibilityLabel:t.password,placeholder:t.password,autoCapitalize:'none',autoCorrect:false,secureTextEntry:true,value:password,maxLength:1024,editable:!busy,onChangeText:value=>{if(formCurrent()&&!busy&&typeof value==='string'&&value.length<=1024)setPassword(value);}}),
     button(busy?t.busy:t.login,login,busy||!email.trim()||!password),
-    busy?button(t.cancel,()=>{life.current?.close('cancel');}):null),
+    busy?button(t.cancel,()=>{if(formCurrent()&&life.current?.attempt&&!life.current.attempt.cancelled)life.current.close('cancel');}):null),
    info?h(Text,{style:style.text,accessibilityLiveRegion:'polite'},info):null);
  };
 }
