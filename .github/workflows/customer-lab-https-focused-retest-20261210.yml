@@ -1,0 +1,25 @@
+name: Authorized focused HTTPS correction validation
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/customer-lab-https-focused-retest-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e4e59f1cbd737c9d22f0db17597e0a5d4f0a40c7
+          persist-credentials: false
+      - name: Verify exact reviewed source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = e4e59f1cbd737c9d22f0db17597e0a5d4f0a40c7
+          test "$(git hash-object scripts/proposals/run-customer-lab-https-listener.manual.sh)" = fc9b56ec8203f6019ddff74f63b9e2ead9eb2a30
+      - name: Obtain public Node 22 image
+        run: docker pull node:22
+      - name: Execute only two authorized focused TLS checks
+        run: bash scripts/proposals/run-customer-lab-https-listener.manual.sh --authorize-focused-tls-retest
