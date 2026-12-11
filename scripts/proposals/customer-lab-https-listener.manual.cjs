@@ -8,7 +8,6 @@ const path=require('node:path');
 const {isIP}=require('node:net');
 const {X509Certificate,createPrivateKey}=require('node:crypto');
 const {createSecureContext}=require('node:tls');
-const {Readable}=require('node:stream');
 const {createCustomerLabHttp,route}=require('./customer-lab-http.manual.cjs');
 const labOrigin='https://tfamyuqqpenilnovqjpp.supabase.co';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -41,6 +40,33 @@ function checkedTls(c,tls){
  const from=Date.parse(leaf.validFrom),until=Date.parse(leaf.validTo);
  if(!Number.isFinite(from)||!Number.isFinite(until)||now<from||now>=until||leaf.ca||!leaf.checkHost(new URL(c.approvedOrigin).hostname,{subject:'never',wildcards:false})||!leaf.checkPrivateKey(createPrivateKey(tls.key)))throw Error('INVALID_TLS_IDENTITY');
  createSecureContext({cert:tls.cert,key:tls.key,minVersion:'TLSv1.2'});
+}
+// Bound the incoming body before converting it into a Fetch Request. Cancelling
+// the latter must never destroy the live HTTP socket before an error is sent.
+function boundedBody(req,signal){
+ return new Promise((resolve,reject)=>{
+  let done=false,size=0,timer;
+  const chunks=[];
+  const finish=(error,value)=>{
+   if(done)return;done=true;clearTimeout(timer);
+   req.removeListener('data',onData);req.removeListener('end',onEnd);
+   req.removeListener('error',onError);signal.removeEventListener('abort',onAbort);
+   if(error){req.pause();reject(Error(error));}else resolve(value);
+  };
+  const onData=chunk=>{
+   size+=chunk.length;
+   if(size>256){finish('BODY_TOO_LARGE');return;}
+   chunks.push(chunk);
+  };
+  const onEnd=()=>finish(null,Buffer.concat(chunks,size));
+  const onError=()=>finish('INVALID_REQUEST');
+  const onAbort=()=>finish('INVALID_REQUEST');
+  timer=setTimeout(onAbort,3000);
+  req.on('error',onError);req.once('end',onEnd);
+  signal.addEventListener('abort',onAbort,{once:true});
+  if(signal.aborted){onAbort();return;}
+  req.on('data',onData);
+ });
 }
 function sendError(res,status,code){
  if(res.destroyed||res.headersSent){res.destroy();return;}
@@ -75,7 +101,13 @@ function createServer({configuration,tls,fetchImpl}={}){
   try{
    const headers=new Headers();
    for(const name of ['authorization','content-type','content-length','transfer-encoding'])if(typeof req.headers[name]==='string')headers.set(name,req.headers[name]);
-   const request=new Request(c.approvedOrigin+route,{method:'POST',headers,body:Readable.toWeb(req),duplex:'half',signal:controller.signal});
+   const declared=req.headers['content-length'];
+   if(declared!==undefined&&(!/^\d{1,10}$/.test(declared)||Number(declared)>256)){sendError(res,413,'BODY_TOO_LARGE');return;}
+   let bodyBytes;
+   try{bodyBytes=await boundedBody(req,controller.signal);}
+   catch(e){if(!res.destroyed)sendError(res,e.message==='BODY_TOO_LARGE'?413:408,e.message==='BODY_TOO_LARGE'?'BODY_TOO_LARGE':'INVALID_REQUEST');return;}
+   if(controller.signal.aborted||res.destroyed)return;
+   const request=new Request(c.approvedOrigin+route,{method:'POST',headers,body:bodyBytes,signal:controller.signal});
    const result=await handler(request);
    if(controller.signal.aborted||res.destroyed)return;
    const body=Buffer.from(await result.arrayBuffer());
