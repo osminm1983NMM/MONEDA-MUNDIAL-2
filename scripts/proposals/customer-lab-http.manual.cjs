@@ -76,7 +76,7 @@ function createCustomerLabHttp({environment,locale='es',publishableKey,enrolledA
   if(request.signal.aborted)return reject(408,'INVALID_REQUEST');
   const url=new URL(request.url);
   if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)return reject(400,'INVALID_REQUEST');
-  if(url.pathname!==route)return reject(404,'NOT_FOUND');
+  if(url.pathname!==route)return reject(404,'ROUTE_NOT_FOUND');
   if(request.method!=='POST')return reject(405,'METHOD_NOT_ALLOWED',{allow:'POST'});
   const token=request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i)?.[1];
   if(!token||token.length>8192)return reject(401,'AUTH_REQUIRED',{'www-authenticate':'Bearer'});
