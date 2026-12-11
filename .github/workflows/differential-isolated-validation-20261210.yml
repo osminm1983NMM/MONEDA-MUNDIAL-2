@@ -1,0 +1,42 @@
+name: Authorized differential isolated validation
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/differential-isolated-validation-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 58a4ef2d6b51af6848ccdeb340505fc2172c06f0
+          persist-credentials: false
+      - name: Confirm revision and exact runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 58a4ef2d6b51af6848ccdeb340505fc2172c06f0
+          test "$(git hash-object scripts/proposals/run-customer-navigation.manual.sh)" = c16ba9fb4d00359cf4e0fe49f025e2769c9f1eea
+      - name: Obtain public Node 22 image (no application credentials)
+        run: docker pull node:22
+      - name: Execute four new synthetic suites without network
+        run: bash scripts/proposals/run-customer-navigation.manual.sh --authorize-synthetic-navigation-validation
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 58a4ef2d6b51af6848ccdeb340505fc2172c06f0
+          persist-credentials: false
+      - name: Confirm revision and exact runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 58a4ef2d6b51af6848ccdeb340505fc2172c06f0
+          test "$(git hash-object scripts/proposals/run-session-remaining-three.manual.sh)" = 3e7d07bce765467b49b24e92083bcc77d9f426e4
+      - name: Obtain public PostgreSQL 17 image (no application credentials)
+        run: docker pull postgres:17
+      - name: Execute exact disposable session rehearsal without network
+        run: bash scripts/proposals/run-session-remaining-three.manual.sh --authorize-disposable-rehearsal
