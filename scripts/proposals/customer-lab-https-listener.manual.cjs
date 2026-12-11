@@ -5,6 +5,9 @@
 const https=require('node:https');
 const fs=require('node:fs');
 const path=require('node:path');
+const {isIP}=require('node:net');
+const {X509Certificate,createPrivateKey}=require('node:crypto');
+const {createSecureContext}=require('node:tls');
 const {Readable}=require('node:stream');
 const {createCustomerLabHttp,route}=require('./customer-lab-http.manual.cjs');
 const labOrigin='https://tfamyuqqpenilnovqjpp.supabase.co';
@@ -14,6 +17,9 @@ function checkedConfig(c){
  if(!c||Object.getPrototypeOf(c)!==Object.prototype||JSON.stringify(Object.keys(c).sort())!==JSON.stringify(expected)||c.environment!=='sandbox'||!['es','en'].includes(c.locale))throw Error('INVALID_GATEWAY_CONFIGURATION');
  let url;try{url=new URL(c.approvedOrigin);}catch{throw Error('INVALID_GATEWAY_ORIGIN');}
  if(typeof c.approvedOrigin!=='string'||url.protocol!=='https:'||url.origin!==c.approvedOrigin||url.href!==url.origin+'/'||url.origin===labOrigin||url.hostname.endsWith('.supabase.co')||url.hostname.endsWith('.supabase.com')||url.username||url.password||url.port)throw Error('INVALID_GATEWAY_ORIGIN');
+ // A public candidate needs a distinct DNS name, not an IP or local alias.
+ const hostname=url.hostname;
+ if(isIP(hostname)||!hostname.includes('.')||hostname.endsWith('.')||hostname.length>253||hostname.split('.').some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))||/\.(?:localhost|local|internal|invalid|test|example)$/.test(hostname))throw Error('INVALID_GATEWAY_ORIGIN');
  if(!Number.isInteger(c.port)||c.port<1024||c.port>65535||typeof c.publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(c.publishableKey)||!Array.isArray(c.enrolledActors)||!c.enrolledActors.length||c.enrolledActors.length>10000||!c.enrolledActors.every(x=>typeof x==='string'&&uuid.test(x))||new Set(c.enrolledActors).size!==c.enrolledActors.length)throw Error('INVALID_GATEWAY_CONFIGURATION');
  for(const f of [c.tlsCertPath,c.tlsKeyPath])if(typeof f!=='string'||!path.isAbsolute(f))throw Error('ABSOLUTE_TLS_PATH_REQUIRED');
  return Object.freeze({...c,enrolledActors:Object.freeze([...c.enrolledActors])});
@@ -27,14 +33,24 @@ function privateFile(filename,maxBytes){
   const b=fs.readFileSync(fd);if(b.length!==st.size||b.length>maxBytes)throw Error('PRIVATE_FILE_CHANGED');return b;
  }finally{fs.closeSync(fd);}
 }
+// Local certificate checks are necessary but NOT external trust-chain, DNS,
+// reverse-proxy verification or approval of a public deployment.
+function checkedTls(c,tls){
+ if(!tls?.cert||!tls?.key)throw Error('EXPLICIT_TLS_REQUIRED');
+ const leaf=new X509Certificate(tls.cert),now=Date.now();
+ const from=Date.parse(leaf.validFrom),until=Date.parse(leaf.validTo);
+ if(!Number.isFinite(from)||!Number.isFinite(until)||now<from||now>=until||leaf.ca||!leaf.checkHost(new URL(c.approvedOrigin).hostname,{subject:'never',wildcards:false})||!leaf.checkPrivateKey(createPrivateKey(tls.key)))throw Error('INVALID_TLS_IDENTITY');
+ createSecureContext({cert:tls.cert,key:tls.key,minVersion:'TLSv1.2'});
+}
 function sendError(res,status,code){
  if(res.destroyed||res.headersSent){res.destroy();return;}
- res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','connection':'close',...(status===401?{'www-authenticate':'Bearer'}:{})});
+ res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','connection':'close',...(status===401?{'www-authenticate':'Bearer'}:{}),...(status===405?{allow:'POST'}:{})});
  res.end(JSON.stringify({ok:false,code}));
 }
 function createServer({configuration,tls,fetchImpl}={}){
  const c=checkedConfig(configuration);
  if(typeof fetchImpl!=='function'||!tls?.cert||!tls?.key)throw Error('EXPLICIT_TLS_TRANSPORT_REQUIRED');
+ checkedTls(c,tls);
  const expectedHost=new URL(c.approvedOrigin).host;
  const handler=createCustomerLabHttp({environment:c.environment,locale:c.locale,publishableKey:c.publishableKey,enrolledActors:c.enrolledActors,fetchImpl,maxActive:8});
  // Global token bucket per process; upstream must enforce independent
@@ -45,7 +61,7 @@ function createServer({configuration,tls,fetchImpl}={}){
   tokens=Math.min(16,tokens+Number(now-last)/1e9*4);last=now;
   if(tokens<1||active>=8)return false;tokens--;active++;return true;
  }
- const server=https.createServer({cert:tls.cert,key:tls.key,minVersion:'TLSv1.2',maxHeaderSize:12288,headersTimeout:5000,requestTimeout:10000,keepAliveTimeout:1000},async(req,res)=>{
+ const server=https.createServer({cert:tls.cert,key:tls.key,minVersion:'TLSv1.2',maxHeaderSize:12288,headersTimeout:5000,requestTimeout:10000,connectionsCheckingInterval:1000,keepAliveTimeout:1000},async(req,res)=>{
   res.setTimeout(30000,()=>res.destroy());
   if(req.socket.remoteAddress!=='127.0.0.1'){sendError(res,403,'UNAVAILABLE');return;}
   if(req.headers.host!==expectedHost||req.url!==route){sendError(res,404,'ROUTE_NOT_FOUND');return;}
@@ -84,11 +100,16 @@ if(require.main===module){
  // Only an operator on the approved private host may explicitly start this.
  // Config and keys must remain outside Git and CI; never print their contents.
  try{
-  if(process.argv.length!==4||process.argv[2]!=='--authorize-lab-gateway-start'||process.env.GITHUB_ACTIONS==='true'||process.env.CODESPACES==='true')throw Error('PRIVATE_AUTHORIZATION_REQUIRED');
+  if(process.argv.length!==4||!['--check-lab-gateway-config','--authorize-lab-gateway-start'].includes(process.argv[2])||process.env.GITHUB_ACTIONS==='true'||process.env.CODESPACES==='true')throw Error('PRIVATE_AUTHORIZATION_REQUIRED');
   const c=checkedConfig(JSON.parse(privateFile(process.argv[3],1024*1024).toString('utf8')));
   const tls={cert:privateFile(c.tlsCertPath,1024*1024),key:privateFile(c.tlsKeyPath,1024*1024)};
   const {server,port}=createServer({configuration:c,tls,fetchImpl:globalThis.fetch});
-  server.on('error',()=>{console.error('LAB_GATEWAY_START_FAILED');process.exitCode=1;});
-  server.listen(port,'127.0.0.1',()=>console.log('LAB_GATEWAY_LOOPBACK_READY'));
+  if(process.argv[2]==='--check-lab-gateway-config'){
+   // Constructor and certificate checks only: no listener, DNS or outbound calls.
+   console.log('LAB_GATEWAY_LOCAL_CONFIG_VALID_NO_NETWORK');
+  }else{
+   server.on('error',()=>{console.error('LAB_GATEWAY_START_FAILED');process.exitCode=1;});
+   server.listen(port,'127.0.0.1',()=>console.log('LAB_GATEWAY_LOOPBACK_READY'));
+  }
  }catch{console.error('LAB_GATEWAY_START_REFUSED');process.exitCode=2;}
 }
