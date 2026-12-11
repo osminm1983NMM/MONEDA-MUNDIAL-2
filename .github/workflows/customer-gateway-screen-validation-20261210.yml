@@ -1,0 +1,25 @@
+name: Authorized isolated financial screen validation
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/customer-gateway-screen-validation-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d36b5a2881aa26574deccccbe9e75d0a6755aa03
+          persist-credentials: false
+      - name: Verify exact reviewed source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d36b5a2881aa26574deccccbe9e75d0a6755aa03
+          test "$(git hash-object scripts/proposals/run-customer-gateway-screen.manual.sh)" = 8fefd592a529d3fdc04d5f831dfd6f9d4bf07cd3
+      - name: Obtain public Node 22 image
+        run: docker pull node:22
+      - name: Execute only the six authorized synthetic screen cases
+        run: bash scripts/proposals/run-customer-gateway-screen.manual.sh --authorize-synthetic-screen-validation
