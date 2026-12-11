@@ -1,0 +1,99 @@
+name: Package reviewed financial LAB gateway (disabled delivery)
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/customer-lab-gateway-delivery-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d188a954b535f27d9a15a59239ad490ea1223ef2
+          persist-credentials: false
+      - name: Assemble exact reviewed runtime files without executing code
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d188a954b535f27d9a15a59239ad490ea1223ef2
+          umask 077
+          out="$RUNNER_TEMP/lab-gateway-delivery"
+          mkdir "$out"
+          while read -r expected file; do
+            test "$(git rev-parse "HEAD:$file")" = "$expected"
+            mkdir -p "$out/$(dirname "$file")"
+            git cat-file blob "$expected" > "$out/$file"
+            test "$(git hash-object --no-filters "$out/$file")" = "$expected"
+          done <<'PINNED_RUNTIME'
+          46d70e661f1d253b48dfdbaa3d4cb5ff26fc10e1 financial-sandbox/digital-coin-portfolio-client.cjs
+          386bd94d9405a8d6eeffb5375e23924b8ba48ad4 financial-sandbox/digital-coin-portfolio-contract.cjs
+          69d1ebf407a97debc15dbcd251e02d1c902bb3fd financial-sandbox/digital-coin-portfolio-service.cjs
+          9a7ad30170896a2eeff83fe41d2a632f600d4600 financial-sandbox/digital-coin-portfolio.cjs
+          94adef277535ebce2982128abc66a5878a0a53d6 financial-sandbox/hosted-wallet-auth.cjs
+          4ac372e73fe7d0d022aa7bfcdcd202b870d040f9 financial-sandbox/order-status-client.cjs
+          266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7 financial-sandbox/order-status-contract.cjs
+          af4e2073373e1bcfa3a1882759f5799c86e01bc6 financial-sandbox/order-status-route.cjs
+          3892d02c5fd4259a234a04bf5654078372b55fd4 scripts/proposals/customer-hosted-lab-navigation.manual.cjs
+          6cadbdf77f076c3532f19143adc9e2f73e2eae56 scripts/proposals/customer-hosted-lab-read-session.manual.cjs
+          32fc6b378ad4f7708519708505e6a5566521431f scripts/proposals/customer-lab-client.manual.cjs
+          686c2d30f644b3294e9fefad84f8e451b5b7ea5f scripts/proposals/customer-lab-http.manual.cjs
+          ef205c6bd048c0a5343841ec668c0dd335c1da28 scripts/proposals/customer-lab-request-service.manual.cjs
+          5e309b26d4ca8a99c0dab753da064f8a53565c1b scripts/proposals/customer-navigation-contract.manual.cjs
+          33dbc37812379b365056e52211b2e4bf18e36830 scripts/proposals/customer-session-navigation.manual.cjs
+          189f982a65099a1eb8e4cc70fb78798b36668a09 scripts/proposals/customer-lab-https-listener.manual.cjs
+          PINNED_RUNTIME
+          printf '%s\n' 'd188a954b535f27d9a15a59239ad490ea1223ef2' > "$out/SOURCE_REVISION"
+          cat > "$out/config.template.json" <<'JSON'
+          {
+            "environment": "sandbox",
+            "approvedOrigin": "https://replace-before-use.invalid",
+            "locale": "es",
+            "port": 8443,
+            "publishableKey": "",
+            "enrolledActors": [],
+            "tlsCertPath": "/REPLACE/approved-fullchain.pem",
+            "tlsKeyPath": "/REPLACE/approved-private-key.pem"
+          }
+          JSON
+          cat > "$out/READ-ME.txt" <<'README'
+          MONEDA MUNDIAL 2.0 - FINANCIAL LAB - INTERNAL DELIVERY ONLY
+          This bundle is inert; it contains no credentials, accounts, real
+          money features, databases, tests, APK or automatic deployment.
+          Verify SHA256SUMS and SOURCE_REVISION against the reviewed Git
+          revision before configuring. Use supported patched Node 22 on an
+          approved private Linux host with a dedicated unprivileged user.
+          Copy the deliberately invalid template to a private location outside
+          the repository, owned by that user, mode 0600. Enter only an approved
+          HTTPS DNS origin, LAB publishable key and verified LAB actor UUIDs.
+          Never use a secret/service_role key, DEMO bearer or production data.
+          Certificate and private key files must be owned by that user, mode
+          0600, exact SAN hostname (not wildcard), valid and matched.
+          Local configuration check (no listener or outbound calls):
+            node scripts/proposals/customer-lab-https-listener.manual.cjs --check-lab-gateway-config /ABSOLUTE/PRIVATE/config.json
+          This does not establish public certificate trust or DNS validity.
+          Do not start or expose the listener before separate approval of
+          host, public trust chain, reverse proxy TLS verification, exact route,
+          rate and header/body limits, privacy-safe logging, network isolation,
+          monitoring, shutdown, and independent recovery readiness.
+          The server binds only to IPv4 loopback; it is not a public endpoint.
+          No proxy configuration, domain purchase or hosting is authorized.
+          Scope: read-only LAB navigation, dated wallet and remittance status.
+          Evidence: focused TLS run 48698572434, initial run 48698122808;
+          no live SDK, public TLS or hosted customer validation.
+          This package does not replace the functional DEMO APK.
+          README
+          (
+            cd "$out"
+            find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+            sha256sum -c SHA256SUMS
+            test "$(find . -type f | wc -l)" -eq 20
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: financial-LAB-gateway-INTERNAL-NOT-DEPLOYED
+          path: ${{ runner.temp }}/lab-gateway-delivery/
+          if-no-files-found: error
+          retention-days: 14
