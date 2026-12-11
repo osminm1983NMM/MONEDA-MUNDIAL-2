@@ -1,0 +1,25 @@
+name: Authorized isolated financial HTTPS validation
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/customer-lab-https-listener-validation-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 081a0e4d654ed8d551fbd666f8114ea0b1e23016
+          persist-credentials: false
+      - name: Verify exact reviewed source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 081a0e4d654ed8d551fbd666f8114ea0b1e23016
+          test "$(git hash-object scripts/proposals/run-customer-lab-https-listener.manual.sh)" = fefb198feb77736163cc1441b439713d9e24d9b4
+      - name: Obtain public Node 22 image
+        run: docker pull node:22
+      - name: Execute four authorized isolated TLS cases
+        run: bash scripts/proposals/run-customer-lab-https-listener.manual.sh --authorize-synthetic-tls-validation
