@@ -5,6 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const scheme='com.monedamundial.financialcandidate';
 const pins=Object.freeze({
  'app.json':'ca7d5498f8e7831f4553074f6a8683d57881fb9c',
+ 'package.json':'193b7c5061c6dbf923093335a473dd6bc5159258',
  'package-lock.json':'62a2024a1937be6243c710814c0b965813f594d7',
  'financial-sandbox/mobile/customer-gateway-candidate-entry.jsx':'221bbf6df16fa3ac4ebe1c56a4d12a6e6f5dac5b',
  'financial-sandbox/mobile/customer-lab-auth-adapter.cjs':'144150da650beb63e64ce785be30db17ff6ed31b',
