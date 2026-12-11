@@ -69,12 +69,25 @@ jobs:
           timeout 480 adb -s emulator-5554 wait-for-device
           timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
           test "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          # Fresh disposable emulator only; explicitly set the global data flag.
+          # svc data disable can leave the global flag unset on a fresh image.
+          set -x
           adb -s emulator-5554 shell cmd connectivity airplane-mode enable
           adb -s emulator-5554 shell svc wifi disable
           adb -s emulator-5554 shell svc data disable
-          test "$(adb -s emulator-5554 shell settings get global airplane_mode_on | tr -d '\r')" = 1
-          test "$(adb -s emulator-5554 shell settings get global wifi_on | tr -d '\r')" = 0
-          test "$(adb -s emulator-5554 shell settings get global mobile_data | tr -d '\r')" = 0
+          adb -s emulator-5554 shell settings put global mobile_data 0
+          ready=0
+          for i in $(seq 1 20); do
+            airplane=$(adb -s emulator-5554 shell settings get global airplane_mode_on | tr -d '\r')
+            wifi=$(adb -s emulator-5554 shell settings get global wifi_on | tr -d '\r')
+            data=$(adb -s emulator-5554 shell settings get global mobile_data | tr -d '\r')
+            printf 'offline preconditions: airplane=%s wifi=%s data=%s\n' "$airplane" "$wifi" "$data"
+            if [[ "$airplane" == 1 && "$wifi" == 0 && "$data" == 0 ]]; then ready=1; break; fi
+            sleep 2
+          done
+          test "$ready" = 1
+          set +x
+          echo 'PASS: emulator offline preconditions; starting application acceptance'
           python3 scripts/proposals/smoke-financial-candidate-disabled.manual.py --serial emulator-5554 --artifact "$RUNNER_TEMP/financial-apk" --revision 86f852712f53de4af9ea5ac34f520c3de6827ad0 --authorize-offline-emulator
       - name: Record offline acceptance for the exact APK
         run: |
