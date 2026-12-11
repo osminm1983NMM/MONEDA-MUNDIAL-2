@@ -1,0 +1,25 @@
+name: Authorized isolated customer gateway validation
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/customer-lab-gateway-validation-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dc9e815e5ed149481e0b2a2c01c9670db78a5d45
+          persist-credentials: false
+      - name: Verify exact reviewed source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = dc9e815e5ed149481e0b2a2c01c9670db78a5d45
+          test "$(git hash-object scripts/proposals/run-customer-lab-gateway.manual.sh)" = a24111289f6797f2fe42f8f0bebd4cae3cc341aa
+      - name: Obtain public Node 22 image
+        run: docker pull node:22
+      - name: Execute only the thirteen new synthetic cases
+        run: bash scripts/proposals/run-customer-lab-gateway.manual.sh --authorize-synthetic-gateway-validation
