@@ -1,0 +1,25 @@
+name: Authorized isolated authentication parent validation
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/customer-gateway-auth-parent-validation-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4294ab75c3dd01188d54182dca89bee0ec5d4b3f
+          persist-credentials: false
+      - name: Verify exact reviewed source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 4294ab75c3dd01188d54182dca89bee0ec5d4b3f
+          test "$(git hash-object scripts/proposals/run-customer-gateway-auth-parent.manual.sh)" = 803623708381438d2874d0f8c25cac9289320c57
+      - name: Obtain public Node 22 image
+        run: docker pull node:22
+      - name: Execute only the seven authorized synthetic authentication cases
+        run: bash scripts/proposals/run-customer-gateway-auth-parent.manual.sh --authorize-synthetic-auth-parent-validation
