@@ -1,0 +1,25 @@
+name: Authorized isolated mobile gateway validation
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/customer-gateway-mobile-validation-20261210.yml']
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 56464c0369515c830b3b355a3a76ae2276f6c807
+          persist-credentials: false
+      - name: Verify exact reviewed source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 56464c0369515c830b3b355a3a76ae2276f6c807
+          test "$(git hash-object scripts/proposals/run-customer-gateway-mobile.manual.sh)" = 76c9beaf4bee9ffe50eafa632c3a2a7b82de1e14
+      - name: Obtain public Node 22 image
+        run: docker pull node:22
+      - name: Execute only the six new synthetic mobile cases
+        run: bash scripts/proposals/run-customer-gateway-mobile.manual.sh --authorize-synthetic-mobile-host-validation
