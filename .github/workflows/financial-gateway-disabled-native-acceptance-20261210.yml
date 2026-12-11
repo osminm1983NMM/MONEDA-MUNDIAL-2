@@ -1,0 +1,99 @@
+name: Disabled financial candidate offline acceptance
+on:
+  push:
+    branches: [draft/android-recovery-integrated-20261210]
+    paths: ['.github/workflows/financial-gateway-disabled-native-acceptance-20261210.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bf9ee8b13540fa1f9baaebb0eafdee468538c6e5
+          persist-credentials: false
+      - name: Verify exact reviewed offline smoke script
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = bf9ee8b13540fa1f9baaebb0eafdee468538c6e5
+          test "$(git hash-object scripts/proposals/smoke-financial-candidate-disabled.manual.py)" = 559745bd20ec2a78b9e50d8083916c2384f161e1
+      - name: Fetch exact successful disabled build and verify archive digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/48693769177 > "$RUNNER_TEMP/build-run.json"
+          gh api repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/48693769177/artifacts > "$RUNNER_TEMP/build-artifacts.json"
+          python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          d=Path(os.environ['RUNNER_TEMP'])
+          r=json.loads((d/'build-run.json').read_text())
+          assert r['status']=='completed' and r['conclusion']=='success'
+          assert r['head_sha']=='86f852712f53de4af9ea5ac34f520c3de6827ad0'
+          artifacts=json.loads((d/'build-artifacts.json').read_text())
+          matches=[a for a in artifacts['artifacts'] if a['name']=='financial-candidate-DISABLED-INTERNAL-AWAITING-NATIVE-VALIDATION' and not a['expired']]
+          assert len(matches)==1
+          a=matches[0]
+          assert a['id']==16478004825 and a['digest']=='sha256:e2277d2ef73351d4439ecd0e11ee807833e55ffaed805f4ef806b8fb91c75ad7'
+          (d/'artifact-id.txt').write_text(str(a['id']))
+          (d/'archive.sha256').write_text(a['digest'][7:]+'  apk.zip\n')
+          PY
+          gh api "repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/artifacts/$(cat "$RUNNER_TEMP/artifact-id.txt")/zip" > "$RUNNER_TEMP/apk.zip"
+          (cd "$RUNNER_TEMP" && sha256sum -c archive.sha256)
+          mkdir "$RUNNER_TEMP/financial-apk"
+          unzip -q "$RUNNER_TEMP/apk.zip" -d "$RUNNER_TEMP/financial-apk"
+          cd "$RUNNER_TEMP/financial-apk"
+          test "$(cat revision.txt)" = 86f852712f53de4af9ea5ac34f520c3de6827ad0
+          sha256sum -c SHA256SUMS
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose MonedaMundial-Financial-Candidate-DISABLED.apk
+          "$tools/aapt" dump badging MonedaMundial-Financial-Candidate-DISABLED.apk > "$RUNNER_TEMP/native-badging.txt"
+          grep -F "package: name='com.monedamundial.financialcandidate'" "$RUNNER_TEMP/native-badging.txt"
+          grep '^native-code:' "$RUNNER_TEMP/native-badging.txt" | grep -F "'arm64-v8a'" | grep -F "'x86_64'"
+      - name: Run offline entry screen checks on a disposable emulator
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/financial-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n financialcandidate -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd financialcandidate -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim >"$RUNNER_TEMP/native-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 480 adb -s emulator-5554 wait-for-device
+          timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          test "$(adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+          adb -s emulator-5554 shell cmd connectivity airplane-mode enable
+          adb -s emulator-5554 shell svc wifi disable
+          adb -s emulator-5554 shell svc data disable
+          test "$(adb -s emulator-5554 shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          test "$(adb -s emulator-5554 shell settings get global wifi_on | tr -d '\r')" = 0
+          test "$(adb -s emulator-5554 shell settings get global mobile_data | tr -d '\r')" = 0
+          python3 scripts/proposals/smoke-financial-candidate-disabled.manual.py --serial emulator-5554 --artifact "$RUNNER_TEMP/financial-apk" --revision 86f852712f53de4af9ea5ac34f520c3de6827ad0 --authorize-offline-emulator
+      - name: Record offline acceptance for the exact APK
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/financial-apk"
+          sha256sum -c SHA256SUMS
+          printf 'build_revision=%s\nbuild_run=48693769177\nbuild_artifact=%s\nvalidation_run=%s\nandroid_api=35\noffline_entry_smoke=passed\n' '86f852712f53de4af9ea5ac34f520c3de6827ad0' "$(cat "$RUNNER_TEMP/artifact-id.txt")" "$GITHUB_RUN_ID" > emulator-validation.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: financial-candidate-DISABLED-native-accepted-internal
+          path: ${{ runner.temp }}/financial-apk/
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: offline-native-diagnostics
+          path: |
+            ${{ runner.temp }}/native-emulator.log
+            ${{ runner.temp }}/native-badging.txt
+          if-no-files-found: ignore
+          retention-days: 3
