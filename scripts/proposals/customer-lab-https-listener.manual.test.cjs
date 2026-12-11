@@ -63,7 +63,8 @@ test('host, route, method, bearer and oversized body are rejected before upstrea
   [{body:' '.repeat(257)},413],
   [{body:'{"service":"transfer"}'},400]
  ]){
-  const r=await f.send(opts);a.equal(r.status,status);
+  let r;try{r=await f.send(opts);}catch(e){throw Error('Rejection case expected HTTP '+status+' failed: '+e.message);}
+  a.equal(r.status,status);
   a.equal(r.headers['cache-control'],'no-store');a.equal(r.body.ok,false);
   if(status===405)a.equal(r.headers.allow,'POST');
   if(status===401)a.equal(r.headers['www-authenticate'],'Bearer');
