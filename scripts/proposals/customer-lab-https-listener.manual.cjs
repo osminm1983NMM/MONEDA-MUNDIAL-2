@@ -9,16 +9,17 @@ const {isIP}=require('node:net');
 const {X509Certificate,createPrivateKey}=require('node:crypto');
 const {createSecureContext}=require('node:tls');
 const {createCustomerLabHttp,route}=require('./customer-lab-http.manual.cjs');
-const labOrigin='https://tfamyuqqpenilnovqjpp.supabase.co';
+const {isGatewayOrigin}=require('./customer-lab-client.manual.cjs');
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 function checkedConfig(c){
  const expected=['approvedOrigin','enrolledActors','environment','locale','port','publishableKey','tlsCertPath','tlsKeyPath'].sort();
  if(!c||Object.getPrototypeOf(c)!==Object.prototype||JSON.stringify(Object.keys(c).sort())!==JSON.stringify(expected)||c.environment!=='sandbox'||!['es','en'].includes(c.locale))throw Error('INVALID_GATEWAY_CONFIGURATION');
- let url;try{url=new URL(c.approvedOrigin);}catch{throw Error('INVALID_GATEWAY_ORIGIN');}
- if(typeof c.approvedOrigin!=='string'||url.protocol!=='https:'||url.origin!==c.approvedOrigin||url.href!==url.origin+'/'||url.origin===labOrigin||/(?:^|\.)supabase\.(?:co|com)$/.test(url.hostname)||url.username||url.password||url.port)throw Error('INVALID_GATEWAY_ORIGIN');
- // A public candidate needs a distinct DNS name, not an IP or local alias.
- const hostname=url.hostname;
- if(isIP(hostname)||!hostname.includes('.')||hostname.endsWith('.')||hostname.length>253||hostname.split('.').some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))||/\.(?:localhost|local|internal|invalid|test|example)$/.test(hostname))throw Error('INVALID_GATEWAY_ORIGIN');
+ // Share the already validated canonical-origin rule with the mobile client.
+ // Production-like listener configuration remains stricter than the synthetic
+ // client transport: reject reserved/local DNS suffixes as well.
+ if(!isGatewayOrigin(c.approvedOrigin))throw Error('INVALID_GATEWAY_ORIGIN');
+ const hostname=new URL(c.approvedOrigin).hostname;
+ if(isIP(hostname)||/\.(?:localhost|local|internal|invalid|test|example)$/.test(hostname))throw Error('INVALID_GATEWAY_ORIGIN');
  if(!Number.isInteger(c.port)||c.port<1024||c.port>65535||typeof c.publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{16,200}$/.test(c.publishableKey)||!Array.isArray(c.enrolledActors)||!c.enrolledActors.length||c.enrolledActors.length>10000||!c.enrolledActors.every(x=>typeof x==='string'&&uuid.test(x))||new Set(c.enrolledActors).size!==c.enrolledActors.length)throw Error('INVALID_GATEWAY_CONFIGURATION');
  for(const f of [c.tlsCertPath,c.tlsKeyPath])if(typeof f!=='string'||!path.isAbsolute(f))throw Error('ABSOLUTE_TLS_PATH_REQUIRED');
  return Object.freeze({...c,enrolledActors:Object.freeze([...c.enrolledActors])});
