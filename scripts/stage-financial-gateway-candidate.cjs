@@ -9,7 +9,7 @@ const pins=Object.freeze({
  'package-lock.json':'62a2024a1937be6243c710814c0b965813f594d7',
  'financial-sandbox/mobile/customer-gateway-candidate-entry.jsx':'221bbf6df16fa3ac4ebe1c56a4d12a6e6f5dac5b',
  'financial-sandbox/mobile/customer-lab-auth-adapter.cjs':'144150da650beb63e64ce785be30db17ff6ed31b',
- 'financial-sandbox/mobile/customer-gateway-auth-screen.js':'0555b8bba2419d96d51bfee4ce6e9ec17ae8b3bf',
+ 'financial-sandbox/mobile/customer-gateway-auth-screen.js':'36de5060077f3c347deb4ac9c61f35d19287d742',
  'financial-sandbox/mobile/customer-gateway-screen.js':'6521b4044ffc30c718087cfc8bd8563d3fc6557f',
  'financial-sandbox/mobile/customer-gateway-host.cjs':'c327bbac03ceb94f41a7e40f57ac50d199083a0b',
  'financial-sandbox/mobile/digital-coin-portfolio-panel.js':'255b71c3ed20fa21d10c464e0ef7a52023646215',
@@ -18,7 +18,7 @@ const pins=Object.freeze({
  'financial-sandbox/digital-coin-portfolio-contract.cjs':'386bd94d9405a8d6eeffb5375e23924b8ba48ad4',
  'financial-sandbox/order-status-contract.cjs':'266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7',
  'financial-sandbox/order-status-presentation.cjs':'61c98dbebe835487f01e87559f3316a6531cc492',
- 'scripts/proposals/customer-lab-client.manual.cjs':'32fc6b378ad4f7708519708505e6a5566521431f',
+ 'scripts/proposals/customer-lab-client.manual.cjs':'42a756298c9143866ef5c25ad005fa8604b11637',
  'scripts/proposals/customer-navigation-contract.manual.cjs':'5e309b26d4ca8a99c0dab753da064f8a53565c1b'
 });
 function stage(root,revision){
