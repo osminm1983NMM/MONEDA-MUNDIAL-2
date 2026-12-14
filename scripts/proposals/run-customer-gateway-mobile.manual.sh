@@ -10,7 +10,7 @@ cd "$(git rev-parse --show-toplevel)"
 [[ -z "$(git status --porcelain)" ]] || { echo 'Clean checkout required.' >&2; exit 2; }
 [[ -z "${DOCKER_HOST:-}" && -z "${DOCKER_CONTEXT:-}" ]] || { echo 'Use a verified local Docker context.' >&2; exit 2; }
 [[ "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix://* ]] || { echo 'Local Unix Docker socket required.' >&2; exit 2; }
-# These inputs are from 42325a57ecc9478687f7927c8785749cd4af9d3f; do not copy mutable working files.
+# Reviewed gateway-origin correction; extract only the pinned Git blobs below.
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 while read -r expected path; do
@@ -24,7 +24,7 @@ done <<'PINNED_INPUTS'
 c327bbac03ceb94f41a7e40f57ac50d199083a0b financial-sandbox/mobile/customer-gateway-host.cjs
 f133316752974a41825c082b9fb8e1cb45fc69fa financial-sandbox/mobile/customer-gateway-host.manual.test.cjs
 266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7 financial-sandbox/order-status-contract.cjs
-32fc6b378ad4f7708519708505e6a5566521431f scripts/proposals/customer-lab-client.manual.cjs
+42a756298c9143866ef5c25ad005fa8604b11637 scripts/proposals/customer-lab-client.manual.cjs
 5e309b26d4ca8a99c0dab753da064f8a53565c1b scripts/proposals/customer-navigation-contract.manual.cjs
 PINNED_INPUTS
 chmod -R a+rX "$tmp"
