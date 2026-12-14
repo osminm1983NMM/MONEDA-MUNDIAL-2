@@ -15,7 +15,7 @@ function checkedConfig(c){
  const expected=['approvedOrigin','enrolledActors','environment','locale','port','publishableKey','tlsCertPath','tlsKeyPath'].sort();
  if(!c||Object.getPrototypeOf(c)!==Object.prototype||JSON.stringify(Object.keys(c).sort())!==JSON.stringify(expected)||c.environment!=='sandbox'||!['es','en'].includes(c.locale))throw Error('INVALID_GATEWAY_CONFIGURATION');
  let url;try{url=new URL(c.approvedOrigin);}catch{throw Error('INVALID_GATEWAY_ORIGIN');}
- if(typeof c.approvedOrigin!=='string'||url.protocol!=='https:'||url.origin!==c.approvedOrigin||url.href!==url.origin+'/'||url.origin===labOrigin||url.hostname.endsWith('.supabase.co')||url.hostname.endsWith('.supabase.com')||url.username||url.password||url.port)throw Error('INVALID_GATEWAY_ORIGIN');
+ if(typeof c.approvedOrigin!=='string'||url.protocol!=='https:'||url.origin!==c.approvedOrigin||url.href!==url.origin+'/'||url.origin===labOrigin||/(?:^|\.)supabase\.(?:co|com)$/.test(url.hostname)||url.username||url.password||url.port)throw Error('INVALID_GATEWAY_ORIGIN');
  // A public candidate needs a distinct DNS name, not an IP or local alias.
  const hostname=url.hostname;
  if(isIP(hostname)||!hostname.includes('.')||hostname.endsWith('.')||hostname.length>253||hostname.split('.').some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))||/\.(?:localhost|local|internal|invalid|test|example)$/.test(hostname))throw Error('INVALID_GATEWAY_ORIGIN');
