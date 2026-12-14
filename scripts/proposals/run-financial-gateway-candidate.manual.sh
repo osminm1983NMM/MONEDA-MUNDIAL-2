@@ -33,9 +33,9 @@ c327bbac03ceb94f41a7e40f57ac50d199083a0b financial-sandbox/mobile/customer-gatew
 386bd94d9405a8d6eeffb5375e23924b8ba48ad4 financial-sandbox/digital-coin-portfolio-contract.cjs
 266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7 financial-sandbox/order-status-contract.cjs
 61c98dbebe835487f01e87559f3316a6531cc492 financial-sandbox/order-status-presentation.cjs
-42a756298c9143866ef5c25ad005fa8604b11637 scripts/proposals/customer-lab-client.manual.cjs
+2b85f1824bc478db0a734e809c20f90f567b10b9 scripts/proposals/customer-lab-client.manual.cjs
 5e309b26d4ca8a99c0dab753da064f8a53565c1b scripts/proposals/customer-navigation-contract.manual.cjs
-572347a0b08b784fe6af8701f90f0c2b5ce09f80 scripts/stage-financial-gateway-candidate.cjs
+774a4fd77b16245d8a647e917e2c2ec97f42f8cb scripts/stage-financial-gateway-candidate.cjs
 3340a2ffe421e3d148947247b67b2f8ccffe9316 scripts/proposals/financial-gateway-candidate.manual.test.cjs
 PINNED_INPUTS
 chmod -R a+rX "$tmp"
