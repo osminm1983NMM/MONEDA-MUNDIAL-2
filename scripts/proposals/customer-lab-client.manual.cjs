@@ -39,11 +39,13 @@ function labToken(token){
  }catch{return false;}
 }
 function exact(x,keys){return x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));}
-function validResult(data,service,orderId,locale){
+const verifiedNavigation=locale=>projectCustomerNavigation({environment:'sandbox',locale,sessionState:'verified',services:{wallet:'read_only',history:'unavailable',remittances:'read_only',digital_coin:'read_only'}});
+function validResult(data,service,orderId){
  if(!data||data.ok!==true)return false;
  if(service==='navigation'){
   if(!exact(data,['ok','value']))return false;
-  const expected=projectCustomerNavigation({environment:'sandbox',locale,sessionState:'verified',services:{wallet:'read_only',history:'unavailable',remittances:'read_only',digital_coin:'read_only'}});
+  if(!['es','en'].includes(data.value?.locale))return false;
+  const expected=verifiedNavigation(data.value.locale);
   // The gateway emits this exact canonical representation; reject extra fields,
   // altered permission flags, labels, order or environment.
   return JSON.stringify(data.value)===JSON.stringify(expected);
@@ -109,7 +111,10 @@ function createCustomerLabClient({environment,approvedGatewayOrigin,locale='es',
      return fail('UNAVAILABLE');
     }
     const result=await readWire(response,controller.signal);
-    return !controller.signal.aborted&&validResult(result,service,orderId,locale)?result:fail('UNAVAILABLE');
+    if(controller.signal.aborted||!validResult(result,service,orderId))return fail('UNAVAILABLE');
+    // Relocalize only an exact, verified server navigation result; permissions
+    // remain identical and no client-selected locale affects authorization.
+    return service==='navigation'?Object.freeze({ok:true,value:verifiedNavigation(locale)}):result;
    }catch{return fail('UNAVAILABLE');}
   })().finally(()=>{active--;});
   try{return await Promise.race([operation,deadline]);}
