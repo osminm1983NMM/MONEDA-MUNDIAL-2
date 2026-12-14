@@ -18,7 +18,7 @@ const pins=Object.freeze({
  'financial-sandbox/digital-coin-portfolio-contract.cjs':'386bd94d9405a8d6eeffb5375e23924b8ba48ad4',
  'financial-sandbox/order-status-contract.cjs':'266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7',
  'financial-sandbox/order-status-presentation.cjs':'61c98dbebe835487f01e87559f3316a6531cc492',
- 'scripts/proposals/customer-lab-client.manual.cjs':'42a756298c9143866ef5c25ad005fa8604b11637',
+ 'scripts/proposals/customer-lab-client.manual.cjs':'2b85f1824bc478db0a734e809c20f90f567b10b9',
  'scripts/proposals/customer-navigation-contract.manual.cjs':'5e309b26d4ca8a99c0dab753da064f8a53565c1b'
 });
 function stage(root,revision){
