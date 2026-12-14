@@ -29,8 +29,8 @@ done <<'PINNED_INPUTS'
 af4e2073373e1bcfa3a1882759f5799c86e01bc6 financial-sandbox/order-status-route.cjs
 3892d02c5fd4259a234a04bf5654078372b55fd4 scripts/proposals/customer-hosted-lab-navigation.manual.cjs
 6cadbdf77f076c3532f19143adc9e2f73e2eae56 scripts/proposals/customer-hosted-lab-read-session.manual.cjs
-42a756298c9143866ef5c25ad005fa8604b11637 scripts/proposals/customer-lab-client.manual.cjs
-1ad248a0dd5081f4942fab40750351ed6f775ac3 scripts/proposals/customer-lab-client.manual.test.cjs
+2b85f1824bc478db0a734e809c20f90f567b10b9 scripts/proposals/customer-lab-client.manual.cjs
+57d8db67cbd3c9aa04b7bbb23d877c51b3472552 scripts/proposals/customer-lab-client.manual.test.cjs
 686c2d30f644b3294e9fefad84f8e451b5b7ea5f scripts/proposals/customer-lab-http.manual.cjs
 fe33731911e18e23e6b23cc01469e20db08ea4fe scripts/proposals/customer-lab-http.manual.test.cjs
 ef205c6bd048c0a5343841ec668c0dd335c1da28 scripts/proposals/customer-lab-request-service.manual.cjs
