@@ -40,15 +40,15 @@ af4e2073373e1bcfa3a1882759f5799c86e01bc6 financial-sandbox/order-status-route.cj
 193b7c5061c6dbf923093335a473dd6bc5159258 package.json
 3892d02c5fd4259a234a04bf5654078372b55fd4 scripts/proposals/customer-hosted-lab-navigation.manual.cjs
 6cadbdf77f076c3532f19143adc9e2f73e2eae56 scripts/proposals/customer-hosted-lab-read-session.manual.cjs
-42a756298c9143866ef5c25ad005fa8604b11637 scripts/proposals/customer-lab-client.manual.cjs
-1ad248a0dd5081f4942fab40750351ed6f775ac3 scripts/proposals/customer-lab-client.manual.test.cjs
+2b85f1824bc478db0a734e809c20f90f567b10b9 scripts/proposals/customer-lab-client.manual.cjs
+57d8db67cbd3c9aa04b7bbb23d877c51b3472552 scripts/proposals/customer-lab-client.manual.test.cjs
 686c2d30f644b3294e9fefad84f8e451b5b7ea5f scripts/proposals/customer-lab-http.manual.cjs
 fe33731911e18e23e6b23cc01469e20db08ea4fe scripts/proposals/customer-lab-http.manual.test.cjs
 ef205c6bd048c0a5343841ec668c0dd335c1da28 scripts/proposals/customer-lab-request-service.manual.cjs
 5e309b26d4ca8a99c0dab753da064f8a53565c1b scripts/proposals/customer-navigation-contract.manual.cjs
 33dbc37812379b365056e52211b2e4bf18e36830 scripts/proposals/customer-session-navigation.manual.cjs
 3340a2ffe421e3d148947247b67b2f8ccffe9316 scripts/proposals/financial-gateway-candidate.manual.test.cjs
-572347a0b08b784fe6af8701f90f0c2b5ce09f80 scripts/stage-financial-gateway-candidate.cjs
+774a4fd77b16245d8a647e917e2c2ec97f42f8cb scripts/stage-financial-gateway-candidate.cjs
 PINNED_INPUTS
 chmod -R a+rX "$tmp"
 chmod 755 "$tmp"
