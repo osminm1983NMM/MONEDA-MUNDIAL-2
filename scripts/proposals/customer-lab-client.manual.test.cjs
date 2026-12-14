@@ -80,3 +80,11 @@ test('abort cancels transport and prevents publication of late payload',async()=
  a.deepEqual(await c.wallet(token(B)),{ok:false,code:'UNAVAILABLE'});
  finish(json({ok:true,value:snapshot('100').portfolio,snapshot:{kind:'immutable_wallet_snapshot',exportedAt:'2026-11-27T12:00:00.000Z'}}));
 });
+
+test('rejects alternate Supabase and noncanonical gateway origins before transport',()=>{
+ let calls=0;const fetchImpl=async()=>{calls++;throw Error('UNEXPECTED_NETWORK');};
+ for(const approvedGatewayOrigin of [origin,'https://another.supabase.co','https://another.supabase.com','https://supabase.co','https://supabase.com','https://sandbox.invalid:8443','https://sandbox.invalid/','https://sandbox.invalid.','https://127.0.0.1','https://[::1]','https://user@sandbox.invalid']){
+  a.throws(()=>client(fetchImpl,{approvedGatewayOrigin}),/INVALID_GATEWAY_ORIGIN/);
+ }
+ a.equal(calls,0);
+});
