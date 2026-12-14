@@ -1,0 +1,27 @@
+# INACTIVE TEMPLATE ONLY. Not a workflow in .github/workflows.
+# Copy only with fresh explicit authorization for seven integrated cases.
+name: Authorized seven integrated gateway differential cases
+on:
+  push:
+    branches: [fix/gateway-origin-boundary-20261214]
+    paths: ['.github/workflows/gateway-integrated-differential-validation-20261214.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2c4a86bed250c636de02589244c08d81ae98e976
+          persist-credentials: false
+      - name: Verify exact reviewed revision and runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 2c4a86bed250c636de02589244c08d81ae98e976
+          test "$(git hash-object scripts/proposals/run-gateway-origin-focused.manual.sh)" = 0e6288deae4767dd5af587389899e4b0f5053131
+      - name: Obtain public Node 22 image before isolated execution
+        run: docker pull node:22
+      - name: Execute only seven newly authorized synthetic cases
+        run: bash scripts/proposals/run-gateway-origin-focused.manual.sh --authorize-integrated-gateway-differential
