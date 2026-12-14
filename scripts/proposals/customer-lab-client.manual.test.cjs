@@ -88,3 +88,24 @@ test('rejects alternate Supabase and noncanonical gateway origins before transpo
  }
  a.equal(calls,0);
 });
+
+test('verified navigation supports opposite display locale without altering permissions',async()=>{
+ for(const serverLocale of ['es','en']){
+  const {handler}=fixture(serverLocale);
+  const locale=serverLocale==='es'?'en':'es';
+  const c=client((url,init)=>handler(new Request(url,init)),{locale});
+  const result=await c.navigation(token(A));
+  a.equal(result.ok,true);a.equal(result.value.locale,locale);
+  a.equal(result.value.realPaymentsEnabled,false);
+  a.deepEqual(result.value.services.map(s=>[s.id,s.state,s.canOpenReadOnlyView,s.canMoveFunds]),[
+   ['wallet','read_only',true,false],['history','unavailable',false,false],['remittances','read_only',true,false],['digital_coin','read_only',true,false]
+  ]);
+  a.equal(result.value.services[0].label,locale==='es'?'Billetera':'Wallet');
+  a.equal((await c.wallet(token(A))).ok,true);
+ }
+});
+test('opposite locale does not permit malformed labels or altered authorization',async()=>{
+ const {client:good}=fixture('en');const n=await good.navigation(token(A));
+ const altered=[{...n.value,locale:'fr'},{...n.value,realPaymentsEnabled:true},{...n.value,services:n.value.services.map((s,i)=>i===0?{...s,label:'Billetera'}:s)},{...n.value,services:n.value.services.map((s,i)=>i===1?{...s,state:'read_only',canOpenReadOnlyView:true}:s)}];
+ for(const value of altered)a.deepEqual(await client(async()=>json({ok:true,value}),{locale:'es'}).navigation(token(A)),{ok:false,code:'UNAVAILABLE'});
+});
