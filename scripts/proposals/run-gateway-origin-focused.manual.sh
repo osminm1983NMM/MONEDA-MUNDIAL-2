@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Inactive manual runner. Only six changed-path acceptance cases, no build.
-# Explicit authorization required; no hosted credentials, network, APK or SQL.
+# Integrated differential validation: seven cases for changed origin/locale paths; not authorized yet.
+# No hosted accounts, database, external network or APK. Loopback TLS only.
 set -euo pipefail
-if [[ $# != 1 || "$1" != --authorize-gateway-origin-validation ]]; then
-  echo 'Explicit authorization required.' >&2
+if [[ $# != 1 || "$1" != --authorize-integrated-gateway-differential ]]; then
+  echo 'Explicit authorization for seven integrated differential cases required.' >&2
   exit 2
 fi
 cd "$(git rev-parse --show-toplevel)"
 [[ -z "$(git status --porcelain)" ]] || { echo 'Clean checkout required.' >&2; exit 2; }
-[[ -z "${DOCKER_HOST:-}" && -z "${DOCKER_CONTEXT:-}" ]] || { echo 'Local Docker context required.' >&2; exit 2; }
-[[ "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix://* ]] || exit 2
+[[ -z "${DOCKER_HOST:-}" && -z "${DOCKER_CONTEXT:-}" ]] || { echo 'Use a verified local Docker context.' >&2; exit 2; }
+[[ "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix://* ]] || { echo 'Local Unix Docker socket required.' >&2; exit 2; }
+# Reviewed gateway-origin correction; extract only the pinned Git blobs below.
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 while read -r expected path; do
@@ -44,6 +45,8 @@ af4e2073373e1bcfa3a1882759f5799c86e01bc6 financial-sandbox/order-status-route.cj
 57d8db67cbd3c9aa04b7bbb23d877c51b3472552 scripts/proposals/customer-lab-client.manual.test.cjs
 686c2d30f644b3294e9fefad84f8e451b5b7ea5f scripts/proposals/customer-lab-http.manual.cjs
 fe33731911e18e23e6b23cc01469e20db08ea4fe scripts/proposals/customer-lab-http.manual.test.cjs
+4cd87f91e6e1fba449b6026ccc043b300d902042 scripts/proposals/customer-lab-https-listener.manual.cjs
+c8d1b86046d43a6a6cf40d8820bd00308d0b9090 scripts/proposals/customer-lab-https-listener.manual.test.cjs
 ef205c6bd048c0a5343841ec668c0dd335c1da28 scripts/proposals/customer-lab-request-service.manual.cjs
 5e309b26d4ca8a99c0dab753da064f8a53565c1b scripts/proposals/customer-navigation-contract.manual.cjs
 33dbc37812379b365056e52211b2e4bf18e36830 scripts/proposals/customer-session-navigation.manual.cjs
@@ -52,6 +55,7 @@ ef205c6bd048c0a5343841ec668c0dd335c1da28 scripts/proposals/customer-lab-request-
 PINNED_INPUTS
 chmod -R a+rX "$tmp"
 chmod 755 "$tmp"
+# Use only an already available Node 22 image. No implicit pulls.
 image_id="$(docker image inspect node:22 --format '{{.Id}}')"
 [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]
 printf 'source=%s\nimage=%s\n' "$(git rev-parse HEAD)" "$image_id"
@@ -59,8 +63,22 @@ docker run --rm --pull=never --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --user 1000:1000 --pids-limit 64 --memory 256m \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
   --mount "type=bind,source=$tmp,target=/fixture,readonly" --workdir /fixture \
-  "$image_id" node --test --test-timeout=40000 --test-name-pattern='rejects alternate Supabase and noncanonical gateway origins before transport|client and gateway round trip all supported services and both locales|absent, insecure or direct database gateway does not accept credentials|valid LAB response yields immutable session and session-bound callback; duplicate submit ignored|disposable candidate stage creates a separate package with no active gateway|manifest drift or enabled candidate fails before overwriting app' \
-  scripts/proposals/customer-lab-client.manual.test.cjs \
-  financial-sandbox/mobile/customer-gateway-auth-screen.manual.test.cjs \
-  scripts/proposals/financial-gateway-candidate.manual.test.cjs
-echo 'Focused command completed; review six expected passes before approving candidate.'
+  "$image_id" bash -euc '
+    command -v openssl >/dev/null
+    umask 077
+    export MWD_SYNTHETIC_TLS_DIR="$(mktemp -d /tmp/mwd-tls.XXXXXX)"
+    cd "$MWD_SYNTHETIC_TLS_DIR"
+    for prefix in "" other-; do
+      openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+        -subj "/CN=gateway.example.net" \
+        -addext "subjectAltName=DNS:gateway.example.net" \
+        -addext "basicConstraints=critical,CA:FALSE" \
+        -keyout "$prefix"key.pem -out "$prefix"cert.pem >/dev/null 2>&1
+    done
+    cd /fixture
+    node --test --test-timeout=40000 --test-name-pattern="^(verified navigation supports opposite display locale without altering permissions|opposite locale does not permit malformed labels or altered authorization|client and gateway round trip all supported services and both locales|Supabase root and alternate project origins rejected before TLS initialization|configuration and local TLS identity fail closed before listening|actual local TLS handshake and wallet read preserve read-only response|disposable candidate stage creates a separate package with no active gateway)$" \
+      scripts/proposals/customer-lab-client.manual.test.cjs \
+      scripts/proposals/customer-lab-https-listener.manual.test.cjs \
+      scripts/proposals/financial-gateway-candidate.manual.test.cjs
+  '
+echo 'Integrated command completed; verify exactly seven passes and zero failures.'
