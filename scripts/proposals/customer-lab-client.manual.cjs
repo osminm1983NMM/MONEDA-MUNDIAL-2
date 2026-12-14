@@ -11,6 +11,21 @@ const issuer='https://tfamyuqqpenilnovqjpp.supabase.co/auth/v1';
 const maxBytes=1024*1024+1024;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const fail=code=>Object.freeze({ok:false,code});
+// A gateway is distinct from every Supabase project, not only the LAB issuer.
+// Keep the canonical HTTPS origin shape aligned with the listener. Synthetic
+// .invalid DNS names are retained for injected, network-free test transports.
+// This check does not certify DNS, TLS trust or operator approval.
+function isGatewayOrigin(value){
+ if(typeof value!=='string')return false;
+ try{
+  const u=new URL(value),host=u.hostname;
+  return u.protocol==='https:'&&value===u.origin&&u.href===u.origin+'/'&&!u.username&&!u.password&&!u.port&&
+   host.length<=253&&host.includes('.')&&!host.endsWith('.')&&
+   host.split('.').every(label=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))&&
+   !/^\d+$/.test(host.split('.').at(-1))&&
+   !/(?:^|\.)supabase\.(?:co|com)$/.test(host);
+ }catch{return false;}
+}
 function labToken(token){
  if(typeof token!=='string'||token.length>8192||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token))return false;
  // Routing check only; never a signature verification or authorization decision.
@@ -59,9 +74,8 @@ async function readWire(response,signal,limit=maxBytes){
 function createCustomerLabClient({environment,approvedGatewayOrigin,locale='es',fetchImpl,timeoutMs=26000,maxActive=4}={}){
  if(environment!=='sandbox'||typeof fetchImpl!=='function'||typeof approvedGatewayOrigin!=='string'||!['es','en'].includes(locale))throw Error('LAB_CLIENT_CONFIGURATION_REQUIRED');
  if(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>30000||!Number.isInteger(maxActive)||maxActive<1||maxActive>8)throw Error('INVALID_LIMITS');
- const origin=new URL(approvedGatewayOrigin);
- if(origin.protocol!=='https:'||origin.username||origin.password||origin.href!==origin.origin+'/'||origin.origin===new URL(issuer).origin)throw Error('INVALID_GATEWAY_ORIGIN');
- const endpoint=origin.origin+route;
+ if(!isGatewayOrigin(approvedGatewayOrigin))throw Error('INVALID_GATEWAY_ORIGIN');
+ const endpoint=approvedGatewayOrigin+route;
  let active=0;
  async function read(token,service,orderId,signal){
   if(!labToken(token))return fail('AUTH_REQUIRED');
@@ -108,4 +122,4 @@ function createCustomerLabClient({environment,approvedGatewayOrigin,locale='es',
   remittance:(token,orderId,signal)=>read(token,'remittances',orderId,signal)
  });
 }
-module.exports=Object.freeze({createCustomerLabClient});
+module.exports=Object.freeze({createCustomerLabClient,isGatewayOrigin});
