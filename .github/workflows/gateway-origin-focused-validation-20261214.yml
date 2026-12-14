@@ -1,0 +1,25 @@
+name: Authorized six focused gateway origin cases
+on:
+  push:
+    branches: [fix/gateway-origin-boundary-20261214]
+    paths: ['.github/workflows/gateway-origin-focused-validation-20261214.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6a6fca4283d3d78232d337baac65ff6e536c01ee
+          persist-credentials: false
+      - name: Verify exact reviewed revision and runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6a6fca4283d3d78232d337baac65ff6e536c01ee
+          test "$(git hash-object scripts/proposals/run-gateway-origin-focused.manual.sh)" = 6ff42c26c8cab65919de29645ec0d961217e4d57
+      - name: Obtain public Node 22 image before isolated execution
+        run: docker pull node:22
+      - name: Execute only six explicitly authorized synthetic cases
+        run: bash scripts/proposals/run-gateway-origin-focused.manual.sh --authorize-gateway-origin-validation
