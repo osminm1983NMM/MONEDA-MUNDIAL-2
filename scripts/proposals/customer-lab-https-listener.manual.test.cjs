@@ -46,6 +46,11 @@ test('configuration and local TLS identity fail closed before listening',()=>{
  a.throws(()=>fixture(cfg,{cert:tls.cert,key:mismatch}));
  const f=fixture();a.equal(f.server.listening,false);a.equal(f.calls.length,0);
 });
+test('Supabase root and alternate project origins rejected before TLS initialization',()=>{
+ for(const approvedOrigin of ['https://supabase.co','https://supabase.com','https://other.supabase.co','https://other.supabase.com']){
+  a.throws(()=>fixture({...cfg,approvedOrigin}),/INVALID_GATEWAY_ORIGIN/);
+ }
+});
 test('actual local TLS handshake and wallet read preserve read-only response',async t=>{
  const f=await start(t);const r=await f.send();
  a.equal(r.status,200);a.equal(r.headers['cache-control'],'no-store');
