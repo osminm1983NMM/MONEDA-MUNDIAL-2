@@ -6,6 +6,7 @@
 // Adapter contract: signInWithPassword({email,password}) -> {data,error};
 // signOut({scope:'local'}) -> {error}. Server still verifies every read.
 const {createCustomerGatewayScreen}=require('./customer-gateway-screen.js');
+const {isGatewayOrigin}=require('../../scripts/proposals/customer-lab-client.manual.cjs');
 const issuer='https://tfamyuqqpenilnovqjpp.supabase.co/auth/v1';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 function sessionFrom(result){
@@ -30,14 +31,7 @@ function createCustomerGatewayAuthScreen({React,Native,environment,approvedGatew
  if(environment!=='sandbox'||!['es','en'].includes(locale)||typeof React?.useLayoutEffect!=='function'||!Native?.AppState)throw Error('INVALID_AUTH_SCREEN');
  // Reject malformed or direct Supabase gateway configuration before accepting
  // any credentials. This is a configuration check, not endpoint approval.
- let validOrigin=false;
- try{
-  if(typeof approvedGatewayOrigin==='string'){
-   const url=new URL(approvedGatewayOrigin);
-   validOrigin=url.protocol==='https:'&&!url.username&&!url.password&&url.href===url.origin+'/'&&url.origin!==new URL(issuer).origin;
-  }
- }catch{}
- const configured=validOrigin&&typeof createLabAuth==='function'&&typeof expoFetch==='function';
+ const configured=isGatewayOrigin(approvedGatewayOrigin)&&typeof createLabAuth==='function'&&typeof expoFetch==='function';
  const Financial=createCustomerGatewayScreen({React,Native,environment,approvedGatewayOrigin:configured?approvedGatewayOrigin:null,expoFetch,locale});
  const {useLayoutEffect,useState,useRef}=React,h=React.createElement,{View,Text,TextInput,TouchableOpacity}=Native,t=messages[locale];
  const style={body:{padding:16,gap:12},title:{fontSize:22,fontWeight:'700',color:'#fff'},warning:{color:'#f4cc81',fontWeight:'700'},text:{color:'#d4e0f1',fontSize:15},input:{color:'#fff',borderColor:'#36506f',borderWidth:1,padding:12,borderRadius:8},button:{padding:14,backgroundColor:'#276af1',borderRadius:8},buttonText:{color:'#fff',textAlign:'center',fontWeight:'700'}};
