@@ -36,7 +36,7 @@ function fixture(t,{origin='https://sandbox.invalid',results=[success()],reuse=f
  return {calls,retired,adapters,listeners,flush,unmount,button,input,enter,settle,words:()=>words(flush()),binding:()=>{const n=flush();return typeof n.type==='function'?n.props:null;},change(state){AppState.currentState=state;for(const f of [...listeners])f(state);}};
 }
 test('absent, insecure or direct database gateway does not accept credentials',t=>{
- for(const origin of [null,'http://sandbox.invalid','https://sandbox.invalid/path','https://tfamyuqqpenilnovqjpp.supabase.co','not-a-url']){
+ for(const origin of [null,'http://sandbox.invalid','https://sandbox.invalid/path','https://tfamyuqqpenilnovqjpp.supabase.co','https://another.supabase.co','https://another.supabase.com','https://supabase.co','https://sandbox.invalid:8443','https://sandbox.invalid/','https://127.0.0.1','not-a-url']){
   const f=fixture(t,{origin});a.match(f.words(),/Servicio financiero no conectado/);a.equal(f.input('Correo de laboratorio'),undefined);a.equal(f.calls.length,0);a.equal(f.listeners.size,0);
  }
 });
