@@ -64,6 +64,7 @@ docker run --rm --pull=never --network none --read-only --cap-drop ALL \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777 \
   --mount "type=bind,source=$tmp,target=/fixture,readonly" --workdir /fixture \
   "$image_id" bash -euc '
+    set -o pipefail
     command -v openssl >/dev/null
     umask 077
     export MWD_SYNTHETIC_TLS_DIR="$(mktemp -d /tmp/mwd-tls.XXXXXX)"
@@ -76,9 +77,13 @@ docker run --rm --pull=never --network none --read-only --cap-drop ALL \
         -keyout "$prefix"key.pem -out "$prefix"cert.pem >/dev/null 2>&1
     done
     cd /fixture
-    node --test --test-timeout=40000 --test-name-pattern="^(verified navigation supports opposite display locale without altering permissions|opposite locale does not permit malformed labels or altered authorization|client and gateway round trip all supported services and both locales|Supabase root and alternate project origins rejected before TLS initialization|configuration and local TLS identity fail closed before listening|actual local TLS handshake and wallet read preserve read-only response|disposable candidate stage creates a separate package with no active gateway)$" \
+    node --test --test-reporter=tap --test-timeout=40000 --test-name-pattern="^(verified navigation supports opposite display locale without altering permissions|opposite locale does not permit malformed labels or altered authorization|client and gateway round trip all supported services and both locales|Supabase root and alternate project origins rejected before TLS initialization|configuration and local TLS identity fail closed before listening|actual local TLS handshake and wallet read preserve read-only response|disposable candidate stage creates a separate package with no active gateway)$" \
       scripts/proposals/customer-lab-client.manual.test.cjs \
       scripts/proposals/customer-lab-https-listener.manual.test.cjs \
-      scripts/proposals/financial-gateway-candidate.manual.test.cjs
+      scripts/proposals/financial-gateway-candidate.manual.test.cjs | tee "$MWD_SYNTHETIC_TLS_DIR/result.tap"
+    # A successful exit alone is insufficient: a name filter may select no cases.
+    for expected in "# tests 7" "# pass 7" "# fail 0" "# cancelled 0" "# skipped 0" "# todo 0"; do
+      grep -Fxq "$expected" "$MWD_SYNTHETIC_TLS_DIR/result.tap" || { echo "Unexpected TAP summary" >&2; exit 1; }
+    done
   '
-echo 'Integrated command completed; verify exactly seven passes and zero failures.'
+echo 'PASS: exactly seven integrated differential cases approved'
