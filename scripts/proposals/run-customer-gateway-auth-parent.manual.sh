@@ -29,7 +29,7 @@ c327bbac03ceb94f41a7e40f57ac50d199083a0b financial-sandbox/mobile/customer-gatew
 87ef44d9e2e9e80b71787ed1c959b125e7d85a3d financial-sandbox/mobile/remittance-status-panel.js
 266efdbb0fe9f7adc4c1de4dcbbe8f9c5e4d0cf7 financial-sandbox/order-status-contract.cjs
 61c98dbebe835487f01e87559f3316a6531cc492 financial-sandbox/order-status-presentation.cjs
-42a756298c9143866ef5c25ad005fa8604b11637 scripts/proposals/customer-lab-client.manual.cjs
+2b85f1824bc478db0a734e809c20f90f567b10b9 scripts/proposals/customer-lab-client.manual.cjs
 5e309b26d4ca8a99c0dab753da064f8a53565c1b scripts/proposals/customer-navigation-contract.manual.cjs
 PINNED_INPUTS
 chmod -R a+rX "$tmp"
