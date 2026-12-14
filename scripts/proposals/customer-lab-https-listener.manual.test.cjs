@@ -47,7 +47,7 @@ test('configuration and local TLS identity fail closed before listening',()=>{
  const f=fixture();a.equal(f.server.listening,false);a.equal(f.calls.length,0);
 });
 test('Supabase root and alternate project origins rejected before TLS initialization',()=>{
- for(const approvedOrigin of ['https://supabase.co','https://supabase.com','https://other.supabase.co','https://other.supabase.com']){
+ for(const approvedOrigin of ['https://supabase.co','https://supabase.com','https://other.supabase.co','https://other.supabase.com','https://gateway.example.net/','https://gateway.example.net:8443','https://gateway.example.net.','https://gateway.invalid','https://gateway.internal','https://gateway.local','https://[::1]']){
   a.throws(()=>fixture({...cfg,approvedOrigin}),/INVALID_GATEWAY_ORIGIN/);
  }
 });
