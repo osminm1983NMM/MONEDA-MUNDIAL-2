@@ -34,10 +34,52 @@ Dirección propuesta para el producto futuro: una autoridad de identidad común 
 
 ## 4. Puertas de implementación
 
-1. Congelar las correcciones actuales del gateway; aprobar primero las siete validaciones diferenciales preparadas (no ejecutadas).
+1. Congelar las correcciones actuales del gateway. Las siete validaciones diferenciales de la revisión `2c4a86bed250c636de02589244c08d81ae98e976` ya constan aprobadas en [CI 49420519017](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/49420519017). No acreditan identidad única ni deben repetirse sin modificación material.
 2. Aprobar autoridad, emisores, audiencias y procedimiento de migración; mantener el alcance DEMO intacto.
 3. Diseñar prueba aislada de identidad y vinculación con datos sintéticos: sujeto cruzado, emisor/audiencia incorrectos, sesión revocada, conflicto de asociación, respuestas tardías, aislamiento de ambientes. No ejecutar sin autorización.
 4. Revisar recuperación integral privada antes de cualquier migración alojada; plan de reversión sin pérdida de cuentas ni datos.
 5. Solo tras revisión y autorización: implementar en entorno aislado, verificar autenticación real y autorización por recurso, y promover diferencialmente.
 
 Esta propuesta no modifica ningún ejecutable, SQL, workflow activo, APK, Supabase, saldo o cuenta. No autoriza pruebas, compra de infraestructura, conexión financiera ni dinero real. Las acciones privadas del titular quedan aplazadas.
+
+## 5. Contrato de vinculación y autorización — borrador, 14/12/2026
+
+Revisión estática del adaptador LAB, verificador de identidad, RPC de sesión y controladores de navegación/lectura. El verificador actual fija un emisor y un endpoint LAB, exige inscripción del actor y consulta al servidor; no ampliar esa frontera para aceptar credenciales DEMO. La limpieza local del SDK no equivale a revocación remota. Las generaciones y cancelación de lecturas ya existentes se conservan.
+
+### Modelo conceptual (sin DDL ni proveedor elegido)
+
+| Entidad | Identificador y restricciones |
+| --- | --- |
+| Identidad raíz | UUID opaco generado por servidor; sin saldo, correo ni privilegio implícito |
+| Identidad externa | Clave única (entorno, emisor exacto, sujeto exacto); vinculación activa a una única raíz; no reasignar silenciosamente |
+| Intención de vinculación | Identificador aleatorio de un solo uso, raíz y dos identidades esperadas, sesión iniciadora, vencimiento, consentimiento y estado |
+| Inscripción de servicio | Raíz, entorno, servicio, cuenta de recurso explícita y estado; la inscripción no concede derechos por sí sola |
+| Sesión por servicio | Emisor, audiencia, sujeto, entorno, sesión vigente y alcance; nunca exportar un bearer entre proyectos |
+
+No crear cuentas contables al vincular identidades. El mismo sujeto textual con emisores distintos no identifica a la misma persona. Una raíz común no convierte dos saldos en uno ni autoriza movimientos. El alcance del historial general permanece cerrado.
+
+### Estados y transiciones futuras
+
+- Inicio: crear intención efímera solo tras autenticación reciente de la identidad iniciadora. No aceptar un actor indicado por el cliente como identidad verificada.
+- Prueba: autenticar la segunda identidad mediante su propio flujo, con protección contra CSRF, sustitución de sesión y repetición; vincular ambas pruebas a la intención y a su vencimiento. No guardar credenciales ni bearer en la intención.
+- Confirmación: mostrar explícitamente los servicios que se vinculan y exigir consentimiento. Revalidar ambas sesiones y permisos en servidor, dentro de la operación de confirmación.
+- Activación: transacción atómica, unicidad de identidad externa y consumo de intención de un solo uso. Si existe una asociación incompatible, devolver conflicto sin trasladar datos ni fusionar raíces. Confirmaciones simultáneas no deben producir duplicados.
+- Cancelación, vencimiento, conflicto o revocación: bloquear la intención, invalidar presentación y lecturas pendientes. Revocar la asociación o sesiones conforme al mecanismo aprobado; conservar auditoría minimizada sin tokens ni identificadores de personas en logs ordinarios.
+- Recuperación: recuperación de una identidad no demuestra control de la otra. La desvinculación no borra cuentas, saldos ni historial; una nueva vinculación exige nuevamente ambas pruebas y consentimiento.
+
+### Matriz de aceptación futura (no ejecutada)
+
+| Control | Resultado exigido |
+| --- | --- |
+| Dos pruebas válidas y consentimiento | Una asociación única; ninguna mutación contable |
+| Emisor/audiencia/entorno erróneos o token caducado | Rechazo previo al acceso a recursos |
+| Sujeto cruzado o correo coincidente | Sin vínculo ni fuga de identidad |
+| Intención vencida, reutilizada o sustituida | Rechazo; sin asociación parcial |
+| Conflicto y confirmaciones simultáneas | Unicidad atómica; no fusión automática |
+| Revocación entre prueba y confirmación | Rechazo y cierre de proyecciones |
+| Cambio de cuenta durante lectura | Cancelación y descarte del resultado obsoleto |
+| Identidad vinculada sin inscripción de recurso | Sin acceso a billetera, historial ni órdenes ajenas |
+| Fallo de almacenamiento durante confirmación | Reversión completa y reintento seguro |
+| Desvinculación y recuperación | Sin pérdida de cuentas, sin restaurar permisos antiguos |
+
+Son escenarios de diseño, no pruebas preparadas ni ejecutadas. Antes de implementar deben decidirse autoridad común, protocolo soportado, emisores/audiencias por servicio, tiempos máximos de intención y autenticación reciente, revocación efectiva, migración y rollback. No inventar intercambio de tokens ni seleccionar infraestructura por inferencia. Mantener la candidata y las entregas ya verificadas congeladas. Ningún cambio de código, SQL, APK, Supabase, saldo o entorno de producción.
