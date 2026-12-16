@@ -62,11 +62,13 @@ export function createOperationJournal(secureStore, legacyStorage) {
 // Contract grounded in the historical mwd_operation_status_demo(uuid) proposal.
 // Never accept a response for another request, even if the amounts match.
 export function matchesUnconfirmedStatus(operation, status) {
-  return !!operation && status?.status === 'unconfirmed' && status.requestId === operation.id;
+  return !!operation && status?.mode === 'sandbox_only' && status.realPaymentsEnabled === false &&
+    status.status === 'unconfirmed' && status.requestId === operation.id;
 }
 export function matchesProcessedStatus(operation, status) {
   const amount = status?.amountCents;
-  return !!operation && status?.status === 'processed' &&
+  return !!operation && status?.mode === 'sandbox_only' && status.realPaymentsEnabled === false &&
+    status.status === 'processed' &&
     status.requestId === operation.id && typeof status.operationId === 'string' && UUID.test(status.operationId) &&
     status.kind === operation.type &&
     (typeof amount === 'number' || (typeof amount === 'string' && /^(0|[1-9][0-9]*)$/.test(amount))) &&
