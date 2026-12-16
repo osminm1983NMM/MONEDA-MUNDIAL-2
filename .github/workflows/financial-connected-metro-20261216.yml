@@ -1,0 +1,62 @@
+name: Connected LAB Android bundle check
+on:
+  push:
+    branches:
+      - candidate/financial-server-20261216
+    paths:
+      - 'lab-connected/**'
+      - '.github/workflows/financial-connected-metro-20261216.yml'
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          path: candidate
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ab27747e04bd94bbe5ce63065baca74603738eca
+          persist-credentials: false
+          path: dependency-baseline
+          sparse-checkout: |
+            package.json
+            package-lock.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Stage independent disabled connected rehearsal
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C dependency-baseline rev-parse HEAD)" = ab27747e04bd94bbe5ce63065baca74603738eca
+          stage="$RUNNER_TEMP/mwd-connected"
+          mkdir -p "$stage/financial-sandbox/mobile" "$stage/lab-connected"
+          cp dependency-baseline/package{,-lock}.json "$stage/"
+          cp candidate/lab-connected/{App.js,lab-config.json} "$stage/lab-connected/"
+          cp candidate/financial-sandbox/{order-status-contract,order-status-presentation,identity-financial-wire-contract.draft}.cjs "$stage/financial-sandbox/"
+          cp candidate/financial-sandbox/mobile/identity-financial-{async-host,async-screen,presentation,https-client,native-transport}.draft.cjs "$stage/financial-sandbox/mobile/"
+          printf '%s\n' "export {default} from './lab-connected/App';" > "$stage/App.js"
+          printf '%s\n' '{"expo":{"name":"Moneda Mundial LAB Connected","slug":"moneda-mundial-lab-connected","version":"2.0.0","android":{"package":"com.monedamundial.labconnected"}}}' > "$stage/app.json"
+          node -e 'const c=require(process.argv[1]); if(c.enabled!==false||c.origin!==null)process.exit(1)' "$stage/lab-connected/lab-config.json"
+          echo "STAGE=$stage" >> "$GITHUB_ENV"
+      - name: Resolve locked dependencies
+        shell: bash
+        run: |
+          cd "$STAGE"
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Export Android JavaScript bundle (not APK)
+        shell: bash
+        env:
+          CI: '1'
+          EXPO_OFFLINE: '1'
+        run: |
+          cd "$STAGE"
+          ./node_modules/.bin/expo export --platform android --output-dir dist
+          test -n "$(find dist -type f \( -name '*.hbc' -o -name '*.js' \) -print -quit)"
+          echo "Disabled connected Android bundle exported. No APK generated."
