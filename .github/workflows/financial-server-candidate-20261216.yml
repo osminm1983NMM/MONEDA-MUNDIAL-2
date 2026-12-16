@@ -32,3 +32,4 @@ jobs:
           node scripts/proposals/identity-financial-native-transport.manual.cjs
           node scripts/proposals/identity-financial-session-registry.manual.cjs
           node scripts/proposals/identity-financial-session-e2e.manual.cjs
+          node scripts/proposals/identity-financial-local-service.manual.cjs
