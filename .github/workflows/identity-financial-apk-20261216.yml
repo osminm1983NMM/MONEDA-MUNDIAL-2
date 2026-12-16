@@ -5,6 +5,7 @@ on:
       - candidate/identity-financial-20261216
     paths:
       - '.github/workflows/identity-financial-apk-20261216.yml'
+      - 'lab-android/build-offline-apk.manual.sh'
 permissions:
   contents: read
 jobs:
