@@ -50,7 +50,7 @@ function createSyntheticFinancialPresentationHost({environment,runtime,trust,clo
     return n;
   }
   function inspect(handle) {
-    let ctx=null;
+    let ctx=null, result=null;
     try {
       if (!handle || typeof handle!=='object') return null;
       ctx=trust.verifyFixture(handle,'lab','read_resource');
@@ -61,9 +61,15 @@ function createSyntheticFinancialPresentationHost({environment,runtime,trust,clo
           f.purpose!=='read_resource' || ![f.issuer,f.subject,f.sessionId].every(fixture) ||
           !time(f.sessionVersion) || !time(f.authenticatedAtMs) || !time(f.expiresAtMs) ||
           f.authenticatedAtMs>n || n>=f.expiresAtMs) return null;
-      return Object.freeze({key:sessionKey(f),fingerprint:fingerprint(f)});
-    } catch {return null;}
-    finally {if(ctx) trust.invalidate(ctx);}
+      result=Object.freeze({key:sessionKey(f),fingerprint:fingerprint(f)});
+    } catch {result=null;}
+    finally {
+      if(ctx) {
+        try {if(trust.invalidate(ctx)!==true)result=null;}
+        catch {result=null;}
+      }
+    }
+    return result;
   }
   function live(captured,epoch) {
     if (disposed || !captured || active!==captured || revision!==epoch) return false;
