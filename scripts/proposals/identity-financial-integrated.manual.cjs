@@ -108,14 +108,30 @@ function run(){
     assert.equal(host.read({action:'READ_BALANCE'}).state,'blocked');
     assert.equal(host.replaceSession(a.handle).state,'closed');
   });
-  check('10 association revoked before next resource read',()=>{
+  check('10 revoked association removes an already visible remittance',()=>{
+    const h=createSyntheticFinancialPresentationHost({environment:'synthetic',runtime,trust,clock,locale:'es'});
+    assert.equal(h.replaceSession(b.handle).state,'idle');
+    assert.equal(h.read({action:'READ_OWN_ORDER',orderId:otherOrder}).state,'ready');
     repository.transact(tx=>tx.revokeOwn({identity:b.peer,expectedAssociationVersion:1,eventId:id(300),nowMs:now}));
     denied(read(b,'READ_OWN_ORDER',{orderId:otherOrder}));
+    const visible=h.current();
+    assert.equal(visible.state,'blocked');assert.equal(visible.lines,undefined);
+    assert.equal(visible.moneyActionsEnabled,false);h.dispose();
   });
-  check('11 expired session clears presentation and denies reads',()=>{
-    const h=createSyntheticFinancialPresentationHost({environment:'synthetic',runtime,trust,clock,locale:'en'});
+  check('11 expired resource grant clears view while session is active',()=>{
+    const h=createSyntheticFinancialPresentationHost({environment:'synthetic',runtime,trust,clock,locale:'es'});
     assert.equal(h.replaceSession(a.handle).state,'idle');
     assert.equal(h.read({action:'READ_BALANCE'}).state,'ready');
+    now=2800;
+    const ctx=trust.verifyFixture(a.handle,'lab','read_resource');
+    assert.ok(ctx);trust.invalidate(ctx);
+    assert.equal(h.current().state,'blocked');assert.equal(h.current().lines,undefined);
+    h.dispose();
+  });
+  check('12 expired session clears presentation and denies reads',()=>{
+    const h=createSyntheticFinancialPresentationHost({environment:'synthetic',runtime,trust,clock,locale:'en'});
+    assert.equal(h.replaceSession(a.handle).state,'idle');
+    assert.equal(h.read({action:'READ_BALANCE'}).state,'blocked');
     now=3000;assert.equal(h.current().state,'closed');denied(read(a,'READ_BALANCE'));
     h.dispose();
   });
