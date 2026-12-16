@@ -7,7 +7,7 @@ const fixture = v => typeof v === 'string' && /^fixture:[A-Za-z0-9_-]{1,80}$/.te
 const time = v => Number.isSafeInteger(v) && v >= 0;
 const positive = v => Number.isSafeInteger(v) && v > 0;
 const service = v => v === 'demo' || v === 'lab';
-const kinds = Object.freeze(['wallet','digital_coin','remittance']);
+const kinds = Object.freeze(['wallet','digital_coin','remittance','conversion']);
 const deny = Object.freeze({allowed:false,code:'DENIED'});
 const allow = Object.freeze({allowed:true,code:'SYNTHETIC_READ_ONLY'});
 const key = a => JSON.stringify([a.environment,a.service,a.issuer,a.subject]);
@@ -24,7 +24,7 @@ function createSyntheticResourceAuthorizer({trust,repository,enrollmentAuthority
 
   function inspectReadBinding({context,source,operation,kind,resourceId} = {}) {
     try {
-      if (!service(source) || operation !== 'read' ||
+      if (source !== 'lab' || operation !== 'read' ||
           !kinds.includes(kind) || !fixture(resourceId)) return deny;
       const actor = trust.inspectCurrent(context,source,'read_resource');
       if (!actor || actor.environment !== 'synthetic') return deny;
