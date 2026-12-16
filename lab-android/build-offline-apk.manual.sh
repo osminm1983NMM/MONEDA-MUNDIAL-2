@@ -45,6 +45,61 @@ printf '%s\n' '{"expo":{"name":"Moneda Mundial LAB Offline","slug":"moneda-mundi
 cd "$stage"
 export CI=1
 npm ci --ignore-scripts --no-audit --no-fund
+# Expo CLI 54's local template resolver expects tar 7's writable stream API.
+# Keep the locked tar 8.0.2 security version; adapt only the local bundled
+# template resolver in this disposable directory. Do not patch app source.
+node <<'MWD_TAR8'
+const fs=require('node:fs');
+const path=require('node:path');
+const cli=path.resolve('node_modules/expo/node_modules/@expo/cli');
+if(require(path.join(cli,'package.json')).version!=='54.0.28'||
+   require('./node_modules/tar/package.json').version!=='8.0.2')
+ throw Error('Unexpected locked toolchain; review compatibility patch');
+const target=path.join(cli,'build/src/prebuild/resolveLocalTemplate.js');
+const original=fs.readFileSync(target,'utf8');
+if(!original.includes('extractNpmTarballAsync')||!original.includes('expo/template.tgz'))
+ throw Error('Unexpected Expo template resolver');
+fs.writeFileSync(target,`'use strict';
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const {extract}=require('tar');
+const {createEntryResolver}=require('../utils/createFileTransform');
+exports.resolveLocalTemplateAsync=async function({templateDirectory,projectRoot,exp}){
+ const archive=path.join(projectRoot,'node_modules','expo','template.tgz');
+ await fs.mkdir(templateDirectory,{recursive:true});
+ if((await fs.readdir(templateDirectory)).length)throw Error('Nonempty template directory');
+ await extract({file:archive,cwd:templateDirectory,strip:1,strict:true,
+   filter:(_name,entry)=>{
+     if(!['File','Directory'].includes(entry.type))throw Error('Unexpected template entry type');
+     return true;
+   }});
+ // Preserve Expo's own path renaming semantics after safe extraction.
+ const rename=createEntryResolver(exp.name);
+ async function walk(dir,rel=''){
+   for(const item of await fs.readdir(dir,{withFileTypes:true})){
+     if(!item.isDirectory()&&!item.isFile())throw Error('Unexpected extracted entry');
+     const oldRel=rel?rel+'/'+item.name:item.name;
+     const oldPath=path.join(dir,item.name);
+     if(item.isDirectory())await walk(oldPath,oldRel);
+     const entry={path:oldRel,type:item.isDirectory()?'Directory':'File'};
+     rename(entry);
+     const next=path.basename(entry.path);
+     if(!next||next==='.'||next==='..')throw Error('Invalid template rename');
+     if(next!==item.name){
+       const dest=path.join(dir,next);
+       try{await fs.lstat(dest);throw Error('Template rename collision');}
+       catch(e){if(e.code!=='ENOENT')throw e;}
+       await fs.rename(oldPath,dest);
+     }
+   }
+ }
+ await walk(templateDirectory);
+ return crypto.createHash('md5').update(await fs.readFile(archive)).digest('hex');
+};
+`);
+console.log('Applied local Expo template extraction adapter for locked tar 8.0.2');
+MWD_TAR8
 ./node_modules/.bin/expo prebuild --platform android --no-install
 test -f android/gradlew
 # Release packaging bundles JS without depending on a Metro development server.
