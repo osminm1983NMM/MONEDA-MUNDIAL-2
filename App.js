@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { createOperationJournal, matchesProcessedStatus } from './operation-journal';
+import { createOperationJournal, matchesProcessedStatus, matchesUnconfirmedStatus, createDemoReceipt } from './operation-journal';
 import { availableWalletCents, validateAccountProjection } from './account-projection';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
@@ -111,6 +111,7 @@ export default function App() {
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [pendingOperation, setPendingOperation] = useState(null);
+  const [latestReceipt, setLatestReceipt] = useState(null);
   const [journalReady, setJournalReady] = useState(false);
   const [journalError, setJournalError] = useState('');
   const journalReadyRef = useRef(false);
@@ -200,6 +201,7 @@ export default function App() {
         setJournalReady(false);
         setJournalError('');
         setPendingOperation(null);
+        setLatestReceipt(null);
       }
       setSession(nextSession);
     }
@@ -331,13 +333,15 @@ export default function App() {
         if (!isFinancialTaskCurrent(ticket)) return;
         if (result.error) throw result.error;
         if (matchesProcessedStatus(record, result.data)) {
+          const receipt = createDemoReceipt(record, result.data);
           await operationJournal.clearConfirmed(scope.actor, record, result.data);
           if (!isFinancialTaskCurrent(ticket)) return;
+          setLatestReceipt(receipt);
           pendingOperationsRef.current.delete(scope.actor);
           setPendingOperation(null);
           await refreshAccount(scope.actor);
           if (!isFinancialTaskCurrent(ticket)) return;
-        } else if (result.data?.status !== 'unconfirmed') {
+        } else if (!matchesUnconfirmedStatus(record, result.data)) {
           throw Error('JOURNAL_STATUS_NOT_VERIFIED');
         }
       }
@@ -398,15 +402,17 @@ export default function App() {
         if (!isFinancialTaskCurrent(ticket)) return;
         if (prior.error) throw prior.error;
         if (matchesProcessedStatus(operation, prior.data)) {
+          const receipt = createDemoReceipt(operation, prior.data);
           await operationJournal.clearConfirmed(scope.actor, operation, prior.data);
           if (!isFinancialTaskCurrent(ticket)) return;
+          setLatestReceipt(receipt);
           pendingOperationsRef.current.delete(scope.actor);
           setPendingOperation(null);
           await refreshAccount(scope.actor);
           if (isFinancialTaskCurrent(ticket)) message('Operación ya confirmada', 'No se envió una segunda transferencia.');
           return;
         }
-        if (prior.data?.status !== 'unconfirmed') throw Error('JOURNAL_STATUS_NOT_VERIFIED');
+        if (!matchesUnconfirmedStatus(operation, prior.data)) throw Error('JOURNAL_STATUS_NOT_VERIFIED');
       }
       const beforeSend = await supabase.auth.getSession();
       if (!isFinancialTaskCurrent(ticket)) return;
@@ -438,8 +444,10 @@ export default function App() {
       if (!isFinancialTaskCurrent(ticket)) return;
       if (confirmed.error || !matchesProcessedStatus(operation, confirmed.data))
         throw Error('JOURNAL_STATUS_NOT_VERIFIED');
+      const receipt = createDemoReceipt(operation, confirmed.data);
       await operationJournal.clearConfirmed(scope.actor, operation, confirmed.data);
       if (!isFinancialTaskCurrent(ticket)) return;
+      setLatestReceipt(receipt);
       pendingOperationsRef.current.delete(scope.actor);
       setPendingOperation(null);
       setAmount('');
@@ -725,6 +733,15 @@ export default function App() {
                 <Text style={styles.warning}>RECUPERACIÓN SEGURA PENDIENTE</Text>
                 <Text style={styles.muted}>{journalError || 'Verificando registro de operaciones.'}</Text>
                 <Btn title="Revisar registro seguro" secondary onPress={recoverOperationJournal} disabled={busy} />
+              </View>}
+              {latestReceipt?.actor === userId && <View style={styles.card}>
+                <Text style={styles.heading}>Última operación DEMO confirmada</Text>
+                <Text style={styles.warning}>COMPROBANTE DE PRUEBA • SIN VALOR MONETARIO</Text>
+                <Text style={styles.small}>{latestReceipt.type === 'transfer' ? 'Transferencia' : 'Aportación'}: {formatMWD(latestReceipt.cents)} MWD ficticios</Text>
+                <Text style={styles.muted}>Fecha: {new Date(latestReceipt.createdAt).toLocaleString()}</Text>
+                <Text selectable style={styles.muted}>Solicitud: {latestReceipt.requestId}</Text>
+                <Text selectable style={styles.muted}>Operación: {latestReceipt.operationId}</Text>
+                <Text style={styles.muted}>Confirmación del servidor DEMO; no acredita liquidación ni conciliación contable.</Text>
               </View>}
               {pendingOperation && <View style={styles.card}>
                 <Text style={styles.warning}>SOLICITUD PENDIENTE • NO CREAR OTRA</Text>
