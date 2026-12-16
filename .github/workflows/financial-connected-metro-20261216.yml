@@ -38,7 +38,7 @@ jobs:
           stage="$RUNNER_TEMP/mwd-connected"
           mkdir -p "$stage/financial-sandbox/mobile" "$stage/lab-connected"
           cp dependency-baseline/package{,-lock}.json "$stage/"
-          cp candidate/lab-connected/{App.js,lab-config.json} "$stage/lab-connected/"
+          cp candidate/lab-connected/{App.js,lab-config.json,session-entry.cjs} "$stage/lab-connected/"
           cp candidate/financial-sandbox/{order-status-contract,order-status-presentation,identity-financial-wire-contract.draft}.cjs "$stage/financial-sandbox/"
           cp candidate/financial-sandbox/mobile/identity-financial-{async-host,async-screen,presentation,https-client,native-transport}.draft.cjs "$stage/financial-sandbox/mobile/"
           printf '%s\n' "export {default} from './lab-connected/App';" > "$stage/App.js"
