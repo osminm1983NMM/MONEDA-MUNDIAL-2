@@ -104,7 +104,24 @@ MWD_TAR8
 test -f android/gradlew
 # Release packaging bundles JS without depending on a Metro development server.
 # Use the generated rehearsal signing configuration only; no store credentials.
-(cd android && bash gradlew --no-daemon :app:assembleRelease)
+# Retry only confirmed rate limiting from the original Maven/Gradle repositories.
+# Keep existing dependency caches and verification; never switch to an
+# untrusted mirror, skip TLS checks or change dependency versions.
+gradle_log="$stage/gradle-build.log"
+for attempt in 1 2 3; do
+  if (cd android && bash gradlew --no-daemon :app:assembleRelease) > "$gradle_log" 2>&1; then
+    cat "$gradle_log"
+    break
+  fi
+  cat "$gradle_log"
+  if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code 429|HTTP 429|429 Too Many Requests' "$gradle_log"; then
+    echo "Native build failed; not retrying non-rate-limit errors or exhausted attempts." >&2
+    exit 1
+  fi
+  delay=$((attempt * 30))
+  echo "Dependency repository rate limited; retry $((attempt+1))/3 after backoff."
+  sleep "$delay"
+done
 apk="$stage/android/app/build/outputs/apk/release/app-release.apk"
 test -s "$apk"
 tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
