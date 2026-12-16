@@ -29,3 +29,4 @@ jobs:
           test "$(git hash-object package.json)" = 676634cf5e98abb50730dfea6c0ee6285e746ff7
           openssl version
           node scripts/proposals/identity-financial-e2e.manual.cjs
+          node scripts/proposals/identity-financial-native-transport.manual.cjs
