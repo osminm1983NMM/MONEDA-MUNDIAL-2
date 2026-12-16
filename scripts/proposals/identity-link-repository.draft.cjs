@@ -20,7 +20,7 @@ function identityKey(facts) {
 }
 function createSyntheticLinkRepository() {
   let store = {roots:new Set(), associations:new Map(), intents:new Map(),
-    outcomes:new Map(), audit:new Map()};
+    outcomes:new Map(), audit:new Map(), associationVersions:new Map()};
   let busy = false;
 
   // All maps contain immutable records or primitives. Copy-on-write permits
@@ -30,7 +30,8 @@ function createSyntheticLinkRepository() {
     busy = true;
     let open = true;
     const draft = {roots:new Set(store.roots), associations:new Map(store.associations),
-      intents:new Map(store.intents), outcomes:new Map(store.outcomes), audit:new Map(store.audit)};
+      intents:new Map(store.intents), outcomes:new Map(store.outcomes), audit:new Map(store.audit),
+      associationVersions:new Map(store.associationVersions)};
     const guard = () => { if (!open) fail('TRANSACTION_CLOSED'); };
     const requireIntent = id => {
       if (!uuid(id)) fail('INVALID_INTENT');
@@ -50,6 +51,11 @@ function createSyntheticLinkRepository() {
     };
     const outcomeKey = (actor,id,key) => JSON.stringify([actor,id,key]);
 
+    const bumpAssociation = key => {
+      const old = draft.associationVersions.get(key) ?? 0;
+      if (old >= Number.MAX_SAFE_INTEGER) fail('VERSION_CONFLICT');
+      draft.associationVersions.set(key,old+1);
+    };
     const tx = immutable({
       begin({id,initiator,targetService,sessionId,sessionVersion,nowMs,expiresAtMs,challengeDigest} = {}) {
         guard();
@@ -120,6 +126,8 @@ function createSyntheticLinkRepository() {
           }
           if (!draft.roots.has(root)) fail('ROOT_NOT_FOUND');
           if (a !== null && a !== root || b !== null && b !== root) fail('ASSOCIATION_CONFLICT');
+          if (a === null) bumpAssociation(actor);
+          if (b === null) bumpAssociation(second);
           draft.associations.set(actor,root);
           draft.associations.set(second,root);
         }
@@ -128,6 +136,33 @@ function createSyntheticLinkRepository() {
         draft.outcomes.set(key,immutable({fingerprint,result}));
         draft.audit.set(eventId,immutable({eventId,kind:'LINK_CONFIRMATION',code:result.code,atMs:nowMs}));
         return result;
+      },
+      // Internal synthetic-only projection: a root is not an entitlement.
+      getAssociation(identity) {
+        guard();
+        const key = identityKey(identity);
+        const root = draft.associations.get(key);
+        if (!root || !draft.roots.has(root)) return null;
+        return immutable({root,version:draft.associationVersions.get(key)});
+      },
+      // Proposed fixture policy only: detach the verified actor, never delete
+      // another identity or a root. The trusted coordinator must independently
+      // authorize recovery/consent. Conservatively invalidate ALL open fixture
+      // intents on revocation, including those whose target is not yet known.
+      revokeOwn({identity,expectedAssociationVersion,eventId,nowMs} = {}) {
+        guard();
+        const key = identityKey(identity);
+        const version = draft.associationVersions.get(key);
+        if (!draft.associations.has(key) || version !== expectedAssociationVersion ||
+            !uuid(eventId) || draft.audit.has(eventId) || !time(nowMs)) fail('INVALID_REVOCATION');
+        for (const row of draft.intents.values()) {
+          if (row.state !== STATES.PENDING_PROOF && row.state !== STATES.AWAITING_CONSENT) continue;
+          advance(row,EVENTS.CANCEL,nowMs,row.version,{challengeDigest:null,proofDigest:null});
+        }
+        draft.associations.delete(key);
+        bumpAssociation(key);
+        draft.audit.set(eventId,immutable({eventId,kind:'LINK_REVOCATION',code:'REVOKED',atMs:nowMs}));
+        return immutable({code:'REVOKED'});
       },
       cancel({id,initiator,sessionId,sessionVersion,expectedVersion,nowMs} = {}) {
         guard();
