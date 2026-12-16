@@ -710,7 +710,7 @@ export default function App() {
     try {
       saved = await AsyncStorage.getItem(storageKey);
       if (!isActive()) return;
-      if (!saved) {
+      if (saved === null) {
         pendingRef.current = null;
         setPendingOperation(null);
         return;
@@ -731,8 +731,12 @@ export default function App() {
             (pending.type === 'transfer' && result.recipientCode !== pending.code)) {
           throw new Error('La referencia local no coincide con la operación confirmada.');
         }
-        await AsyncStorage.removeItem(storageKey);
+        const cleared = await AsyncStorage.compareAndRemove(storageKey, saved, isActive);
         if (!isActive()) return;
+        if (!cleared) {
+          setPendingOperationRecoveryError('La referencia cambió. Revisa de nuevo antes de continuar.');
+          throw new Error('La referencia guardada cambió durante la recuperación.');
+        }
         pendingRef.current = null;
         setPendingOperation(null);
         const refreshed = await refreshAccount(id);
@@ -784,11 +788,15 @@ export default function App() {
     let referenceSaved = false;
     try {
       const storageKey = pendingOperationStorageKey(actorId);
-      let pending = pendingRef.current;
-      if (!pending) {
-        const saved = await AsyncStorage.getItem(storageKey);
-        if (!isActive()) return;
-        if (saved) pending = parsePendingOperation(saved, actorId);
+      let expectedSaved = await AsyncStorage.getItem(storageKey);
+      if (!isActive()) return;
+      let pending = expectedSaved === null ? null : parsePendingOperation(expectedSaved, actorId);
+      // Durable storage is authoritative; a stale in-memory reference must
+      // never be used to generate or overwrite a request.
+      const cached = pendingRef.current;
+      if (cached && (!pending || cached.id !== pending.id || cached.type !== pending.type ||
+          cached.cents !== pending.cents || cached.code !== pending.code || cached.userId !== pending.userId)) {
+        throw new Error('La referencia local cambió. Revisa antes de continuar.');
       }
       referenceSaved = !!pending;
       const hadPreviousReference = !!pending;
@@ -812,8 +820,12 @@ export default function App() {
               (pending.type === 'transfer' && result.recipientCode !== pending.code)) {
             throw new Error('La referencia local no coincide con la operación confirmada.');
           }
-          await AsyncStorage.removeItem(storageKey);
+          const cleared = await AsyncStorage.compareAndRemove(storageKey, expectedSaved, isActive);
           if (!isActive()) return;
+          if (!cleared) {
+            setPendingOperationRecoveryError('La referencia cambió. Revisa de nuevo antes de continuar.');
+            throw new Error('No se eliminó una referencia distinta de la operación revisada.');
+          }
           pendingRef.current = null;
           setPendingOperation(null);
           setAmount('');
@@ -840,9 +852,11 @@ export default function App() {
           id: uniqueRequestId(),
           createdAt: new Date().toISOString(),
         };
-        await AsyncStorage.setItem(storageKey, JSON.stringify(pending));
-        referenceSaved = true;
+        expectedSaved = JSON.stringify(pending);
+        const persisted = await AsyncStorage.compareAndSet(storageKey, null, expectedSaved, isActive);
         if (!isActive()) return;
+        if (!persisted) throw new Error('Existe otra referencia guardada. Revisa antes de continuar.');
+        referenceSaved = true;
         pendingRef.current = pending;
         setPendingOperation(pending);
       }
@@ -863,8 +877,12 @@ export default function App() {
       if (!isActive()) return;
       if (response.error) {
         if (mayClearRejectedOperation(hadPreviousReference, response.error, response.status)) {
-          await AsyncStorage.removeItem(storageKey);
+          const cleared = await AsyncStorage.compareAndRemove(storageKey, expectedSaved, isActive);
           if (!isActive()) return;
+          if (!cleared) {
+            setPendingOperationRecoveryError('La referencia cambió. Revisa de nuevo antes de continuar.');
+            throw new Error('No se eliminó una referencia distinta de la operación revisada.');
+          }
           pendingRef.current = null;
           setPendingOperation(null);
           message('Operación rechazada',
@@ -878,8 +896,12 @@ export default function App() {
           !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(response.data.operation_id || '')) {
         throw new Error('La operación no pudo ser confirmada.');
       }
-      await AsyncStorage.removeItem(storageKey);
+      const cleared = await AsyncStorage.compareAndRemove(storageKey, expectedSaved, isActive);
       if (!isActive()) return;
+      if (!cleared) {
+        setPendingOperationRecoveryError('La referencia cambió. Revisa de nuevo antes de continuar.');
+        throw new Error('No se eliminó una referencia distinta de la operación revisada.');
+      }
       pendingRef.current = null;
       setPendingOperation(null);
       setAmount('');
