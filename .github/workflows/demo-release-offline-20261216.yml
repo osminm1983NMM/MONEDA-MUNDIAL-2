@@ -1,0 +1,29 @@
+name: DEMO consolidated offline release validation
+on:
+  push:
+    branches: [validation/demo-release-20261216]
+    paths:
+      - '.github/workflows/demo-release-offline-20261216.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify exact source and isolated change
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/validation/demo-release-20261216
+          test "$(git hash-object App.js)" = 1e70f508e6fc96825791f21953e5112b9654407f
+          test "$(git diff --name-only 936851c9de52fc63434ec2e481cd539717e7c49c HEAD)" = .github/workflows/demo-release-offline-20261216.yml
+      - name: Offline conversion, recovery and receipt contracts
+        run: |
+          node --test --test-reporter=spec tests/financial/android-boundary.test.cjs tests/android/conversion-integrated-candidate.test.cjs tests/android/conversion-storage-candidate.test.cjs tests/android/conversion-recovery.test.cjs tests/android/conversion-session-race.test.cjs scripts/test-conversion-retiro.cjs docs/proposals/demo-conversion-recovery-contract.test.cjs tests/android/merchant-receipt-reader.test.cjs
