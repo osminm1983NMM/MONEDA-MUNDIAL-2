@@ -4,12 +4,14 @@
 // A trusted harness supplies only artificial resources and the authorizer.
 // Production must bind the authorization and real resource read transactionally.
 const {validOrderStatus} = require('../../financial-sandbox/order-status-contract.cjs');
+const {validSyntheticWalletBalance} = require('./identity-wallet-balance.draft.cjs');
 const fixture = v => typeof v === 'string' && /^fixture:[A-Za-z0-9_-]{1,80}$/.test(v);
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 // Narrow to the intersection with identity-financial-boundary.manual.cjs.
 // Wallet READ_BALANCE does not authorize the full portfolio (including
 // conversions). Digital coin and DEMO scope remain unapproved here.
-// Reintroduce them only with an explicit projection and scope contract.
+// Only the explicit balance-only contract may be enabled by a trusted harness.
+// Remittance remains the default; no broad portfolio or conversion scope.
 const sourceOk = v => v === 'lab';
 const fail = code => Object.freeze({ok:false,code});
 const exact = (v,keys) => v !== null && typeof v === 'object' && !Array.isArray(v) &&
@@ -22,8 +24,8 @@ function freeze(value) {
   return value;
 }
 
-function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes} = {}) {
-  if (typeof authorizer?.inspectReadBinding !== 'function' || typeof fixtureStore?.read !== 'function' ||
+function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes,readKind='remittance'} = {}) {
+  if (!['wallet','remittance'].includes(readKind) || typeof authorizer?.inspectReadBinding !== 'function' || typeof fixtureStore?.read !== 'function' ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 1024*1024+1024) {
     throw Error('INVALID_SYNTHETIC_CONFIGURATION');
   }
@@ -50,14 +52,14 @@ function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes} = {}) {
   function read({context,source,operation,kind,resourceId} = {}) {
     try {
       if (!sourceOk(source) || operation !== 'read' ||
-          kind !== 'remittance' || !fixture(resourceId)) return fail('DENIED');
+          kind !== readKind || !fixture(resourceId)) return fail('DENIED');
       const scope = Object.freeze({context,source,operation,kind,resourceId});
       const before = binding(scope);
       if (!before) return fail('DENIED');
-      // A remittance fixture has a one-to-one mapping to its synthetic UUID.
-      // The request cannot nominate a different order ID inside the payload.
-      const orderId = resourceId.slice(8);
-      if (!uuid(orderId) || orderId === '00000000-0000-0000-0000-000000000000') return fail('DENIED');
+      // Each fixture maps to a nonzero synthetic UUID. Wallet IDs are
+      // resolved by trusted server-side composition, not the app.
+      const fixtureId = resourceId.slice(8);
+      if (!uuid(fixtureId) || fixtureId === '00000000-0000-0000-0000-000000000000') return fail('DENIED');
       const raw = readFixture(Object.freeze({environment:'synthetic',source,kind,resourceId}));
       // The trusted fixture store returns bounded JSON text, never promises,
       // mutable objects, real API responses or data from a hosted database.
@@ -69,7 +71,7 @@ function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes} = {}) {
           envelope.kind !== kind || envelope.resourceId !== resourceId ||
           envelope.ownerRoot !== before.root || envelope.resourceVersion !== before.resourceVersion) return fail('UNAVAILABLE');
       const value = envelope.value;
-      if (!validOrderStatus(value,orderId)) {
+      if (!(kind === 'wallet' ? validSyntheticWalletBalance(value) : validOrderStatus(value,fixtureId))) {
         return fail('UNAVAILABLE');
       }
       // Recheck after parsing and before releasing the isolated projection.
