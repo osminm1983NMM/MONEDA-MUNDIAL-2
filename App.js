@@ -149,6 +149,13 @@ function isDefinitiveRpcRejection(error, status) {
   return status === 400 && ['22023', 'P0001', '42501'].includes(error?.code) && !requiresReview;
 }
 
+// A rejection from the current attempt cannot prove an older uncertain
+// attempt failed. Keep its idempotency reference until reconciliation.
+function mayClearRejectedOperation(hadPreviousReference, error, status) {
+  return hadPreviousReference === false && error?.code !== '42501' &&
+    isDefinitiveRpcRejection(error, status);
+}
+
 function amountToCents(value) {
   if (typeof value !== 'string') return null;
   const normalized = value.trim().replace(',', '.');
@@ -784,6 +791,7 @@ export default function App() {
         if (saved) pending = parsePendingOperation(saved, actorId);
       }
       referenceSaved = !!pending;
+      const hadPreviousReference = !!pending;
       if (pending && (pending.userId !== actorId || pending.type !== type ||
           pending.cents !== cents || pending.code !== code)) {
         pendingRef.current = pending;
@@ -854,7 +862,7 @@ export default function App() {
         });
       if (!isActive()) return;
       if (response.error) {
-        if (isDefinitiveRpcRejection(response.error, response.status)) {
+        if (mayClearRejectedOperation(hadPreviousReference, response.error, response.status)) {
           await AsyncStorage.removeItem(storageKey);
           if (!isActive()) return;
           pendingRef.current = null;
