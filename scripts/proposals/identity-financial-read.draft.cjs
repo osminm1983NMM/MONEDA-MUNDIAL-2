@@ -23,17 +23,28 @@ function freeze(value) {
 }
 
 function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes} = {}) {
-  if (typeof authorizer?.authorize !== 'function' || typeof fixtureStore?.read !== 'function' ||
+  if (typeof authorizer?.inspectReadBinding !== 'function' || typeof fixtureStore?.read !== 'function' ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 1024*1024+1024) {
     throw Error('INVALID_SYNTHETIC_CONFIGURATION');
   }
   const readFixture = fixtureStore.read.bind(fixtureStore);
-  const authorize = authorizer.authorize.bind(authorizer);
+  const inspect = authorizer.inspectReadBinding.bind(authorizer);
   // Authorization decisions are never cached. Both checks use the same
   // opaque context and exact scope. A revoked/expired grant closes the read.
-  function allowed(scope) {
-    const decision = authorize(scope);
-    return decision?.allowed === true && decision.code === 'SYNTHETIC_READ_ONLY';
+  const bindingKeys = ['actor','session','root','actorAssociationVersion','peer',
+    'peerAssociationVersion','grantVersion','resourceVersion','grantExpiresAtMs',
+    'source','kind','resourceId'];
+  function binding(scope) {
+    const decision = inspect(scope);
+    const b = decision?.binding;
+    if (decision?.allowed !== true || decision.code !== 'SYNTHETIC_READ_ONLY' ||
+        !exact(b,bindingKeys) || b.source !== scope.source || b.kind !== scope.kind ||
+        b.resourceId !== scope.resourceId || !uuid(b.root) ||
+        !['actor','session','peer'].every(k => typeof b[k] === 'string' && b[k].length > 0) ||
+        !['actorAssociationVersion','peerAssociationVersion','grantVersion','resourceVersion']
+          .every(k => Number.isSafeInteger(b[k]) && b[k] > 0) ||
+        !Number.isSafeInteger(b.grantExpiresAtMs) || b.grantExpiresAtMs < 0) return null;
+    return Object.freeze({...b});
   }
 
   function read({context,source,operation,kind,resourceId} = {}) {
@@ -41,27 +52,30 @@ function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes} = {}) {
       if (!sourceOk(source) || operation !== 'read' ||
           kind !== 'remittance' || !fixture(resourceId)) return fail('DENIED');
       const scope = Object.freeze({context,source,operation,kind,resourceId});
-      if (!allowed(scope)) return fail('DENIED');
+      const before = binding(scope);
+      if (!before) return fail('DENIED');
       // A remittance fixture has a one-to-one mapping to its synthetic UUID.
       // The request cannot nominate a different order ID inside the payload.
       const orderId = resourceId.slice(8);
-      if (!uuid(orderId)) return fail('DENIED');
+      if (!uuid(orderId) || orderId === '00000000-0000-0000-0000-000000000000') return fail('DENIED');
       const raw = readFixture(Object.freeze({environment:'synthetic',source,kind,resourceId}));
       // The trusted fixture store returns bounded JSON text, never promises,
       // mutable objects, real API responses or data from a hosted database.
       if (typeof raw !== 'string' || raw.length > maxBytes ||
           Buffer.byteLength(raw,'utf8') > maxBytes) return fail('UNAVAILABLE');
       const envelope = JSON.parse(raw);
-      if (!exact(envelope,['environment','source','kind','resourceId','value']) ||
+      if (!exact(envelope,['environment','source','kind','resourceId','ownerRoot','resourceVersion','value']) ||
           envelope.environment !== 'synthetic' || envelope.source !== source ||
-          envelope.kind !== kind || envelope.resourceId !== resourceId) return fail('UNAVAILABLE');
+          envelope.kind !== kind || envelope.resourceId !== resourceId ||
+          envelope.ownerRoot !== before.root || envelope.resourceVersion !== before.resourceVersion) return fail('UNAVAILABLE');
       const value = envelope.value;
       if (!validOrderStatus(value,orderId)) {
         return fail('UNAVAILABLE');
       }
       // Recheck after parsing and before releasing the isolated projection.
       // The synchronous fixture design has no claim of distributed atomicity.
-      if (!allowed(scope)) return fail('DENIED');
+      const after = binding(scope);
+      if (!after || !bindingKeys.every(k => after[k] === before[k])) return fail('DENIED');
       return freeze({ok:true,mode:'synthetic',kind,value});
     } catch { return fail('UNAVAILABLE'); }
   }
