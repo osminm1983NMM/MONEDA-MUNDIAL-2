@@ -1,0 +1,43 @@
+name: Unified DEMO release Android bundle
+on:
+  push:
+    branches: [validation/demo-release-20261216]
+    paths:
+      - '.github/workflows/demo-release-bundle-20261216.yml'
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Stage reviewed unified DEMO and LAB only in disposable runner
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/validation/demo-release-20261216
+          test "$(git hash-object App.js)" = 1e70f508e6fc96825791f21953e5112b9654407f
+          test "$(git diff --name-only 936851c9de52fc63434ec2e481cd539717e7c49c HEAD | sort)" = "$(printf '%s\n' .github/workflows/demo-release-bundle-20261216.yml .github/workflows/demo-release-offline-20261216.yml)"
+          node scripts/stage-unified-lab.cjs --disposable-checkout
+          node -e 'const c=require("./app.json").expo; if(c.android.package!=="com.monedamundial.unifiedlab"||c.android.allowBackup!==false)process.exit(1)'
+          grep -Fx 'const DEMO_RECEIPT_HISTORY_ENABLED = false;' DemoApp.jsx
+          printf '%s\n' '89b0e15d486bd490f68c9d0e1819714ef46aa48057430ad823eebd947b9befc7  package.json' '40ee8c45d7abaf48981bd3cea272bbba872014611e134e01ae2a8a961e0ced60  package-lock.json' > "$RUNNER_TEMP/deps.sha256"
+          sha256sum -c "$RUNNER_TEMP/deps.sha256"
+      - name: Resolve locked dependencies without lifecycle scripts
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --engine-strict
+          sha256sum -c "$RUNNER_TEMP/deps.sha256"
+      - name: Export unified Android application bundle
+        env:
+          EXPO_OFFLINE: '1'
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/expo export --platform android --output-dir "$RUNNER_TEMP/mwd-unified-export"
+          test -n "$(find "$RUNNER_TEMP/mwd-unified-export" -type f \( -name '*.hbc' -o -name '*.js' \) -print -quit)"
+          echo "Unified DEMO and LAB Android bundle verified; no APK, installation, hosted connection or deployment."
