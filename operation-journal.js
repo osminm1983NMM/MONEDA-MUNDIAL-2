@@ -59,10 +59,23 @@ export function createOperationJournal(secureStore, legacyStorage) {
     }),
   });
 }
+// Contract grounded in the historical mwd_operation_status_demo(uuid) proposal.
+// Never accept a response for another request, even if the amounts match.
+export function matchesUnconfirmedStatus(operation, status) {
+  return !!operation && status?.status === 'unconfirmed' && status.requestId === operation.id;
+}
 export function matchesProcessedStatus(operation, status) {
   const amount = status?.amountCents;
-  return !!operation && status?.status === 'processed' && status.kind === operation.type &&
+  return !!operation && status?.status === 'processed' &&
+    status.requestId === operation.id && typeof status.operationId === 'string' && UUID.test(status.operationId) &&
+    status.kind === operation.type &&
     (typeof amount === 'number' || (typeof amount === 'string' && /^(0|[1-9][0-9]*)$/.test(amount))) &&
     Number.isSafeInteger(Number(amount)) && Number(amount) === operation.cents &&
-    (operation.type !== 'transfer' || status.recipientCode === operation.code);
+    typeof status.createdAt === 'string' && Number.isFinite(Date.parse(status.createdAt)) &&
+    (operation.type === 'transfer' ? status.recipientCode === operation.code : status.recipientCode === null);
+}
+export function createDemoReceipt(operation, status) {
+  if (!matchesProcessedStatus(operation, status)) throw Error('RECEIPT_STATUS_INVALID');
+  return Object.freeze({actor:operation.actor, requestId:operation.id, operationId:status.operationId,
+    type:operation.type, cents:operation.cents, createdAt:status.createdAt});
 }
