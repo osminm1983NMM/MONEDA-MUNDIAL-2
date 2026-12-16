@@ -55,13 +55,13 @@ export default function App(){
    <Text style={{fontSize:22,fontWeight:'700'}}>Moneda Mundial | LAB conectado</Text>
    <Text>Solo consultas ficticias. No dinero real ni cuentas personales.</Text>
    {!host?<Text accessibilityRole="alert">Conexión desactivada: falta una configuración de laboratorio aprobada.</Text>:<>
-    {!session&&<>
+    {!session&&<React.Fragment key={epoch}>
      <Text>Credencial temporal de laboratorio emitida por el operador</Text>
      <TextInput value={token} onChangeText={value=>changeToken(value,epoch)} secureTextEntry autoCorrect={false} autoCapitalize="none"
       autoComplete="off" importantForAutofill="no"
       maxLength={72} placeholder="Credencial de prueba" accessibilityLabel="Credencial temporal" style={{borderWidth:1,padding:12}}/>
      <Button title="Abrir sesión de prueba" disabled={!/^fixture-[a-f0-9]{64}$/.test(token)} onPress={()=>start(epoch)}/>
-    </>}
+    </React.Fragment>}
     <Screen host={host} session={session} onSessionEnd={end}/>
    </>}
   </ScrollView>
