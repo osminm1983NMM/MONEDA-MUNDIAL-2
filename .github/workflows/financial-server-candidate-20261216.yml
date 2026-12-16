@@ -1,0 +1,31 @@
+name: Financial server candidate isolated integration
+on:
+  push:
+    branches: [candidate/financial-server-20261216]
+    paths:
+      - 'scripts/proposals/identity-*.cjs'
+      - 'financial-sandbox/**'
+      - '.github/workflows/financial-server-candidate-20261216.yml'
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify untouched DEMO and run isolated end-to-end checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/candidate/financial-server-20261216
+          test "$(git hash-object App.js)" = 0230beedc1220301ab0d79907ff23533ae38fbf0
+          test "$(git hash-object app.json)" = c28f9fb9ca78bff161820ed01053a7f51cf4c6e9
+          test "$(git hash-object package.json)" = 676634cf5e98abb50730dfea6c0ee6285e746ff7
+          openssl version
+          node scripts/proposals/identity-financial-e2e.manual.cjs
