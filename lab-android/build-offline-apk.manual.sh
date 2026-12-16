@@ -107,9 +107,43 @@ test -f android/gradlew
 # Retry only confirmed rate limiting from the original Maven/Gradle repositories.
 # Keep existing dependency caches and verification; never switch to an
 # untrusted mirror, skip TLS checks or change dependency versions.
+# Use Google's documented HTTPS Maven Central mirror only in this rehearsal.
+# Preserve Google Android and Gradle Plugin Portal repositories, and all
+# dependency versions. Never use this init file for the installed DEMO.
+mirror_init="$stage/maven-central-mirror.init.gradle"
+cat > "$mirror_init" <<'MWD_MAVEN'
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def redirectCentral = { repos ->
+    repos.withType(MavenArtifactRepository).configureEach { repo ->
+        if (repo.url != null && repo.url.scheme == 'https' &&
+            repo.url.host in ['repo.maven.apache.org', 'repo1.maven.org'] &&
+            repo.url.path in ['/maven2', '/maven2/']) {
+            repo.setUrl(mirror)
+        }
+    }
+}
+gradle.beforeSettings { settings ->
+    // Included builds may resolve plugin transitive dependencies from the
+    // plugin portal first. Supply only the affected group ahead of the portal.
+    settings.pluginManagement.repositories {
+        maven {
+            name = 'GoogleCentralGsonMirror'
+            url = uri(mirror)
+            content { includeGroup('com.google.code.gson') }
+        }
+    }
+    redirectCentral(settings.pluginManagement.repositories)
+    redirectCentral(settings.dependencyResolutionManagement.repositories)
+}
+gradle.beforeProject { project ->
+    redirectCentral(project.buildscript.repositories)
+    redirectCentral(project.repositories)
+}
+MWD_MAVEN
 gradle_log="$stage/gradle-build.log"
 for attempt in 1 2 3; do
-  if (cd android && bash gradlew --no-daemon :app:assembleRelease) > "$gradle_log" 2>&1; then
+  if (cd android && bash gradlew --no-daemon --init-script "$mirror_init" :app:assembleRelease) > "$gradle_log" 2>&1; then
     cat "$gradle_log"
     break
   fi
