@@ -46,7 +46,9 @@ function classifyRecovery(p,actorId,response){
 function validConfirmation(q,response){
  if(!validQuote(q)||!object(response)||response.realPaymentsEnabled!==false||
  response.quoteId!==q.quoteId||!uuid(response.conversionId))return false;
- if(response.status==='already_processed')return true;
+ // The replay RPC currently returns only IDs and the sandbox flag.
+ // If amounts are present, reject contradictions rather than ignore them.
+ if(response.status==='already_processed')return keys.every(k=>!Object.hasOwn(response,k)||response[k]===q[k]);
  return response.status==='ok'&&keys.every(k=>response[k]===q[k]);
 }
 // Integration requirements:
