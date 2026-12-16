@@ -5,13 +5,12 @@
 // Production must bind the authorization and real resource read transactionally.
 const {validOrderStatus} = require('../../financial-sandbox/order-status-contract.cjs');
 const {validSyntheticWalletBalance} = require('./identity-wallet-balance.draft.cjs');
+const {validSyntheticCoinBalance,validSyntheticConversionReceipt} = require('./identity-coin-conversion-read.draft.cjs');
 const fixture = v => typeof v === 'string' && /^fixture:[A-Za-z0-9_-]{1,80}$/.test(v);
 const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
-// Narrow to the intersection with identity-financial-boundary.manual.cjs.
-// Wallet READ_BALANCE does not authorize the full portfolio (including
-// conversions). Digital coin and DEMO scope remain unapproved here.
-// Only the explicit balance-only contract may be enabled by a trusted harness.
-// Remittance remains the default; no broad portfolio or conversion scope.
+// Only one exact read kind per bridge. Coin and terminal conversion receipt
+// reads require separate synthetic grants. No broad portfolio, DEMO or writes.
+// Remittance remains the default. Not an approval for production.
 const sourceOk = v => v === 'lab';
 const fail = code => Object.freeze({ok:false,code});
 const exact = (v,keys) => v !== null && typeof v === 'object' && !Array.isArray(v) &&
@@ -25,7 +24,7 @@ function freeze(value) {
 }
 
 function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes,readKind='remittance'} = {}) {
-  if (!['wallet','remittance'].includes(readKind) || typeof authorizer?.inspectReadBinding !== 'function' || typeof fixtureStore?.read !== 'function' ||
+  if (!['wallet','remittance','digital_coin','conversion'].includes(readKind) || typeof authorizer?.inspectReadBinding !== 'function' || typeof fixtureStore?.read !== 'function' ||
       !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 1024*1024+1024) {
     throw Error('INVALID_SYNTHETIC_CONFIGURATION');
   }
@@ -71,7 +70,11 @@ function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes,readKind
           envelope.kind !== kind || envelope.resourceId !== resourceId ||
           envelope.ownerRoot !== before.root || envelope.resourceVersion !== before.resourceVersion) return fail('UNAVAILABLE');
       const value = envelope.value;
-      if (!(kind === 'wallet' ? validSyntheticWalletBalance(value) : validOrderStatus(value,fixtureId))) {
+      const valid = kind === 'wallet' ? validSyntheticWalletBalance(value) :
+        kind === 'digital_coin' ? validSyntheticCoinBalance(value) :
+        kind === 'conversion' ? validSyntheticConversionReceipt(value,fixtureId) :
+        validOrderStatus(value,fixtureId);
+      if (!valid) {
         return fail('UNAVAILABLE');
       }
       // Recheck after parsing and before releasing the isolated projection.
