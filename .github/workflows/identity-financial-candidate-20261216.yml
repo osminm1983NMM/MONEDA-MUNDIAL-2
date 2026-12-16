@@ -1,0 +1,44 @@
+name: Identity financial candidate portability
+on:
+  push:
+    branches:
+      - candidate/identity-financial-20261216
+    paths:
+      - '.github/workflows/identity-financial-candidate-20261216.yml'
+      - 'financial-sandbox/**'
+      - 'scripts/proposals/identity-financial-async-screen.manual.cjs'
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify candidate boundary and portable dependency closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/candidate/identity-financial-20261216
+          test "$(git hash-object App.js)" = 0230beedc1220301ab0d79907ff23533ae38fbf0
+          test "$(git hash-object app.json)" = c28f9fb9ca78bff161820ed01053a7f51cf4c6e9
+          test "$(git hash-object package.json)" = 676634cf5e98abb50730dfea6c0ee6285e746ff7
+          for file in financial-sandbox/order-status-contract.cjs financial-sandbox/order-status-presentation.cjs financial-sandbox/identity-financial-wire-contract.draft.cjs financial-sandbox/mobile/identity-financial-{https-client,presentation,async-host,async-screen}.draft.cjs; do
+            node --check "$file"
+            node -e 'require("./"+process.argv[1])' "$file"
+          done
+          echo "Portable modules resolve; original DEMO entry/config unchanged."
+      - name: Validate async UI in isolated React harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          deps="$(mktemp -d)"
+          trap 'rm -rf "$deps"' EXIT
+          npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund --save-exact react@19.1.0 react-test-renderer@19.1.0
+          NODE_PATH="$deps/node_modules" node scripts/proposals/identity-financial-async-screen.manual.cjs
