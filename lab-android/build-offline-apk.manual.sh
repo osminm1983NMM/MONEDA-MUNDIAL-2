@@ -124,14 +124,16 @@ def redirectCentral = { repos ->
     }
 }
 gradle.beforeSettings { settings ->
-    // Included builds may resolve plugin transitive dependencies from the
-    // plugin portal first. Supply only the affected group ahead of the portal.
+    // Adding one explicit repository removes Gradle's implicit plugin
+    // portal. Preserve the complete plugin resolution chain explicitly.
+    // The previous Gson-only filter excluded Kotlin, Guava and JavaPoet.
     settings.pluginManagement.repositories {
         maven {
-            name = 'GoogleCentralGsonMirror'
+            name = 'GoogleCentralMirror'
             url = uri(mirror)
-            content { includeGroup('com.google.code.gson') }
         }
+        google()
+        gradlePluginPortal()
     }
     redirectCentral(settings.pluginManagement.repositories)
     redirectCentral(settings.dependencyResolutionManagement.repositories)
