@@ -3,7 +3,7 @@
 // database or application import. The injected authority is trusted test-harness
 // infrastructure, not a client callback. This is NOT production authentication.
 const services = Object.freeze(['demo', 'lab']);
-const purposes = Object.freeze(['begin_link', 'attach_proof', 'confirm_link', 'read_link', 'cancel_link', 'revoke_link']);
+const purposes = Object.freeze(['begin_link', 'attach_proof', 'confirm_link', 'read_link', 'cancel_link', 'revoke_link', 'read_resource']);
 const positive = x => Number.isSafeInteger(x) && x > 0;
 const timestamp = x => Number.isSafeInteger(x) && x >= 0;
 const syntheticId = x => typeof x === 'string' && /^fixture:[a-zA-Z0-9_-]{1,80}$/.test(x);
