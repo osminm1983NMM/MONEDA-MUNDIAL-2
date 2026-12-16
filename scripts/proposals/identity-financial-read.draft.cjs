@@ -65,6 +65,9 @@ function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes,readKind
       if (typeof raw !== 'string' || raw.length > maxBytes ||
           Buffer.byteLength(raw,'utf8') > maxBytes) return fail('UNAVAILABLE');
       const envelope = JSON.parse(raw);
+      // Fixture producers emit compact JSON. Reject ambiguous duplicate keys
+      // and alternate encodings before interpreting a financial projection.
+      if (JSON.stringify(envelope) !== raw) return fail('UNAVAILABLE');
       if (!exact(envelope,['environment','source','kind','resourceId','ownerRoot','resourceVersion','value']) ||
           envelope.environment !== 'synthetic' || envelope.source !== source ||
           envelope.kind !== kind || envelope.resourceId !== resourceId ||
