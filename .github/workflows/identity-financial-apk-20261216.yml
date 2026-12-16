@@ -1,0 +1,52 @@
+name: Offline LAB Android APK
+on:
+  push:
+    branches:
+      - candidate/identity-financial-20261216
+    paths:
+      - '.github/workflows/identity-financial-apk-20261216.yml'
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify isolated source cuts and toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/candidate/identity-financial-20261216
+          git fetch --no-tags --depth=1 origin 765248e04cf6f9a05df2a36b71d364caac10f183 ab27747e04bd94bbe5ce63065baca74603738eca
+          test -d "$JAVA_HOME_17_X64"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          bash -n lab-android/build-offline-apk.manual.sh
+      - name: Build independently identified offline APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/mwd-apk"
+          mkdir "$output"
+          bash lab-android/build-offline-apk.manual.sh --build-offline-lab-apk "$output"
+          cd "$output"
+          sha256sum -c Moneda-Mundial-LAB-offline.sha256
+          cat Moneda-Mundial-LAB-offline-build.txt
+          cat Moneda-Mundial-LAB-offline.sha256
+      - name: Retain rehearsal package and integrity evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Moneda-Mundial-LAB-offline-APK
+          path: |
+            ${{ runner.temp }}/mwd-apk/Moneda-Mundial-LAB-offline.apk
+            ${{ runner.temp }}/mwd-apk/Moneda-Mundial-LAB-offline.sha256
+            ${{ runner.temp }}/mwd-apk/Moneda-Mundial-LAB-offline-build.txt
+          if-no-files-found: error
+          retention-days: 7
