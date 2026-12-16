@@ -24,7 +24,7 @@ function validSyntheticWalletBalance(value) {
 function createSyntheticWalletBalanceStore({environment,rows} = {}) {
   if (environment !== 'synthetic' || !Array.isArray(rows) || rows.length > 256)
     throw Error('INVALID_SYNTHETIC_CONFIGURATION');
-  const entries = new Map(), roots = new Set();
+  const entries = new Map(), roots = new Map();
   for (const row of rows) {
     if (!exact(row,['walletId','ownerRoot','version','active']) ||
         !uuid(row.walletId) || !uuid(row.ownerRoot) || !positive(row.version) ||
@@ -33,7 +33,7 @@ function createSyntheticWalletBalanceStore({environment,rows} = {}) {
     // This narrow prototype has exactly one synthetic wallet per root.
     if (entries.has(resourceId) || roots.has(row.ownerRoot))
       throw Error('DUPLICATE_SYNTHETIC_WALLET');
-    roots.add(row.ownerRoot);
+    roots.set(row.ownerRoot,resourceId);
     const metadata = Object.freeze({environment:'synthetic',service:'lab',
       kind:'wallet',resourceId,ownerRoot:row.ownerRoot,version:row.version,active:row.active});
     // Fixed invented units only. No arbitrary account balances accepted.
@@ -64,6 +64,11 @@ function createSyntheticWalletBalanceStore({environment,rows} = {}) {
   // conversion history, redemption, aggregate balances or write operations.
   // Future read bridge must resolve the wallet ID server-side and check
   // the exact ownership, scope, grant and versions before/after each read.
-  return Object.freeze({resourceAuthority,fixtureStore});
+  function resolveOwnWallet(ownerRoot) {
+    if (!uuid(ownerRoot)) return null;
+    const resourceId = roots.get(ownerRoot);
+    return entries.get(resourceId)?.metadata.active === true ? resourceId : null;
+  }
+  return Object.freeze({resourceAuthority,fixtureStore,resolveOwnWallet});
 }
 module.exports = Object.freeze({validSyntheticWalletBalance,createSyntheticWalletBalanceStore});
