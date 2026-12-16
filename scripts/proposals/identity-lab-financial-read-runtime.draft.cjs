@@ -6,6 +6,7 @@
 const {createSyntheticTrustContext} = require('./identity-trust-context.draft.cjs');
 const {createSyntheticWalletReadRuntime} = require('./identity-wallet-read-runtime.draft.cjs');
 const {createSyntheticRemittanceReadRuntime} = require('./identity-remittance-read-runtime.draft.cjs');
+const {createSyntheticCoinConversionRuntime} = require('./identity-coin-conversion-runtime.draft.cjs');
 const exact = (v,keys) => !!v && typeof v === 'object' &&
   [Object.prototype,null].includes(Object.getPrototypeOf(v)) &&
   Reflect.ownKeys(v).length === keys.length &&
@@ -17,8 +18,12 @@ const deny = Object.freeze({ok:false,code:'DENIED'});
 const unavailable = Object.freeze({ok:false,code:'UNAVAILABLE'});
 
 function createSyntheticLabFinancialReadRuntime(config) {
-  if (!exact(config,['environment','trust','repository','clock',
-      'wallet','remittance','maxBytes']) || config.environment !== 'synthetic' ||
+  // Preserve the original two-service configuration. The additional two
+  // read scopes are opt-in at composition time, never by request payload.
+  const baseKeys = ['environment','trust','repository','clock','wallet','remittance','maxBytes'];
+  const withCoin = exact(config,[...baseKeys,'coinConversion']);
+  if ((!withCoin && !exact(config,baseKeys)) || config.environment !== 'synthetic' ||
+      (withCoin && !exact(config.coinConversion,['coinRows','conversionRows','grants'])) ||
       !exact(config.wallet,['rows','grants']) ||
       !exact(config.remittance,['rows','grants']) ||
       typeof config.trust?.verifyFixture !== 'function' ||
@@ -32,6 +37,7 @@ function createSyntheticLabFinancialReadRuntime(config) {
   const common = {environment,trust,repository,clock,maxBytes};
   const wallet = createSyntheticWalletReadRuntime({...common,...config.wallet});
   const remittance = createSyntheticRemittanceReadRuntime({...common,...config.remittance});
+  const coinConversion = withCoin ? createSyntheticCoinConversionRuntime({...common,...config.coinConversion}) : null;
 
   // No caller-supplied root, wallet ID, service environment, role or grant.
   // Every dispatch creates and retires its own short-lived branded context.
@@ -43,12 +49,19 @@ function createSyntheticLabFinancialReadRuntime(config) {
       const wantsWallet = exact(request,['action']) && request.action === 'READ_BALANCE';
       const wantsOrder = exact(request,['action','orderId']) &&
         request.action === 'READ_OWN_ORDER' && uuid(request.orderId);
-      if (!wantsWallet && !wantsOrder) return deny;
+      const wantsCoin = exact(request,['action']) && request.action === 'READ_COIN_BALANCE';
+      const wantsReceipt = exact(request,['action','quoteId']) &&
+        request.action === 'READ_OWN_CONVERSION' && uuid(request.quoteId);
+      if (!wantsWallet && !wantsOrder && !wantsCoin && !wantsReceipt) return deny;
+      if ((wantsCoin || wantsReceipt) && !coinConversion) return deny;
       const orderId = wantsOrder ? request.orderId : null;
+      const quoteId = wantsReceipt ? request.quoteId : null;
       context = trust.verifyFixture(handle,'lab','read_resource');
       if (!context) return deny;
-      return wantsWallet ? wallet.readOwnBalance({context}) :
-        remittance.readOwnOrder({context,orderId});
+      if (wantsWallet) return wallet.readOwnBalance({context});
+      if (wantsOrder) return remittance.readOwnOrder({context,orderId});
+      if (wantsCoin) return coinConversion.readOwnCoin({context});
+      return coinConversion.readOwnConversion({context,quoteId});
     } catch { return unavailable; }
     finally { if (context) trust.invalidate(context); }
   }
