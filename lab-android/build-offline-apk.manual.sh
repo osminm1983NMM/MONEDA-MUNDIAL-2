@@ -56,7 +56,7 @@ tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tai
 test -x "$tools/aapt"
 test -x "$tools/apksigner"
 "$tools/apksigner" verify --verbose "$apk"
-actual="$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+actual="$("$tools/aapt" dump badging "$apk" | awk -F "'" '/^package: name=/{print $2}')"
 [[ "$actual" == com.monedamundial.laboffline ]] || { echo 'Unexpected APK identifier' >&2; exit 1; }
 # Exclusive destination creation; do not install, publish or upload.
 ( set -o noclobber; cat "$apk" > "$output/Moneda-Mundial-LAB-offline.apk" )
