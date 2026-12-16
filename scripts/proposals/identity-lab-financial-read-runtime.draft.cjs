@@ -43,7 +43,7 @@ function createSyntheticLabFinancialReadRuntime(config) {
   // Every dispatch creates and retires its own short-lived branded context.
   // Invalidation here retires only that context, not the remote session.
   function read(handle,request) {
-    let context = null;
+    let context = null, result = unavailable;
     try {
       if (!handle || typeof handle !== 'object') return deny;
       const wantsWallet = exact(request,['action']) && request.action === 'READ_BALANCE';
@@ -58,12 +58,19 @@ function createSyntheticLabFinancialReadRuntime(config) {
       const quoteId = wantsReceipt ? request.quoteId : null;
       context = trust.verifyFixture(handle,'lab','read_resource');
       if (!context) return deny;
-      if (wantsWallet) return wallet.readOwnBalance({context});
-      if (wantsOrder) return remittance.readOwnOrder({context,orderId});
-      if (wantsCoin) return coinConversion.readOwnCoin({context});
-      return coinConversion.readOwnConversion({context,quoteId});
-    } catch { return unavailable; }
-    finally { if (context) trust.invalidate(context); }
+      if (wantsWallet) result = wallet.readOwnBalance({context});
+      else if (wantsOrder) result = remittance.readOwnOrder({context,orderId});
+      else if (wantsCoin) result = coinConversion.readOwnCoin({context});
+      else result = coinConversion.readOwnConversion({context,quoteId});
+    } catch { result = unavailable; }
+    finally {
+      // Never release financial data if the temporary context cannot be retired.
+      if (context) {
+        try { if (trust.invalidate(context) !== true) result = unavailable; }
+        catch { result = unavailable; }
+      }
+    }
+    return result;
   }
   return Object.freeze({read});
 }
