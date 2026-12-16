@@ -32,11 +32,12 @@ function createSyntheticFinancialPresentationHost({environment,runtime,trust,clo
       typeof clock!=='function') throw Error('INVALID_SYNTHETIC_CONFIGURATION');
   const warning = locale==='en'?'TEST ONLY — NO REAL MONEY':'PRUEBA — SIN DINERO REAL';
   const empty = state => Object.freeze({mode:'synthetic',state,warning,moneyActionsEnabled:false});
-  let active=null, view=empty('closed'), disposed=false, revision=0, lastTime=0;
+  let active=null, view=empty('closed'), lastRequest=null, disposed=false, revision=0, lastTime=0;
   const retired=new Set();
   function retire() {
     if (active) retired.add(active.key);
     active=null;
+    lastRequest=null;
     view=empty('closed');
     // Bound retired state; never evict a retired session to make room.
     if (revision===Number.MAX_SAFE_INTEGER || retired.size>=1024) disposed=true;
@@ -86,12 +87,20 @@ function createSyntheticFinancialPresentationHost({environment,runtime,trust,clo
   function current() {
     const captured=active,epoch=revision;
     if (!live(captured,epoch)) return empty('closed');
+    // A valid session alone does not establish current financial access.
+    // Reauthorize the last successful synthetic read before republishing.
+    // The fixed fixture runtime is synchronous and has no network effects.
+    if (view.state==='ready') {
+      if (!lastRequest) {view=empty('idle');return view;}
+      return read(lastRequest);
+    }
     return view;
   }
   function read(request) {
     const captured=active,epoch=revision;
     if (!live(captured,epoch)) return empty('closed');
     // Clear old data before validating any new request.
+    lastRequest=null;
     view=empty('idle');
     if (revision===Number.MAX_SAFE_INTEGER) {retire();return view;}
     const ticket=++revision;
@@ -111,12 +120,14 @@ function createSyntheticFinancialPresentationHost({environment,runtime,trust,clo
     const next=presentFinancialRead(q,result,locale);
     if (!live(captured,ticket)) return empty('closed');
     view=next;
+    lastRequest=next.state==='ready'?q:null;
     return view;
   }
   function clear() {
     if (!live(active,revision)) return empty('closed');
     if (revision===Number.MAX_SAFE_INTEGER) {retire();return view;}
     revision++;
+    lastRequest=null;
     view=empty('idle');
     return view;
   }
