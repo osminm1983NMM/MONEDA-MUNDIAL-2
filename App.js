@@ -106,12 +106,15 @@ export default function App() {
   const [recipientCode, setRecipientCode] = useState('');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-  const pendingRef = useRef(null);
+  const [pendingOperation, setPendingOperation] = useState(null);
+  // Memory-only recovery journal. Do not store recipient details in plaintext
+  // AsyncStorage or discard an uncertain request when navigating.
+  const pendingOperationsRef = useRef(new Map());
+  const transferIntentRef = useRef(null);
   const accountActorRef = useRef(null);
   const accountReadVersionRef = useRef(0);
   const financialSessionEpochRef = useRef(0);
-  const financialTasksRef = useRef({swap: null, pickup: null});
+  const financialTasksRef = useRef({swap: null, pickup: null, transfer: null});
   const userId = session?.user?.id;
 
   function clearAccountSnapshot() {
@@ -155,7 +158,8 @@ export default function App() {
 
   function invalidateFinancialSession() {
     financialSessionEpochRef.current += 1;
-    financialTasksRef.current = {swap: null, pickup: null};
+    financialTasksRef.current = {swap: null, pickup: null, transfer: null};
+    transferIntentRef.current = null;
   }
 
   useEffect(() => {
@@ -182,6 +186,10 @@ export default function App() {
         setPickupBusy(false);
         setPickupOrdersBusy(false);
         setPickupCancelBusy(false);
+        setBusy(false);
+        setAmount('');
+        setRecipientCode('');
+        setPendingOperation(nextActor ? pendingOperationsRef.current.get(nextActor) || null : null);
       }
       setSession(nextSession);
     }
@@ -296,70 +304,110 @@ export default function App() {
   }
 
   function changeAmount(value) {
+    transferIntentRef.current = null;
     setAmount(value);
-    pendingRef.current = null;
   }
   function changeRecipient(value) {
+    transferIntentRef.current = null;
     setRecipientCode(value);
-    pendingRef.current = null;
   }
 
-  async function executeOperation(type, cents, code = '') {
-    if (busyRef.current) return;
-    busyRef.current = true;
+  async function executeOperation(intent, retry = false) {
+    const scope = intent?.scope;
+    if (!isFinancialSessionCurrent(scope)) return;
+    if (!retry && (transferIntentRef.current !== intent ||
+        accountReadVersionRef.current !== intent.readVersion)) return;
+    const existing = pendingOperationsRef.current.get(scope.actor);
+    if (retry ? existing !== intent.operation : !!existing) return;
+    const ticket = beginFinancialTask('transfer', scope);
+    if (!ticket) return;
+    transferIntentRef.current = null;
     setBusy(true);
+    let operation = existing;
     try {
-      const pending = pendingRef.current;
-      if (!pending || pending.type !== type || pending.cents !== cents || pending.code !== code) {
-        pendingRef.current = { type, cents, code, id: uniqueRequestId() };
+      const sessionCheck = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (sessionCheck.error || sessionCheck.data?.session?.user?.id !== scope.actor)
+        throw new Error('No se pudo verificar la sesión.');
+      if (!retry && accountReadVersionRef.current !== intent.readVersion)
+        throw new Error('El saldo cambió. Revisa los datos y confirma nuevamente.');
+      if (!operation) {
+        operation = Object.freeze({...intent.operation, id: uniqueRequestId()});
+        pendingOperationsRef.current.set(scope.actor, operation);
+        setPendingOperation(operation);
       }
-      const requestId = pendingRef.current.id;
+      const {type, cents, code, id} = operation;
       const response = type === 'transfer'
         ? await supabase.rpc('mwd_transfer_demo', {
-          p_recipient_code: code, p_amount_cents: cents, p_request_id: requestId,
+          p_recipient_code: code, p_amount_cents: cents, p_request_id: id,
         })
         : await supabase.rpc('mwd_contribute_demo', {
-          p_amount_cents: cents, p_request_id: requestId,
+          p_amount_cents: cents, p_request_id: id,
         });
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (response.error) throw response.error;
-      if (!['ok', 'already_processed'].includes(response.data?.status)) {
+      if (!['ok', 'already_processed'].includes(response.data?.status))
         throw new Error('La operación no pudo ser confirmada.');
-      }
-      pendingRef.current = null;
+      pendingOperationsRef.current.delete(scope.actor);
+      setPendingOperation(null);
       setAmount('');
       setRecipientCode('');
       setScreen('Inicio');
-      await refreshAccount();
-      message('Operación ficticia confirmada', type === 'transfer'
-        ? 'Transferencia de demostración registrada en Supabase.'
-        : 'Aportación de demostración registrada en Supabase.');
+      await refreshAccount(scope.actor);
+      if (!isFinancialTaskCurrent(ticket)) return;
+      message('Operación ficticia confirmada', 'El servidor informó que la solicitud fue procesada.');
     } catch (error) {
-      message('Operación no confirmada',
-        (error.message || 'Error desconocido') + '\nPuedes reintentar sin cambiar los datos.');
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (operation) {
+        clearAccountSnapshot();
+        accountReadVersionRef.current += 1;
+        setSyncing(false);
+        setSyncNotice('Operación pendiente de confirmación. No inicies otra transferencia.');
+        message('Resultado pendiente', 'Conservamos la misma referencia de solicitud. Revisa tu historial antes de reintentar.');
+      } else {
+        message('Operación no iniciada', error?.message || 'Verifica tu sesión.');
+      }
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      finishFinancialTask(ticket, setBusy);
     }
   }
 
   function prepareOperation(type) {
-    if (busyRef.current) return;
+    const scope = captureFinancialSession();
+    if (!scope || financialTasksRef.current.transfer) return;
+    if (pendingOperationsRef.current.has(scope.actor))
+      return message('Solicitud pendiente', 'Resuelve primero la operación pendiente desde Inicio.');
     const cents = amountToCents(amount);
-    if (cents === null) {
+    if (cents === null)
       return message('Cantidad inválida', 'Introduce un importe positivo, máximo 1,000,000 MWD y dos decimales.');
-    }
-    if (!wallet) return message('Espera', 'Primero carga tu cuenta.');
-    if (cents > wallet.balance_cents) return message('Saldo insuficiente', 'No tienes suficientes MWD ficticios.');
-    const code = recipientCode.trim().toUpperCase();
+    if (!wallet || wallet.user_id !== scope.actor || !Number.isSafeInteger(wallet.balance_cents))
+      return message('Saldo no verificado', 'Primero actualiza tu saldo e historial.');
+    if (cents > wallet.balance_cents)
+      return message('Saldo insuficiente', 'No tienes suficientes MWD ficticios.');
+    const code = type === 'transfer' ? recipientCode.trim().toUpperCase() : '';
     if (type === 'transfer') {
-      if (!/^MWD-[A-F0-9]{16}$/.test(code)) {
+      if (!/^MWD-[A-F0-9]{16}$/.test(code))
         return message('Identificador', 'Introduce el código MWD- seguido de 16 caracteres.');
-      }
-      if (code === wallet.account_code) return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
+      if (code === wallet.account_code)
+        return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
     }
+    const intent = {scope, readVersion: accountReadVersionRef.current,
+      operation: Object.freeze({type, cents, code})};
+    transferIntentRef.current = intent;
     confirmAction(type === 'transfer' ? 'Transferencia de prueba' : 'Aportación de prueba',
       `${formatMWD(cents)} MWD ficticios${type === 'transfer' ? '\nDestino: ' + code : '\nFondo de demostración'}`,
-      () => executeOperation(type, cents, code));
+      () => executeOperation(intent));
+  }
+
+  function retryPendingOperation() {
+    const scope = captureFinancialSession();
+    if (!scope || financialTasksRef.current.transfer) return;
+    const operation = pendingOperationsRef.current.get(scope.actor);
+    if (!operation || operation !== pendingOperation) return;
+    const intent = {scope, operation};
+    confirmAction('Reintentar solicitud existente',
+      `Referencia: ${operation.id}\nMonto: ${formatMWD(operation.cents)} MWD ficticios\nSe reutilizará la referencia original.`,
+      () => executeOperation(intent, true));
   }
 
   async function logout() {
@@ -533,7 +581,7 @@ export default function App() {
     if (to === 'MisRetiros') loadPickupOrders();
     setAmount('');
     setRecipientCode('');
-    pendingRef.current = null;
+    transferIntentRef.current = null;
   }
 
   return (
@@ -569,8 +617,17 @@ export default function App() {
                 <Text style={styles.muted}>Saldo ficticio en Supabase</Text>
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
-              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet} />
-              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet} />
+              {pendingOperation && <View style={styles.card}>
+                <Text style={styles.warning}>SOLICITUD PENDIENTE • NO CREAR OTRA</Text>
+                <Text style={styles.small}>Monto: {formatMWD(pendingOperation.cents)} MWD ficticios</Text>
+                <Text style={styles.small}>Tipo: {pendingOperation.type === 'transfer' ? 'Transferencia' : 'Aportación'}</Text>
+                {pendingOperation.type === 'transfer' && <Text style={styles.small}>Destino: {pendingOperation.code}</Text>}
+                <Text selectable style={styles.muted}>Referencia: {pendingOperation.id}</Text>
+                <Text style={styles.muted}>Esta referencia se conserva mientras la aplicación siga abierta. Revisa el historial antes de reintentar.</Text>
+                <Btn title="Reintentar misma solicitud" secondary onPress={retryPendingOperation} disabled={busy} />
+              </View>}
+              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet || !!pendingOperation || busy} />
+              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet || !!pendingOperation || busy} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
               <Btn title="Mis retiros ficticios" secondary onPress={() => navigate("MisRetiros")} />
@@ -633,20 +690,20 @@ export default function App() {
               <Text style={styles.muted}>Pide a la otra persona su código MWD para enviarle créditos de demostración.</Text>
               <TextInput style={styles.input} placeholder="Ejemplo: MWD-0123456789ABCDEF"
                 autoCapitalize="characters" autoCorrect={false} placeholderTextColor="#9fb1c8"
-                value={recipientCode} onChangeText={changeRecipient} />
+                value={recipientCode} onChangeText={changeRecipient} editable={!busy && !pendingOperation} />
               <TextInput style={styles.input} placeholder="Cantidad MWD" keyboardType="decimal-pad"
-                placeholderTextColor="#9fb1c8" value={amount} onChangeText={changeAmount} />
+                placeholderTextColor="#9fb1c8" value={amount} onChangeText={changeAmount} editable={!busy && !pendingOperation} />
               <Btn title={busy ? 'Procesando...' : 'Confirmar transferencia ficticia'}
-                onPress={() => prepareOperation('transfer')} disabled={busy} />
+                onPress={() => prepareOperation('transfer')} disabled={busy || !!pendingOperation} />
             </View>}
 
             {screen === 'Aportar' && <View style={styles.card}>
               <Text style={styles.heading}>Aportación de prueba</Text>
               <Text style={styles.muted}>La cantidad se descontará de tu saldo ficticio y quedará en el historial. No se recibirá dinero real.</Text>
               <TextInput style={styles.input} placeholder="Cantidad MWD" keyboardType="decimal-pad"
-                placeholderTextColor="#9fb1c8" value={amount} onChangeText={changeAmount} />
+                placeholderTextColor="#9fb1c8" value={amount} onChangeText={changeAmount} editable={!busy && !pendingOperation} />
               <Btn title={busy ? 'Procesando...' : 'Confirmar aportación ficticia'}
-                onPress={() => prepareOperation('contribution')} disabled={busy} />
+                onPress={() => prepareOperation('contribution')} disabled={busy || !!pendingOperation} />
             </View>}
 
             {screen === 'Cuenta' && <View style={styles.card}>
