@@ -95,7 +95,24 @@ function createSyntheticLinkRepository() {
     return Object.freeze({intents:state.intents.size, associations:state.links.size,
       roots:state.roots.size, auditEvents:state.audit.length});
   }
-  return Object.freeze({seedFixture,confirmFixture,counts});
+  // Trusted internal fixture lookup only; never expose through a client API.
+  // Version 1 is accurate only for this append-only prototype. Revocation,
+  // durable versioning and a shared transactional read boundary are pending.
+  function lookupFixtureAssociation(identity) {
+    if (!identity || !['demo-synthetic','lab-synthetic'].includes(identity.environment)) return null;
+    const other = identity.environment === 'demo-synthetic' ? 'lab-synthetic' : 'demo-synthetic';
+    const validation = planAssociation({a:identity,
+      b:{environment:other,issuer:'urn:mwd:fixture:'+other,subject:'fixture-validation'},
+      rootA:null,rootB:null});
+    if (!validation.ok) return null;
+    const rootId = state.links.get(identityKey(identity));
+    if (!rootId || !state.roots.has(rootId)) return null;
+    return Object.freeze({
+      association:Object.freeze({identity:Object.freeze({...identity}),rootId,active:true,version:1}),
+      root:Object.freeze({id:rootId,active:true,version:1})
+    });
+  }
+  return Object.freeze({seedFixture,confirmFixture,counts,lookupFixtureAssociation});
 }
 
 module.exports = Object.freeze({createSyntheticLinkRepository});
