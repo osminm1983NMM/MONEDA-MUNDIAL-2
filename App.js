@@ -1150,7 +1150,12 @@ export default function App() {
     setPickupPendingError('');
     try {
       const saved = await AsyncStorage.getItem(pendingPickupStorageKey(id));
-      if (!isActive() || !saved) return;
+      if (!isActive()) return;
+      if (saved === null) {
+        pickupPendingRef.current = null;
+        setPendingPickup(null);
+        return;
+      }
       const pending = parsePendingPickup(saved, id);
       pickupPendingRef.current = pending;
       setPendingPickup(pending);
@@ -1186,13 +1191,17 @@ export default function App() {
     setPickupResult(null);
     let referenceSaved = false;
     try {
-      let pending = pickupPendingRef.current || pendingPickup;
-      if (!pending) {
-        const saved = await AsyncStorage.getItem(storageKey);
-        if (!isActive() || !privacyCurrent()) return;
-        if (saved) pending = parsePendingPickup(saved, actorId);
+      const active = () => isActive() && privacyCurrent();
+      let expectedSaved = await AsyncStorage.getItem(storageKey);
+      if (!active()) return;
+      let pending = expectedSaved === null ? null : parsePendingPickup(expectedSaved, actorId);
+      const cached = pickupPendingRef.current || pendingPickup;
+      if (cached && (!pending || cached.id !== pending.id || cached.userId !== pending.userId ||
+          cached.cents !== pending.cents || cached.destinationCountry !== pending.destinationCountry)) {
+        throw new Error('La referencia de retiro cambió. Revisa antes de continuar.');
       }
       referenceSaved = !!pending;
+      const hadPreviousReference = !!pending;
       if (pending && (pending.userId !== actorId || pending.cents !== cents ||
           pending.destinationCountry !== 'HN')) {
         pickupPendingRef.current = pending;
@@ -1208,9 +1217,11 @@ export default function App() {
           id: uniqueRequestId(),
           createdAt: new Date().toISOString(),
         };
-        await AsyncStorage.setItem(storageKey, JSON.stringify(pending));
+        expectedSaved = JSON.stringify(pending);
+        const persisted = await AsyncStorage.compareAndSet(storageKey, null, expectedSaved, active);
+        if (!active()) return;
+        if (!persisted) throw new Error('Existe otra referencia de retiro. Revisa antes de continuar.');
         referenceSaved = true;
-        if (!isActive() || !privacyCurrent()) return;
       }
       pickupPendingRef.current = pending;
       setPendingPickup(pending);
@@ -1221,9 +1232,13 @@ export default function App() {
       });
       if (!isActive() || !privacyCurrent()) return;
       if (error) {
-        if (isDefinitiveRpcRejection(error, status)) {
-          await AsyncStorage.removeItem(storageKey);
-          if (!isActive() || !privacyCurrent()) return;
+        if (mayClearRejectedOperation(hadPreviousReference, error, status)) {
+          const cleared = await AsyncStorage.compareAndRemove(storageKey, expectedSaved, active);
+          if (!active()) return;
+          if (!cleared) {
+            setPickupPendingError('La referencia de retiro cambió. Revisa antes de continuar.');
+            throw new Error('No se eliminó una referencia distinta de la orden revisada.');
+          }
           pickupPendingRef.current = null;
           setPendingPickup(null);
           setPickupPendingError('');
@@ -1241,8 +1256,12 @@ export default function App() {
             data.amountCents !== pending.cents || data.destinationCountry !== pending.destinationCountry))) {
         throw new Error('Respuesta de retiro no verificable. Conservamos la referencia.');
       }
-      await AsyncStorage.removeItem(storageKey);
-      if (!isActive() || !privacyCurrent()) return;
+      const cleared = await AsyncStorage.compareAndRemove(storageKey, expectedSaved, active);
+      if (!active()) return;
+      if (!cleared) {
+        setPickupPendingError('La referencia de retiro cambió. Revisa antes de continuar.');
+        throw new Error('No se eliminó una referencia distinta de la orden revisada.');
+      }
       pickupPendingRef.current = null;
       setPendingPickup(null);
       setPickupPendingError('');
