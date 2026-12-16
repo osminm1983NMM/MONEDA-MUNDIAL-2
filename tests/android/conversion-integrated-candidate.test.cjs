@@ -144,3 +144,33 @@ test('empty stored string is malformed, not an absent reference',async()=>{
  await h.requestSwapQuote(false);
  assert.equal(h.storage.get(KEY),'');assert.deepEqual(names(h),[]);
 });
+
+test('sparse replay is reconciled with original amounts and conversion ID before clearing',async()=>{
+ let reads=0;
+ const h=harness({initial:stored,reply:name=>{
+  if(name==='mwd_conversion_reconcile_demo')return {data:response(++reads===1?'quoted':'executed')};
+  if(name==='mwd_conversion_confirm_demo')return {data:{status:'already_processed',quoteId:Q,conversionId:C,realPaymentsEnabled:false}};
+  return {data:{coinMicro:0,stableMicro:1900000}};
+ }});
+ await h.confirmSwap(Q);
+ assert.deepEqual(names(h),['mwd_conversion_reconcile_demo','mwd_conversion_confirm_demo','mwd_conversion_reconcile_demo','mwd_conversion_wallet_demo']);
+ assert.equal(h.storage.size,0);
+});
+test('replay reconciliation mismatch preserves original reference',async()=>{
+ for(const patch of [{amountOutMicro:1},{conversionId:'50000000-0000-4000-8000-000000000002'},{status:'quoted',conversionId:null}]){
+  let reads=0;
+  const h=harness({initial:stored,reply:name=>{
+   if(name==='mwd_conversion_reconcile_demo')return {data:++reads===1?response('quoted'):{...response('executed'),...patch}};
+   if(name==='mwd_conversion_confirm_demo')return {data:{status:'already_processed',quoteId:Q,conversionId:C,realPaymentsEnabled:false}};
+   assert.fail('unexpected RPC');
+  }});
+  await h.confirmSwap(Q);assert.equal(h.storage.get(KEY),stored);assert.deepEqual(h.writes,[]);
+ }
+});
+test('contradictory replay acknowledgement is rejected even before reconciliation',async()=>{
+ const h=harness({initial:stored,reply:name=>name==='mwd_conversion_reconcile_demo'?{data:response('quoted')}:
+ {data:{status:'already_processed',quoteId:Q,conversionId:C,realPaymentsEnabled:false,amountOutMicro:1}}});
+ await h.confirmSwap(Q);
+ assert.deepEqual(names(h),['mwd_conversion_reconcile_demo','mwd_conversion_confirm_demo']);
+ assert.equal(h.storage.get(KEY),stored);assert.deepEqual(h.writes,[]);
+});
