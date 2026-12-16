@@ -22,7 +22,7 @@ function createSyntheticResourceAuthorizer({trust,repository,enrollmentAuthority
   const read = enrollmentAuthority.currentEnrollment.bind(enrollmentAuthority);
   const resource = resourceAuthority.currentResource.bind(resourceAuthority);
 
-  function authorize({context,source,operation,kind,resourceId} = {}) {
+  function inspectReadBinding({context,source,operation,kind,resourceId} = {}) {
     try {
       if (!service(source) || operation !== 'read' ||
           !kinds.includes(kind) || !fixture(resourceId)) return deny;
@@ -73,10 +73,22 @@ function createSyntheticResourceAuthorizer({trust,repository,enrollmentAuthority
         const t = clock();
         if (!latest || sessionKey(latest) !== sessionKey(actor) ||
             !time(t) || t >= latest.expiresAtMs || t >= grantExpiresAtMs) return deny;
-        return allow;
+        // Internal binding, never sent to the app or logged. A second
+        // successful decision alone cannot establish the same resource version.
+        return Object.freeze({...allow,binding:Object.freeze({
+          actor:key(actor),session:sessionKey(actor),root:own.root,
+          actorAssociationVersion:own.version,peer:peerKey,
+          peerAssociationVersion:peerLink.version,grantVersion,resourceVersion,
+          grantExpiresAtMs,source,kind,resourceId
+        })});
       });
     } catch { return deny; }
   }
-  return Object.freeze({authorize});
+  // Preserve the narrow decision API for synthetic callers that do not read
+  // data. Only the trusted read bridge may consume inspectReadBinding.
+  function authorize(scope) {
+    return inspectReadBinding(scope).allowed === true ? allow : deny;
+  }
+  return Object.freeze({authorize,inspectReadBinding});
 }
 module.exports = Object.freeze({createSyntheticResourceAuthorizer});
