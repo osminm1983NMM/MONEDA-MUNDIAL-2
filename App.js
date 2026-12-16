@@ -14,6 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createOperationJournal, matchesProcessedStatus } from './operation-journal';
+import { availableWalletCents, validateAccountProjection } from './account-projection';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -117,11 +118,13 @@ export default function App() {
   const transferIntentRef = useRef(null);
   const accountActorRef = useRef(null);
   const accountReadVersionRef = useRef(0);
+  const verifiedProjectionRef = useRef(null);
   const financialSessionEpochRef = useRef(0);
   const financialTasksRef = useRef({swap: null, pickup: null, transfer: null});
   const userId = session?.user?.id;
 
   function clearAccountSnapshot() {
+    verifiedProjectionRef.current = null;
     setWallet(null);
     setOperations([]);
     setAdminRole(null);
@@ -249,7 +252,7 @@ export default function App() {
     try {
       const [w, h, a] = await Promise.all([
         supabase.from('mwd_wallets')
-          .select('user_id,account_code,balance_cents')
+          .select('user_id,account_code,balance_cents,reserved_cents')
           .eq('user_id', id).single(),
         supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
@@ -266,21 +269,19 @@ export default function App() {
       if (currentSession.error || currentSession.data?.session?.user?.id !== id) {
         throw new Error('No se pudo verificar la sesión actual.');
       }
-      if (w.data?.user_id !== id || !Array.isArray(h.data) ||
-          h.data.some(operation => !operation ||
-            (operation.source_user_id !== id && operation.destination_user_id !== id)) ||
-          (a.data && a.data.user_id !== id)) {
-        throw new Error('No se pudo verificar la identidad de los datos de la cuenta.');
-      }
-      setWallet(w.data);
-      setOperations(h.data);
-      setAdminRole(a.data?.role || null);
-      setSyncNotice('Saldo e historial actualizados correctamente.');
+      const projection = validateAccountProjection(id, w.data, h.data, a.data);
+      verifiedProjectionRef.current = {actor: id, version, wallet: projection.wallet};
+      setWallet(projection.wallet);
+      setOperations(projection.history);
+      setAdminRole(projection.role);
+      setSyncNotice('Saldo e historial consultados. No constituye una conciliación contable completa.');
+      return true;
     } catch (error) {
       if (!isCurrentAccountRead(id, version)) return;
       clearAccountSnapshot();
       setSyncNotice('Saldo no verificado. Actualiza saldo e historial antes de operar.');
-      message('Sincronización', error?.message || 'No se pudo consultar Supabase.');
+      message('Sincronización', 'No se pudo verificar el saldo o historial de la cuenta.');
+      return false;
     } finally {
       if (isCurrentAccountRead(id, version)) setSyncing(false);
     }
@@ -411,7 +412,11 @@ export default function App() {
       if (!isFinancialTaskCurrent(ticket)) return;
       if (beforeSend.error || beforeSend.data?.session?.user?.id !== scope.actor)
         throw Error('JOURNAL_SESSION_CHANGED');
-      if (!retry && accountReadVersionRef.current !== intent.readVersion)
+      if (!retry && (accountReadVersionRef.current !== intent.readVersion ||
+          verifiedProjectionRef.current?.actor !== scope.actor ||
+          verifiedProjectionRef.current?.version !== intent.readVersion ||
+          availableWalletCents(verifiedProjectionRef.current?.wallet) === null ||
+          intent.operation.cents > availableWalletCents(verifiedProjectionRef.current?.wallet)))
         throw Error('ACCOUNT_CHANGED_BEFORE_SUBMISSION');
       clearAccountSnapshot();
       accountReadVersionRef.current += 1;
@@ -440,9 +445,11 @@ export default function App() {
       setAmount('');
       setRecipientCode('');
       setScreen('Inicio');
-      await refreshAccount(scope.actor);
+      const refreshed = await refreshAccount(scope.actor);
       if (!isFinancialTaskCurrent(ticket)) return;
-      message('Operación ficticia confirmada', 'El servidor informó que la solicitud fue procesada.');
+      message('Operación ficticia confirmada', refreshed === true
+        ? 'El servidor confirmó la solicitud y se consultaron saldo e historial.'
+        : 'El servidor confirmó la solicitud. El saldo y el historial todavía requieren actualización.');
     } catch (error) {
       if (!isFinancialTaskCurrent(ticket)) return;
       journalReadyRef.current = false;
@@ -470,10 +477,13 @@ export default function App() {
     const cents = amountToCents(amount);
     if (cents === null)
       return message('Cantidad inválida', 'Introduce un importe positivo, máximo 1,000,000 MWD y dos decimales.');
-    if (!wallet || wallet.user_id !== scope.actor || !Number.isSafeInteger(wallet.balance_cents))
+    const verified = verifiedProjectionRef.current;
+    const available = availableWalletCents(verified?.wallet);
+    if (!verified || verified.actor !== scope.actor || verified.version !== accountReadVersionRef.current ||
+        verified.wallet !== wallet || available === null)
       return message('Saldo no verificado', 'Primero actualiza tu saldo e historial.');
-    if (cents > wallet.balance_cents)
-      return message('Saldo insuficiente', 'No tienes suficientes MWD ficticios.');
+    if (cents > available)
+      return message('Saldo disponible insuficiente', 'El saldo reservado no está disponible para transferencias.');
     const code = type === 'transfer' ? recipientCode.trim().toUpperCase() : '';
     if (type === 'transfer') {
       if (!/^MWD-[A-F0-9]{16}$/.test(code))
@@ -703,8 +713,12 @@ export default function App() {
               <View style={styles.card}>
                 <Text style={styles.muted}>TU CUENTA PERSONAL DE PRUEBA</Text>
                 <Text style={styles.small}>{session.user.email}</Text>
-                <Text style={styles.balance}>{wallet ? formatMWD(wallet.balance_cents) : '...'} MWD</Text>
-                <Text style={styles.muted}>Saldo ficticio en Supabase</Text>
+                <Text style={styles.balance}>{availableWalletCents(wallet) !== null ? formatMWD(availableWalletCents(wallet)) : '—'} MWD</Text>
+                <Text style={styles.muted}>Saldo disponible ficticio</Text>
+                {wallet && <>
+                  <Text style={styles.small}>Total: {formatMWD(wallet.balance_cents)} MWD</Text>
+                  <Text style={styles.small}>Reservado: {formatMWD(wallet.reserved_cents)} MWD</Text>
+                </>}
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
               {!journalReady && <View style={styles.card}>
@@ -810,7 +824,7 @@ export default function App() {
 
             {screen === 'Historial' && <>
               <Text style={styles.heading}>Mis últimos movimientos</Text>
-              {operations.length === 0 && <Text style={styles.muted}>Todavía no hay movimientos en línea.</Text>}
+              {!wallet ? <Text style={styles.muted}>Historial no verificado. Actualiza tu cuenta.</Text> : operations.length === 0 && <Text style={styles.muted}>No se encontraron movimientos en esta consulta.</Text>}
               {operations.map(op => {
                 const sent = op.kind === 'contribution' || op.source_user_id === userId;
                 const label = op.kind === 'contribution' ? 'Aportación ficticia' :
