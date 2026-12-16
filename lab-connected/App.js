@@ -1,7 +1,7 @@
 // Connected LAB rehearsal entry. No production endpoints, stored credentials,
 // or financial mutations. The checked-in configuration is deliberately disabled.
 import 'react-native-get-random-values';
-import React,{useState,useCallback,useLayoutEffect,useRef} from 'react';
+import React,{useState,useCallback,useLayoutEffect} from 'react';
 import * as Native from 'react-native';
 import {fetch as expoFetch} from 'expo/fetch';
 import {createSyntheticNativeTransport} from '../financial-sandbox/mobile/identity-financial-native-transport.draft.cjs';
@@ -9,6 +9,7 @@ import {createSyntheticFinancialHttpsClient} from '../financial-sandbox/mobile/i
 import {createSyntheticFinancialAsyncHost} from '../financial-sandbox/mobile/identity-financial-async-host.draft.cjs';
 import {createSyntheticFinancialAsyncScreen} from '../financial-sandbox/mobile/identity-financial-async-screen.draft.cjs';
 import config from './lab-config.json';
+import {createEntryGate} from './session-entry.cjs';
 const {SafeAreaView,ScrollView,Text,TextInput,Button,AppState}=Native;
 const Screen=createSyntheticFinancialAsyncScreen({React,Native,environment:'synthetic'});
 function requestId(){
@@ -29,24 +30,25 @@ function createHost(){
 export default function App(){
  const [host]=useState(createHost);
  const [token,setToken]=useState(''),[session,setSession]=useState(null);
- // Synchronous entry guards: React state is a render snapshot, not a lock.
- const draft=useRef(''),opening=useRef(false);
- const end=useCallback(()=>{draft.current='';opening.current=false;setToken('');setSession(null);},[]);
- const changeToken=useCallback(value=>{
-  if(opening.current||AppState.currentState!=='active'||typeof value!=='string'||value.length>72)return;
-  draft.current=value;setToken(value);
- },[]);
+ // Each rendered form captures an epoch; delayed native events from
+ // a previous form cannot enter credentials after closure or background.
+ const [gate]=useState(()=>createEntryGate({isActive:()=>AppState.currentState==='active',clock:Date.now}));
+ const [epoch,setEpoch]=useState(()=>gate.epoch());
+ const end=useCallback(()=>{setEpoch(gate.reset());setToken('');setSession(null);},[gate]);
  useLayoutEffect(()=>{
+  setEpoch(gate.epoch());
   const sub=AppState.addEventListener('change',s=>{if(s!=='active'){host?.closeLocal();end();}});
-  return()=>{sub.remove();draft.current='';opening.current=false;host?.closeLocal();};
- },[host,end]);
- function start(){
-  const credential=draft.current;
-  if(!host||opening.current||AppState.currentState!=='active'||!/^fixture-[a-f0-9]{64}$/.test(credential))return;
-  opening.current=true;draft.current='';
-  // A local display lifetime is not server authentication. Every request
-  // must be independently authorized; server expiry may occur earlier.
-  setSession(Object.freeze({token:credential,expiresAtMs:Date.now()+60000}));setToken('');
+  return()=>{sub.remove();gate.reset();host?.closeLocal();};
+ },[host,end,gate]);
+ function changeToken(value,source){
+  if(host&&gate.edit(value,source))setToken(value);
+ }
+ function start(source){
+  if(!host)return;
+  const next=gate.open(source);
+  if(!next)return;
+  // Local display lifetime is not server authentication.
+  setSession(next);setToken('');
  }
  return <SafeAreaView style={{flex:1,backgroundColor:'#fff'}}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:12}}>
@@ -55,10 +57,10 @@ export default function App(){
    {!host?<Text accessibilityRole="alert">Conexión desactivada: falta una configuración de laboratorio aprobada.</Text>:<>
     {!session&&<>
      <Text>Credencial temporal de laboratorio emitida por el operador</Text>
-     <TextInput value={token} onChangeText={changeToken} secureTextEntry autoCorrect={false} autoCapitalize="none"
+     <TextInput value={token} onChangeText={value=>changeToken(value,epoch)} secureTextEntry autoCorrect={false} autoCapitalize="none"
       autoComplete="off" importantForAutofill="no"
       maxLength={72} placeholder="Credencial de prueba" accessibilityLabel="Credencial temporal" style={{borderWidth:1,padding:12}}/>
-     <Button title="Abrir sesión de prueba" disabled={!/^fixture-[a-f0-9]{64}$/.test(token)} onPress={start}/>
+     <Button title="Abrir sesión de prueba" disabled={!/^fixture-[a-f0-9]{64}$/.test(token)} onPress={()=>start(epoch)}/>
     </>}
     <Screen host={host} session={session} onSessionEnd={end}/>
    </>}
