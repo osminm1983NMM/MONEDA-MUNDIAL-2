@@ -110,6 +110,8 @@ export default function App() {
   const pendingRef = useRef(null);
   const accountActorRef = useRef(null);
   const accountReadVersionRef = useRef(0);
+  const financialSessionEpochRef = useRef(0);
+  const financialTasksRef = useRef({swap: null, pickup: null});
   const userId = session?.user?.id;
 
   function clearAccountSnapshot() {
@@ -120,6 +122,40 @@ export default function App() {
 
   function isCurrentAccountRead(id, version) {
     return !!id && accountActorRef.current === id && accountReadVersionRef.current === version;
+  }
+
+  // Fence mobile projections only; this does not cancel an RPC already sent.
+  function captureFinancialSession() {
+    if (!userId || accountActorRef.current !== userId) return null;
+    return {actor: userId, epoch: financialSessionEpochRef.current};
+  }
+
+  function isFinancialSessionCurrent(scope) {
+    return !!scope && accountActorRef.current === scope.actor &&
+      financialSessionEpochRef.current === scope.epoch;
+  }
+
+  function beginFinancialTask(group, scope = captureFinancialSession()) {
+    if (!isFinancialSessionCurrent(scope) || financialTasksRef.current[group]) return null;
+    const ticket = {scope, group};
+    financialTasksRef.current[group] = ticket;
+    return ticket;
+  }
+
+  function isFinancialTaskCurrent(ticket) {
+    return !!ticket && isFinancialSessionCurrent(ticket.scope) &&
+      financialTasksRef.current[ticket.group] === ticket;
+  }
+
+  function finishFinancialTask(ticket, setTaskBusy) {
+    if (!isFinancialTaskCurrent(ticket)) return;
+    financialTasksRef.current[ticket.group] = null;
+    setTaskBusy(false);
+  }
+
+  function invalidateFinancialSession() {
+    financialSessionEpochRef.current += 1;
+    financialTasksRef.current = {swap: null, pickup: null};
   }
 
   useEffect(() => {
@@ -134,10 +170,18 @@ export default function App() {
         clearAccountSnapshot();
         setSyncing(false);
         setSyncNotice('');
+        invalidateFinancialSession();
         setSwapWallet(null);
         setSwapQuote(null);
+        setSwapAmount('');
+        setSwapFrom('COIN');
+        setSwapBusy(false);
         setPickupOrders([]);
         setPickupResult(null);
+        setPickupAmount('');
+        setPickupBusy(false);
+        setPickupOrdersBusy(false);
+        setPickupCancelBusy(false);
       }
       setSession(nextSession);
     }
@@ -163,6 +207,7 @@ export default function App() {
       active = false;
       accountActorRef.current = null;
       accountReadVersionRef.current += 1;
+      invalidateFinancialSession();
       subscription.unsubscribe();
     };
   }, []);
@@ -325,15 +370,22 @@ export default function App() {
   const microDisplay = value => (Number(value || 0) / 1000000).toFixed(6);
 
   async function loadSwapWallet() {
+    const ticket = beginFinancialTask('swap');
+    if (!ticket) return;
     setSwapBusy(true);
+    setSwapWallet(null);
+    setSwapQuote(null);
     try {
       const { data, error } = await supabase.rpc('mwd_conversion_wallet_demo');
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
+      if (!data) throw new Error('Billetera no verificada.');
       setSwapWallet(data);
     } catch (error) {
+      if (!isFinancialTaskCurrent(ticket)) return;
       message('Monedas de prueba', error.message || 'No se pudo cargar la billetera.');
     } finally {
-      setSwapBusy(false);
+      finishFinancialTask(ticket, setSwapBusy);
     }
   }
 
@@ -347,46 +399,57 @@ export default function App() {
     if (!Number.isSafeInteger(micro) || micro < 1000000 || micro > 10000000000) {
       return message('Cantidad inválida', 'Introduce entre 1 y 10,000 unidades de prueba.');
     }
+    const ticket = beginFinancialTask('swap');
+    if (!ticket) return;
     setSwapBusy(true);
     setSwapQuote(null);
     try {
       const { data, error } = await supabase.rpc('mwd_conversion_quote_demo', {
         p_from_asset: swapFrom, p_amount_micro: micro, p_client_request_id: uniqueRequestId(),
       });
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
       setSwapQuote(data);
     } catch (error) {
+      if (!isFinancialTaskCurrent(ticket)) return;
       message('Cotización', error.message || 'No se pudo cotizar.');
     } finally {
-      setSwapBusy(false);
+      finishFinancialTask(ticket, setSwapBusy);
     }
   }
 
-  async function confirmSwap() {
-    if (!swapQuote?.quoteId || swapBusy) return;
+  async function confirmSwap(scope) {
+    if (!isFinancialSessionCurrent(scope) || !swapQuote?.quoteId || swapBusy) return;
     const quote = swapQuote;
     if (new Date(quote.expiresAt).getTime() <= Date.now()) {
       setSwapQuote(null);
       return message('Cotización vencida', 'Solicita una cotización nueva.');
     }
+    const ticket = beginFinancialTask('swap', scope);
+    if (!ticket) return;
     setSwapBusy(true);
     try {
       const { data, error } = await supabase.rpc('mwd_conversion_confirm_demo', {
         p_quote_id: quote.quoteId,
       });
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
       if (!['ok', 'already_processed'].includes(data?.status)) throw new Error('Confirmación no reconocida.');
       setSwapQuote(null);
       setSwapAmount('');
+      setSwapWallet(null);
       const walletResponse = await supabase.rpc('mwd_conversion_wallet_demo');
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (walletResponse.error) throw walletResponse.error;
       setSwapWallet(walletResponse.data);
       message('Conversión ficticia', 'Operación registrada correctamente.');
     } catch (error) {
-      message('Conversión no confirmada', (error.message || 'Error desconocido') +
+      if (!isFinancialTaskCurrent(ticket)) return;
+      setSwapWallet(null);
+      message('Consulta de conversión pendiente', (error.message || 'Error desconocido') +
         '\\nConsulta los saldos antes de intentar otra conversión.');
     } finally {
-      setSwapBusy(false);
+      finishFinancialTask(ticket, setSwapBusy);
     }
   }
 
@@ -396,51 +459,71 @@ export default function App() {
     if (cents === null || cents < 100 || cents > 100000) {
       return message('Monto inválido', 'Usa entre 1.00 y 1000.00 MWD ficticios.');
     }
-    const requestId = uniqueRequestId();
+    const ticket = beginFinancialTask('pickup');
+    if (!ticket) return;
     setPickupBusy(true);
     setPickupResult(null);
     try {
+      const requestId = uniqueRequestId();
       const { data, error } = await supabase.rpc('mwd_pickup_create_demo', {
         p_destination_country: 'HN', p_amount_cents: cents, p_request_id: requestId,
       });
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
       if (!['created', 'already_created'].includes(data?.status)) throw new Error('Respuesta inesperada.');
       setPickupResult(data);
       setPickupAmount('');
     } catch (error) {
-      message('Orden ficticia no creada', error.message || 'Error desconocido');
+      if (!isFinancialTaskCurrent(ticket)) return;
+      message('Orden ficticia no confirmada', error.message || 'Consulta las órdenes antes de reintentar.');
     } finally {
-      setPickupBusy(false);
+      finishFinancialTask(ticket, setPickupBusy);
     }
   }
 
   async function loadPickupOrders() {
+    const ticket = beginFinancialTask('pickup');
+    if (!ticket) return;
     setPickupOrdersBusy(true);
+    setPickupOrders([]);
     try {
       const { data, error } = await supabase.rpc('mwd_pickup_my_orders_demo');
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
       if (!Array.isArray(data)) throw new Error('Respuesta de órdenes no reconocida.');
       setPickupOrders(data);
     } catch (error) {
+      if (!isFinancialTaskCurrent(ticket)) return;
       message('No se pudieron consultar las órdenes', error.message || 'Error desconocido');
     } finally {
-      setPickupOrdersBusy(false);
+      finishFinancialTask(ticket, setPickupOrdersBusy);
     }
   }
 
-  async function cancelDemoPickup(orderId) {
-    if (pickupCancelBusy) return;
+  async function cancelDemoPickup(orderId, scope) {
+    if (pickupCancelBusy || !isFinancialSessionCurrent(scope)) return;
+    const ticket = beginFinancialTask('pickup', scope);
+    if (!ticket) return;
     setPickupCancelBusy(true);
     try {
       const { data, error } = await supabase.rpc('mwd_pickup_cancel_demo', { p_order_id: orderId });
+      if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
       if (!['cancelled', 'already_cancelled'].includes(data?.status)) throw new Error('Respuesta de cancelación no reconocida.');
       message('Orden ficticia', data.status === 'cancelled' ? 'Orden cancelada correctamente.' : 'La orden ya estaba cancelada.');
-      await loadPickupOrders();
+      setPickupOrders([]);
+      const orders = await supabase.rpc('mwd_pickup_my_orders_demo');
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (orders.error || !Array.isArray(orders.data)) {
+        throw new Error('Consulta las órdenes para verificar el estado actualizado.');
+      }
+      setPickupOrders(orders.data);
     } catch (error) {
-      message('No se pudo cancelar', error.message || 'Error desconocido');
+      if (!isFinancialTaskCurrent(ticket)) return;
+      setPickupOrders([]);
+      message('Estado de cancelación pendiente de consulta', error.message || 'Error desconocido');
     } finally {
-      setPickupCancelBusy(false);
+      finishFinancialTask(ticket, setPickupCancelBusy);
     }
   }
 
@@ -515,9 +598,13 @@ export default function App() {
                   <Text selectable style={styles.muted}>Referencia: {order.orderId}</Text>
                   {order.status === 'pending' && <Btn title={pickupCancelBusy ? 'Procesando...' : 'Cancelar esta orden'}
                     secondary disabled={pickupCancelBusy || pickupOrdersBusy}
-                    onPress={() => confirmAction('Cancelar orden ficticia',
-                      'Esta acción cancelará la orden seleccionada. No afecta dinero real.',
-                      () => cancelDemoPickup(order.orderId))} />}
+                    onPress={() => {
+                      const scope = captureFinancialSession();
+                      if (!scope) return;
+                      confirmAction('Cancelar orden ficticia',
+                        'Esta acción cancelará la orden seleccionada. No afecta dinero real.',
+                        () => cancelDemoPickup(order.orderId, scope));
+                    }} />}
                 </View>
               ))}
             </View>}
@@ -599,7 +686,7 @@ export default function App() {
                 }} />
               <TextInput style={styles.input} placeholder="Cantidad (mínimo 1)"
                 keyboardType="decimal-pad" placeholderTextColor="#9fb1c8"
-                value={swapAmount} onChangeText={value => { setSwapAmount(value); setSwapQuote(null); }} />
+                value={swapAmount} editable={!swapBusy} onChangeText={value => { setSwapAmount(value); setSwapQuote(null); }} />
               <Btn title={swapBusy ? 'Procesando...' : 'Solicitar cotización ficticia'}
                 disabled={swapBusy || !swapWallet} onPress={requestSwapQuote} />
               {swapQuote && <View>
@@ -607,8 +694,13 @@ export default function App() {
                 <Text style={styles.muted}>Comisión: {microDisplay(swapQuote.feeOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
                 <Text style={styles.muted}>Cotización válida hasta: {new Date(swapQuote.expiresAt).toLocaleTimeString()}</Text>
                 <Btn title="Confirmar conversión ficticia" disabled={swapBusy}
-                  onPress={() => confirmAction('Confirmar conversión ficticia',
-                    'Esta operación modificará únicamente los saldos de prueba.', confirmSwap)} />
+                  onPress={() => {
+                    const scope = captureFinancialSession();
+                    if (!scope) return;
+                    confirmAction('Confirmar conversión ficticia',
+                      'Esta operación modificará únicamente los saldos de prueba.',
+                      () => confirmSwap(scope));
+                  }} />
               </View>}
             </View>}
 
