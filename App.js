@@ -12,6 +12,8 @@ import {
   StyleSheet, Alert, Platform, StatusBar, ActivityIndicator
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
+import { createOperationJournal, matchesProcessedStatus } from './operation-journal';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -27,6 +29,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   },
 });
 
+const operationJournal = createOperationJournal(SecureStore, AsyncStorage);
 const LIMIT_CENTS = 100000000; // 1 millón de MWD por operación ficticia
 const formatMWD = cents => (Number(cents || 0) / 100).toFixed(2);
 
@@ -107,8 +110,9 @@ export default function App() {
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [pendingOperation, setPendingOperation] = useState(null);
-  // Memory-only recovery journal. Do not store recipient details in plaintext
-  // AsyncStorage or discard an uncertain request when navigating.
+  const [journalReady, setJournalReady] = useState(false);
+  const [journalError, setJournalError] = useState('');
+  const journalReadyRef = useRef(false);
   const pendingOperationsRef = useRef(new Map());
   const transferIntentRef = useRef(null);
   const accountActorRef = useRef(null);
@@ -189,7 +193,10 @@ export default function App() {
         setBusy(false);
         setAmount('');
         setRecipientCode('');
-        setPendingOperation(nextActor ? pendingOperationsRef.current.get(nextActor) || null : null);
+        journalReadyRef.current = false;
+        setJournalReady(false);
+        setJournalError('');
+        setPendingOperation(null);
       }
       setSession(nextSession);
     }
@@ -230,6 +237,7 @@ export default function App() {
       return;
     }
     refreshAccount(userId);
+    recoverOperationJournal();
   }, [userId]);
 
   async function refreshAccount(id = userId) {
@@ -303,6 +311,45 @@ export default function App() {
     }
   }
 
+  async function recoverOperationJournal() {
+    const scope = captureFinancialSession();
+    const ticket = beginFinancialTask('transfer', scope);
+    if (!ticket) return;
+    journalReadyRef.current = false;
+    setJournalReady(false);
+    setJournalError('');
+    setBusy(true);
+    try {
+      const record = await operationJournal.read(scope.actor);
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (record) pendingOperationsRef.current.set(scope.actor, record);
+      else pendingOperationsRef.current.delete(scope.actor);
+      setPendingOperation(record);
+      if (record) {
+        const result = await supabase.rpc('mwd_operation_status_demo', {p_request_id: record.id});
+        if (!isFinancialTaskCurrent(ticket)) return;
+        if (result.error) throw result.error;
+        if (matchesProcessedStatus(record, result.data)) {
+          await operationJournal.clearConfirmed(scope.actor, record, result.data);
+          if (!isFinancialTaskCurrent(ticket)) return;
+          pendingOperationsRef.current.delete(scope.actor);
+          setPendingOperation(null);
+          await refreshAccount(scope.actor);
+          if (!isFinancialTaskCurrent(ticket)) return;
+        } else if (result.data?.status !== 'unconfirmed') {
+          throw Error('JOURNAL_STATUS_NOT_VERIFIED');
+        }
+      }
+      journalReadyRef.current = true;
+      setJournalReady(true);
+    } catch (_) {
+      if (!isFinancialTaskCurrent(ticket)) return;
+      setJournalError('No se pudo verificar el registro seguro o el estado del servidor. No se permiten nuevas transferencias ni reintentos hasta revisarlo.');
+    } finally {
+      finishFinancialTask(ticket, setBusy);
+    }
+  }
+
   function changeAmount(value) {
     transferIntentRef.current = null;
     setAmount(value);
@@ -314,7 +361,7 @@ export default function App() {
 
   async function executeOperation(intent, retry = false) {
     const scope = intent?.scope;
-    if (!isFinancialSessionCurrent(scope)) return;
+    if (!isFinancialSessionCurrent(scope) || !journalReadyRef.current) return;
     if (!retry && (transferIntentRef.current !== intent ||
         accountReadVersionRef.current !== intent.readVersion)) return;
     const existing = pendingOperationsRef.current.get(scope.actor);
@@ -332,10 +379,43 @@ export default function App() {
       if (!retry && accountReadVersionRef.current !== intent.readVersion)
         throw new Error('El saldo cambió. Revisa los datos y confirma nuevamente.');
       if (!operation) {
-        operation = Object.freeze({...intent.operation, id: uniqueRequestId()});
+        const draft = Object.freeze({...intent.operation, id: uniqueRequestId()});
+        // Persist and read back before the first possible mutation.
+        operation = await operationJournal.save(scope.actor, draft);
+        if (!isFinancialTaskCurrent(ticket)) return;
         pendingOperationsRef.current.set(scope.actor, operation);
         setPendingOperation(operation);
+        if (accountReadVersionRef.current !== intent.readVersion)
+          throw Error('ACCOUNT_CHANGED_BEFORE_SUBMISSION');
+      } else {
+        const saved = await operationJournal.read(scope.actor);
+        if (!isFinancialTaskCurrent(ticket)) return;
+        if (!saved || saved.id !== operation.id || saved.type !== operation.type ||
+            saved.cents !== operation.cents || saved.code !== operation.code)
+          throw Error('JOURNAL_CONFLICT');
+        const prior = await supabase.rpc('mwd_operation_status_demo', {p_request_id: operation.id});
+        if (!isFinancialTaskCurrent(ticket)) return;
+        if (prior.error) throw prior.error;
+        if (matchesProcessedStatus(operation, prior.data)) {
+          await operationJournal.clearConfirmed(scope.actor, operation, prior.data);
+          if (!isFinancialTaskCurrent(ticket)) return;
+          pendingOperationsRef.current.delete(scope.actor);
+          setPendingOperation(null);
+          await refreshAccount(scope.actor);
+          if (isFinancialTaskCurrent(ticket)) message('Operación ya confirmada', 'No se envió una segunda transferencia.');
+          return;
+        }
+        if (prior.data?.status !== 'unconfirmed') throw Error('JOURNAL_STATUS_NOT_VERIFIED');
       }
+      const beforeSend = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (beforeSend.error || beforeSend.data?.session?.user?.id !== scope.actor)
+        throw Error('JOURNAL_SESSION_CHANGED');
+      if (!retry && accountReadVersionRef.current !== intent.readVersion)
+        throw Error('ACCOUNT_CHANGED_BEFORE_SUBMISSION');
+      clearAccountSnapshot();
+      accountReadVersionRef.current += 1;
+      setSyncing(false);
       const {type, cents, code, id} = operation;
       const response = type === 'transfer'
         ? await supabase.rpc('mwd_transfer_demo', {
@@ -348,6 +428,13 @@ export default function App() {
       if (response.error) throw response.error;
       if (!['ok', 'already_processed'].includes(response.data?.status))
         throw new Error('La operación no pudo ser confirmada.');
+      // A successful mutation response is not enough to erase the record.
+      const confirmed = await supabase.rpc('mwd_operation_status_demo', {p_request_id: id});
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (confirmed.error || !matchesProcessedStatus(operation, confirmed.data))
+        throw Error('JOURNAL_STATUS_NOT_VERIFIED');
+      await operationJournal.clearConfirmed(scope.actor, operation, confirmed.data);
+      if (!isFinancialTaskCurrent(ticket)) return;
       pendingOperationsRef.current.delete(scope.actor);
       setPendingOperation(null);
       setAmount('');
@@ -358,6 +445,9 @@ export default function App() {
       message('Operación ficticia confirmada', 'El servidor informó que la solicitud fue procesada.');
     } catch (error) {
       if (!isFinancialTaskCurrent(ticket)) return;
+      journalReadyRef.current = false;
+      setJournalReady(false);
+      setJournalError('Revisa el registro seguro antes de iniciar o reintentar una operación.');
       if (operation) {
         clearAccountSnapshot();
         accountReadVersionRef.current += 1;
@@ -374,7 +464,7 @@ export default function App() {
 
   function prepareOperation(type) {
     const scope = captureFinancialSession();
-    if (!scope || financialTasksRef.current.transfer) return;
+    if (!scope || financialTasksRef.current.transfer || !journalReadyRef.current) return;
     if (pendingOperationsRef.current.has(scope.actor))
       return message('Solicitud pendiente', 'Resuelve primero la operación pendiente desde Inicio.');
     const cents = amountToCents(amount);
@@ -401,7 +491,7 @@ export default function App() {
 
   function retryPendingOperation() {
     const scope = captureFinancialSession();
-    if (!scope || financialTasksRef.current.transfer) return;
+    if (!scope || financialTasksRef.current.transfer || !journalReadyRef.current) return;
     const operation = pendingOperationsRef.current.get(scope.actor);
     if (!operation || operation !== pendingOperation) return;
     const intent = {scope, operation};
@@ -617,17 +707,22 @@ export default function App() {
                 <Text style={styles.muted}>Saldo ficticio en Supabase</Text>
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
+              {!journalReady && <View style={styles.card}>
+                <Text style={styles.warning}>RECUPERACIÓN SEGURA PENDIENTE</Text>
+                <Text style={styles.muted}>{journalError || 'Verificando registro de operaciones.'}</Text>
+                <Btn title="Revisar registro seguro" secondary onPress={recoverOperationJournal} disabled={busy} />
+              </View>}
               {pendingOperation && <View style={styles.card}>
                 <Text style={styles.warning}>SOLICITUD PENDIENTE • NO CREAR OTRA</Text>
                 <Text style={styles.small}>Monto: {formatMWD(pendingOperation.cents)} MWD ficticios</Text>
                 <Text style={styles.small}>Tipo: {pendingOperation.type === 'transfer' ? 'Transferencia' : 'Aportación'}</Text>
                 {pendingOperation.type === 'transfer' && <Text style={styles.small}>Destino: {pendingOperation.code}</Text>}
                 <Text selectable style={styles.muted}>Referencia: {pendingOperation.id}</Text>
-                <Text style={styles.muted}>Esta referencia se conserva mientras la aplicación siga abierta. Revisa el historial antes de reintentar.</Text>
-                <Btn title="Reintentar misma solicitud" secondary onPress={retryPendingOperation} disabled={busy} />
+                <Text style={styles.muted}>La referencia se conserva en el registro seguro del dispositivo. Se consultará su estado antes de reintentar.</Text>
+                <Btn title="Reintentar misma solicitud" secondary onPress={retryPendingOperation} disabled={busy || !journalReady} />
               </View>}
-              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet || !!pendingOperation || busy} />
-              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet || !!pendingOperation || busy} />
+              <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet || !!pendingOperation || busy || !journalReady} />
+              <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet || !!pendingOperation || busy || !journalReady} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
               <Btn title="Mis retiros ficticios" secondary onPress={() => navigate("MisRetiros")} />
@@ -694,7 +789,7 @@ export default function App() {
               <TextInput style={styles.input} placeholder="Cantidad MWD" keyboardType="decimal-pad"
                 placeholderTextColor="#9fb1c8" value={amount} onChangeText={changeAmount} editable={!busy && !pendingOperation} />
               <Btn title={busy ? 'Procesando...' : 'Confirmar transferencia ficticia'}
-                onPress={() => prepareOperation('transfer')} disabled={busy || !!pendingOperation} />
+                onPress={() => prepareOperation('transfer')} disabled={busy || !!pendingOperation || !journalReady} />
             </View>}
 
             {screen === 'Aportar' && <View style={styles.card}>
@@ -703,7 +798,7 @@ export default function App() {
               <TextInput style={styles.input} placeholder="Cantidad MWD" keyboardType="decimal-pad"
                 placeholderTextColor="#9fb1c8" value={amount} onChangeText={changeAmount} editable={!busy && !pendingOperation} />
               <Btn title={busy ? 'Procesando...' : 'Confirmar aportación ficticia'}
-                onPress={() => prepareOperation('contribution')} disabled={busy || !!pendingOperation} />
+                onPress={() => prepareOperation('contribution')} disabled={busy || !!pendingOperation || !journalReady} />
             </View>}
 
             {screen === 'Cuenta' && <View style={styles.card}>
