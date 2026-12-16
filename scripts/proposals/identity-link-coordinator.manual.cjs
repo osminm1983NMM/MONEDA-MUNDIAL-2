@@ -76,6 +76,8 @@ function createSyntheticLinkCoordinator({clock, readSession, readConsent, maxAut
         consentRef:row.consentRef,now,initiatorActive:true,secondaryActive:true});
     } catch { return unavailable(); }
   }
-  return Object.freeze({prepareFixture,confirmFixture,counts:repo.counts});
+  // Internal fixture composition port; no client or network exposure.
+  return Object.freeze({prepareFixture,confirmFixture,counts:repo.counts,
+    lookupFixtureAssociation:repo.lookupFixtureAssociation});
 }
 module.exports = Object.freeze({createSyntheticLinkCoordinator});
