@@ -1,0 +1,53 @@
+name: Identity financial isolated validation
+on:
+  push:
+    branches:
+      - validation/identity-financial-20261216
+    paths:
+      - '.github/workflows/identity-financial-isolated-20261216.yml'
+      - 'scripts/proposals/identity-*.cjs'
+      - 'financial-sandbox/identity-financial-*.cjs'
+      - 'financial-sandbox/mobile/identity-financial-*.cjs'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    name: Isolated ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [financial, tls, android-mock]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify isolated revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_REF" = refs/heads/validation/identity-financial-20261216
+          git rev-parse HEAD
+          node --version
+      - name: Financial integration (synthetic)
+        if: matrix.suite == 'financial'
+        run: node scripts/proposals/identity-financial-integrated.manual.cjs
+      - name: TLS integration (loopback only)
+        if: matrix.suite == 'tls'
+        run: |
+          openssl version
+          node scripts/proposals/identity-financial-https-loopback.manual.cjs
+      - name: React screen with mocked native components
+        if: matrix.suite == 'android-mock'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deps="$(mktemp -d)"
+          trap 'rm -rf "$deps"' EXIT
+          npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund --save-exact react@19.1.0 react-test-renderer@19.1.0
+          NODE_PATH="$deps/node_modules" node scripts/proposals/identity-financial-android-screen.manual.cjs
