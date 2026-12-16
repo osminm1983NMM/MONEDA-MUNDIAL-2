@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [financial, tls, android-mock]
+        suite: [financial, tls, android-mock, end-to-end]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -42,6 +42,9 @@ jobs:
         run: |
           openssl version
           node scripts/proposals/identity-financial-https-loopback.manual.cjs
+      - name: End-to-end authorization over local verified TLS
+        if: matrix.suite == 'end-to-end'
+        run: node scripts/proposals/identity-financial-e2e.manual.cjs
       - name: React screen with mocked native components
         if: matrix.suite == 'android-mock'
         shell: bash
