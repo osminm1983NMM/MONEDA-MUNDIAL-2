@@ -27,6 +27,8 @@ function createSyntheticLinkCoordinator({trust, repository, evidenceAuthority, c
   const ttl = policy.intentTtlMs, proofAge = policy.proofMaxAgeMs, consentAge = policy.consentMaxAgeMs;
   const resolveProof = evidenceAuthority.resolveProof.bind(evidenceAuthority);
   const resolveConsent = evidenceAuthority.resolveConsent.bind(evidenceAuthority);
+  const resolveRevocation = typeof evidenceAuthority.resolveRevocation === 'function'
+    ? evidenceAuthority.resolveRevocation.bind(evidenceAuthority) : null;
   function now() { const v = clock(); requireFact(time(v)); return v; }
   function current(ctx, svc, purpose) {
     requireFact(service(svc));
@@ -171,8 +173,30 @@ function createSyntheticLinkCoordinator({trust, repository, evidenceAuthority, c
         });
       });
     }
-    // Revocation, enrollment and resource authorization require separate
-    // implementation. No resource access API is exported by this draft.
+    // No revocation is allowed without an independently authorized fixture
+    // handle bound to the current actor, session and exact association version.
+    revoke({context,source,revocationHandle} = {}) {
+      return guarded(() => {
+        const a = current(context,source,'revoke_link');
+        requireFact(resolveRevocation && opaque(revocationHandle));
+        return repository.transact(tx => {
+          const linked = tx.getAssociation(a);
+          requireFact(linked && positive(linked.version));
+          const t = now(), r = resolveRevocation(revocationHandle);
+          requireFact(r && r.accepted === true && r.recoveryApproved === true &&
+            r.actor === sessionKey(a) && r.root === linked.root &&
+            r.associationVersion === linked.version && fresh(r.issuedAtMs,t,consentAge));
+          const issuedAtMs = r.issuedAtMs;
+          recheck(context,a,'revoke_link',t);
+          const committedAt = now();
+          requireFact(committedAt >= t && committedAt < a.expiresAtMs &&
+            fresh(issuedAtMs,committedAt,consentAge));
+          return tx.revokeOwn({identity:a,expectedAssociationVersion:linked.version,
+            eventId:randomUUID(),nowMs:committedAt});
+        });
+      });
+    }
+    // No resource access or enrollment API is exported by this coordinator.
   });
 }
 module.exports = Object.freeze({createSyntheticLinkCoordinator});
