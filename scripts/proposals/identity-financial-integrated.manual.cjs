@@ -60,7 +60,7 @@ function run(){
     coinConversion:{coinRows:[row(a,{coinId:shared}),row(b,{coinId:id(15)})],
       conversionRows:[row(a,{quoteId:shared,direction:'digital_to_coin',state:'confirmed'}),
         row(a,{quoteId:id(16),direction:'coin_to_digital',state:'cancelled'})],
-      grants:[grant(a,{kind:'digital_coin',id:shared}),grant(a,{kind:'conversion',id:id(16)})]}});
+      grants:[grant(a,{kind:'digital_coin',id:shared,expiresAtMs:3000}),grant(a,{kind:'conversion',id:id(16)})]}});
   function check(name,fn){fn();count++;process.stdout.write('OK '+name+'\n');}
   const read=(p,action,extra={})=>runtime.read(p.handle,{action,...extra});
   const denied=v=>assert.deepEqual(v,{ok:false,code:'DENIED'});
@@ -131,8 +131,8 @@ function run(){
   check('12 expired session clears presentation and denies reads',()=>{
     const h=createSyntheticFinancialPresentationHost({environment:'synthetic',runtime,trust,clock,locale:'en'});
     assert.equal(h.replaceSession(a.handle).state,'idle');
-    assert.equal(h.read({action:'READ_BALANCE'}).state,'blocked');
-    now=3000;assert.equal(h.current().state,'closed');denied(read(a,'READ_BALANCE'));
+    assert.equal(h.read({action:'READ_COIN_BALANCE'}).state,'ready');
+    now=3000;assert.equal(h.current().state,'closed');denied(read(a,'READ_COIN_BALANCE'));
     h.dispose();
   });
   host.dispose();
