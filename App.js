@@ -207,7 +207,9 @@ function classifyRecovery(p,actorId,response){
 function validConfirmation(q,response){
  if(!validQuote(q)||!swapObject(response)||response.realPaymentsEnabled!==false||
  response.quoteId!==q.quoteId||!swapUuid(response.conversionId))return false;
- if(response.status==='already_processed')return true;
+ // The replay RPC currently returns only IDs and the sandbox flag.
+ // If amounts are present, reject contradictions rather than ignore them.
+ if(response.status==='already_processed')return swapAmountKeys.every(k=>!Object.hasOwn(response,k)||response[k]===q[k]);
  return response.status==='ok'&&swapAmountKeys.every(k=>response[k]===q[k]);
 }
 
@@ -1113,7 +1115,19 @@ export default function App() {
         if (!active()) return;
         if (result.error) throw result.error;
         if (!validConfirmation(quote,result.data)) throw new Error('Respuesta de confirmación no verificable.');
-        detail = 'Conversión ficticia registrada correctamente.';
+        if (result.data.status === 'already_processed') {
+          // A sparse replay acknowledgement alone is not enough to erase
+          // the durable reference. Reconcile the original amounts and ID.
+          const replay = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id:quote.quoteId});
+          if (!active()) return;
+          if (replay.error) throw replay.error;
+          const verified = classifyRecovery({userId:actorId,quote}, actorId, replay.data);
+          if (verified.action !== 'already_executed_refresh' || replay.data.conversionId !== result.data.conversionId)
+            throw new Error('La conversión previa no coincide con la referencia.');
+          detail = 'La conversión ya estaba registrada.';
+        } else {
+          detail = 'Conversión ficticia registrada correctamente.';
+        }
       }
       const cleared = await AsyncStorage.compareAndRemove(key, expectedSaved, active);
       if (!active()) return;
