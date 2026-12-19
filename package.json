@@ -6,7 +6,7 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "test:closure:isolated": "node --test scripts/proposals/demo-account-journal-closure.test.cjs scripts/proposals/demo-closure-journals.test.cjs"
+    "test:closure:isolated": "node --test scripts/proposals/demo-account-journal-closure.test.cjs scripts/proposals/demo-closure-journals.test.cjs scripts/proposals/demo-password-recovery.test.cjs"
   },
   "dependencies": {
     "expo": "~54.0.0",
