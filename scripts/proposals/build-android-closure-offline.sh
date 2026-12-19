@@ -21,6 +21,37 @@ if(c.android?.package!=='com.monedamundial.labclosure' ||
  !c.android.blockedPermissions?.includes('android.permission.INTERNET') ||
  c.extra?.eas?.projectId || c.extra?.mwdVariant!=='closure-local') throw Error('UNSAFE_CANDIDATE_CONFIG');
 NODE
+# Reuse the version-checked build-only adapter from the historical privacy APK workflow.
+node <<'NODE'
+const fs=require('node:fs'),path=require('node:path');
+const cli=path.join(process.cwd(),'node_modules/expo/node_modules/@expo/cli');
+const tar=path.join(process.cwd(),'node_modules/tar');
+if(JSON.parse(fs.readFileSync(path.join(cli,'package.json'),'utf8')).version!=='54.0.28'||JSON.parse(fs.readFileSync(path.join(tar,'package.json'),'utf8')).version!=='8.0.2')throw Error('UNREVIEWED_EXPO_OR_TAR_VERSION');
+const target=path.join(cli,'build/src/utils/npm.js');
+const source=fs.readFileSync(target,'utf8');
+const pattern=/^async function extractNpmTarballAsync\(stream, props\) \{[\s\S]*?^\}/gm;
+const matches=[...source.matchAll(pattern)];
+if(matches.length!==1||!['createEntryResolver','checksumAlgorithm','pipeline','extract','fileList','ensureDirectoryAsync'].every(x=>matches[0][0].includes(x)))throw Error('UNREVIEWED_EXPO_EXTRACTION_SOURCE');
+// Preserve checksum, entry renaming, filters, and default extraction protections.
+const replacement=`async function extractNpmTarballAsync(stream, props) {
+    const { cwd, strip, name, fileList = [], filter } = props;
+    await require('./dir').ensureDirectoryAsync(cwd);
+    const hash = require('node:crypto').createHash(props.checksumAlgorithm ?? 'md5');
+    async function* input() {
+        for await (const chunk of stream) {
+            hash.update(chunk);
+            yield chunk;
+        }
+    }
+    await require('tar').extract({
+        cwd, filter, onEntry: require('./createFileTransform').createEntryResolver(name),
+        strip: strip ?? 1, input: input()
+    }, fileList);
+    return hash.digest('hex');
+}`;
+fs.writeFileSync(target,source.replace(pattern,()=>replacement));
+console.log('Applied scoped build-only adapter for Expo 54.0.28 / tar 8.0.2');
+NODE
 npx --no-install expo prebuild --platform android --no-install
 (cd android && ./gradlew --no-daemon :app:assembleRelease)
 apk=android/app/build/outputs/apk/release/app-release.apk
