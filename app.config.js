@@ -16,8 +16,10 @@ module.exports = ({config}) => {
     name: 'Moneda Mundial LAB Cierre',
     slug: 'moneda-mundial-lab-cierre',
     scheme: 'com.monedamundial.labclosure',
-    android: {...config.android, package: 'com.monedamundial.labclosure',
-      blockedPermissions: [...new Set([...(config.android?.blockedPermissions || []), 'android.permission.INTERNET'])]},
+    android: {...config.android, package: 'com.monedamundial.labclosure', allowBackup: false,
+      blockedPermissions: [...new Set([...(config.android?.blockedPermissions || []),
+        'android.permission.INTERNET', 'android.permission.READ_EXTERNAL_STORAGE',
+        'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.SYSTEM_ALERT_WINDOW'])]},
     extra: {...extra, mwdVariant: 'closure-local'},
     plugins
   };
