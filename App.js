@@ -18,6 +18,7 @@ import { createOperationJournal, matchesProcessedStatus, matchesUnconfirmedStatu
 import { availableWalletCents, validateAccountProjection } from './account-projection';
 import { validQuote, validConfirmation, classifyRecovery } from './conversion-recovery-contract';
 import { createConversionJournal } from './conversion-journal';
+import { createPickupJournal, matchesPickup } from './pickup-journal';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -41,6 +42,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 
 const operationJournal = createOperationJournal(SecureStore, AsyncStorage);
 const conversionJournal = createConversionJournal(SecureStore, AsyncStorage);
+const pickupJournal = createPickupJournal(SecureStore, AsyncStorage);
 // Keep writes and terminal clearance disabled until server-side reconciliation
 // integrity, session enforcement and isolated acceptance are verified.
 const CONVERSION_RECOVERY_VERIFIED = false;
@@ -122,6 +124,8 @@ export default function App() {
   const [pickupAmount, setPickupAmount] = useState('');
   const [pickupBusy, setPickupBusy] = useState(false);
   const [pickupResult, setPickupResult] = useState(null);
+  const [pendingPickup, setPendingPickup] = useState(null);
+  const [pickupReferenceReady, setPickupReferenceReady] = useState(false);
   const [pickupOrders, setPickupOrders] = useState([]);
   const [pickupOrdersBusy, setPickupOrdersBusy] = useState(false);
   const [pickupCancelBusy, setPickupCancelBusy] = useState(false);
@@ -208,6 +212,8 @@ export default function App() {
         setSwapBusy(false);
         setPickupOrders([]);
         setPickupResult(null);
+        setPendingPickup(null);
+        setPickupReferenceReady(false);
         setPickupAmount('');
         setPickupBusy(false);
         setPickupOrdersBusy(false);
@@ -701,31 +707,88 @@ export default function App() {
     }
   }
 
-  async function createDemoPickup() {
-    if (pickupBusy) return;
-    const cents = amountToCents(pickupAmount);
-    if (cents === null || cents < 100 || cents > 100000) {
-      return message('Monto inválido', 'Usa entre 1.00 y 1000.00 MWD ficticios.');
-    }
+  async function inspectPickupReference() {
     const ticket = beginFinancialTask('pickup');
     if (!ticket) return;
     setPickupBusy(true);
+    setPickupReferenceReady(false);
+    try {
+      const pending = await pickupJournal.read(ticket.scope.actor);
+      if (!isFinancialTaskCurrent(ticket)) return;
+      setPendingPickup(pending);
+      if (pending) setPickupAmount(formatMWD(pending.cents));
+      setPickupReferenceReady(true);
+    } catch (_) {
+      if (isFinancialTaskCurrent(ticket))
+        message('Referencia no verificada', 'No se puede crear una orden hasta revisar el registro seguro.');
+    } finally {
+      finishFinancialTask(ticket,setPickupBusy);
+    }
+  }
+
+  function prepareDemoPickup() {
+    const scope = captureFinancialSession();
+    if (!scope || pickupBusy || !pickupReferenceReady) return;
+    const cents = pendingPickup ? pendingPickup.cents : amountToCents(pickupAmount);
+    if (cents === null || cents < 100 || cents > 100000)
+      return message('Monto inválido', 'Usa entre 1.00 y 1000.00 MWD ficticios.');
+    const expected = pendingPickup?.id || null;
+    confirmAction(expected ? 'Reintentar la misma orden' : 'Crear retiro ficticio',
+      formatMWD(cents) + ' MWD ficticios a Honduras. No se entrega dinero real.' +
+      (expected ? '\nReferencia original: ' + expected : ''),
+      () => createDemoPickup(scope,cents,expected));
+  }
+
+  async function createDemoPickup(scope,cents,expected) {
+    if (!isFinancialSessionCurrent(scope)) return;
+    const ticket = beginFinancialTask('pickup',scope);
+    if (!ticket) return;
+    setPickupBusy(true);
+    setPickupReferenceReady(false);
     setPickupResult(null);
     try {
-      const requestId = uniqueRequestId();
-      const { data, error } = await supabase.rpc('mwd_pickup_create_demo', {
-        p_destination_country: 'HN', p_amount_cents: cents, p_request_id: requestId,
+      let pending = await pickupJournal.read(scope.actor);
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if ((pending?.id || null) !== expected || (pending && pending.cents !== cents))
+        throw Error('PICKUP_INTENT_CHANGED');
+      if (!pending) pending = await pickupJournal.save(scope.actor,{
+        v:1,actor:scope.actor,id:uniqueRequestId(),cents,country:'HN'
+      });
+      if (!isFinancialTaskCurrent(ticket)) return;
+      setPendingPickup(pending);
+      setPickupAmount(formatMWD(pending.cents));
+      const before = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (before.error || before.data?.session?.user?.id !== scope.actor)
+        throw Error('PICKUP_SESSION_CHANGED');
+      const {data,error} = await supabase.rpc('mwd_pickup_create_demo',{
+        p_destination_country:pending.country,p_amount_cents:pending.cents,p_request_id:pending.id
       });
       if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
-      if (!['created', 'already_created'].includes(data?.status)) throw new Error('Respuesta inesperada.');
-      setPickupResult(data);
-      setPickupAmount('');
-    } catch (error) {
+      const orders = await supabase.rpc('mwd_pickup_my_orders_demo');
       if (!isFinancialTaskCurrent(ticket)) return;
-      message('Orden ficticia no confirmada', error.message || 'Consulta las órdenes antes de reintentar.');
+      if (orders.error || !matchesPickup(pending,data,orders.data))
+        throw Error('PICKUP_CONFIRMATION_UNVERIFIED');
+      const after = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (after.error || after.data?.session?.user?.id !== scope.actor)
+        throw Error('PICKUP_SESSION_CHANGED');
+      await pickupJournal.clearConfirmed(scope.actor,pending,data,orders.data);
+      if (!isFinancialTaskCurrent(ticket)) return;
+      setPendingPickup(null);
+      setPickupReferenceReady(true);
+      setPickupResult(data);
+      setPickupOrders(orders.data);
+      setPickupAmount('');
+      if (data.status === 'already_created' && !data.pickupCode)
+        message('Orden recuperada','La orden ya existe. No crees otra para recuperar el código de retiro.');
+    } catch (_) {
+      if (!isFinancialTaskCurrent(ticket)) return;
+      setPickupReferenceReady(false);
+      message('Retiro pendiente de revisión','Revisa el registro seguro. Si existe una referencia, se conservará para reintentar la misma orden.');
     } finally {
-      finishFinancialTask(ticket, setPickupBusy);
+      finishFinancialTask(ticket,setPickupBusy);
     }
   }
 
@@ -754,10 +817,15 @@ export default function App() {
     if (!ticket) return;
     setPickupCancelBusy(true);
     try {
+      const sessionCheck = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (sessionCheck.error || sessionCheck.data?.session?.user?.id !== scope.actor ||
+          !pickupOrders.some(order => order.orderId === orderId && order.status === 'pending'))
+        throw Error('Orden o sesión no verificable.');
       const { data, error } = await supabase.rpc('mwd_pickup_cancel_demo', { p_order_id: orderId });
       if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
-      if (!['cancelled', 'already_cancelled'].includes(data?.status)) throw new Error('Respuesta de cancelación no reconocida.');
+      if (!['cancelled', 'already_cancelled'].includes(data?.status) || data.orderId !== orderId) throw new Error('Respuesta de cancelación no reconocida.');
       message('Orden ficticia', data.status === 'cancelled' ? 'Orden cancelada correctamente.' : 'La orden ya estaba cancelada.');
       setPickupOrders([]);
       const orders = await supabase.rpc('mwd_pickup_my_orders_demo');
@@ -779,6 +847,7 @@ export default function App() {
     setScreen(to);
     if (to === 'Convertir') loadSwapWallet();
     if (to === 'MisRetiros') loadPickupOrders();
+    if (to === 'Retiros') inspectPickupReference();
     setAmount('');
     setRecipientCode('');
     transferIntentRef.current = null;
@@ -890,10 +959,13 @@ export default function App() {
               <Text style={styles.muted}>Monto de prueba: 1.00 a 1000.00 MWD</Text>
               <TextInput style={styles.input} placeholder="Ejemplo: 10.00"
                 placeholderTextColor="#9fb1c8" keyboardType="decimal-pad"
-                value={pickupAmount} onChangeText={setPickupAmount} editable={!pickupBusy} />
+                value={pickupAmount} onChangeText={setPickupAmount} editable={!pickupBusy && pickupReferenceReady && !pendingPickup} />
               <Text style={styles.muted}>Máximo 5 órdenes nuevas por hora por cuenta. Vigencia: 24 horas.</Text>
-              <Btn title={pickupBusy ? 'Creando...' : 'Crear orden ficticia'}
-                onPress={createDemoPickup} disabled={pickupBusy} />
+              <Btn title="Revisar registro seguro de retiros" secondary onPress={inspectPickupReference} disabled={pickupBusy} />
+              {pendingPickup && <Text selectable style={styles.warning}>Orden pendiente: {pendingPickup.id}</Text>}
+              {!pickupReferenceReady && <Text style={styles.muted}>Verifica el registro antes de continuar.</Text>}
+              <Btn title={pickupBusy ? 'Procesando...' : pendingPickup ? 'Reintentar misma orden' : 'Crear orden ficticia'}
+                onPress={prepareDemoPickup} disabled={pickupBusy || !pickupReferenceReady} />
               {!!pickupResult && <View>
                 <Text style={styles.heading}>{pickupResult.status === 'created' ? 'Orden creada' : 'Orden existente'}</Text>
                 <Text selectable style={styles.small}>Orden: {pickupResult.orderId}</Text>
