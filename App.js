@@ -984,13 +984,13 @@ export default function App() {
         </View> : authLoading ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
           <View style={styles.card}>
             <Text style={styles.heading}>Accede a Moneda Mundial</Text>
-            <Text style={styles.muted}>Crea una cuenta de prueba o inicia sesión.</Text>
+            <Text style={styles.muted}>{CLOSURE_OFFLINE ? 'Acceso deshabilitado. No introduzcas credenciales.' : 'Crea una cuenta de prueba o inicia sesión.'}</Text>
             <TextInput style={styles.input} placeholder="Correo electrónico"
               placeholderTextColor="#9fb1c8" keyboardType="email-address"
-              autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail} />
+              autoCapitalize="none" autoCorrect={false} editable={!CLOSURE_OFFLINE} value={email} onChangeText={setEmail} />
             <TextInput style={styles.input} placeholder="Contraseña (8 caracteres mínimo)"
               placeholderTextColor="#9fb1c8" autoCapitalize="none"
-              secureTextEntry value={password} onChangeText={setPassword} />
+              secureTextEntry editable={!CLOSURE_OFFLINE} value={password} onChangeText={setPassword} />
             <Btn title={authBusy ? 'Espera...' : 'Iniciar sesión'} onPress={() => authenticate('login')} disabled={authBusy || CLOSURE_OFFLINE} />
             <Btn title="Crear cuenta de prueba" secondary onPress={() => authenticate('register')} disabled={authBusy || CLOSURE_OFFLINE} />
             <Text style={styles.muted}>{CLOSURE_OFFLINE ? 'Este binario sirve para verificar arranque e instalación independiente. No introduzcas credenciales.' : 'Cada cuenta nueva recibe 10,000 MWD ficticios. Si Supabase solicita confirmar el correo, revisa tu bandeja de entrada.'}</Text>
