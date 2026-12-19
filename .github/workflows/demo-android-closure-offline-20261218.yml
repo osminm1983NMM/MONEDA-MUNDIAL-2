@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7f68c3a373be69710a1ec09d208552cbdd93339b
+          ref: e16aa241f89b2750e4ad19a3012c504842d01795
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git hash-object scripts/proposals/build-android-closure-offline.sh)" = 48a5856b502c2151553e922aa128c6442207063e
-          bash scripts/proposals/build-android-closure-offline.sh --compile-offline 7f68c3a373be69710a1ec09d208552cbdd93339b
+          bash scripts/proposals/build-android-closure-offline.sh --compile-offline e16aa241f89b2750e4ad19a3012c504842d01795
           cat closure-artifacts/source-commit.txt closure-artifacts/SHA256SUMS closure-artifacts/signature.txt closure-artifacts/permissions.txt
       - name: Retain inspected APK and evidence
         uses: actions/upload-artifact@v4
