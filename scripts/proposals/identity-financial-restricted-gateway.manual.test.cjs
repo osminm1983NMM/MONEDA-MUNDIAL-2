@@ -20,7 +20,7 @@ function fixture(overrides={}){
     return {ok:true,mode:'synthetic',kind:'wallet',value:{mode:'sandbox',asset:'DIGITAL_TEST',availableMinor:'7',reservedMinor:'3',totalMinor:'10'}};
   }}});
   const config={environment:'synthetic',enabled:true,approvedOrigin:origin,localAddress:local,allowedPeers:[peer],
-    wireServer,resolveFixtureToken:t=>{resolutions++;return t===token?handle:null;},...overrides};
+    wireServer,isOpen:()=>true,resolveFixtureToken:t=>{resolutions++;return t===token?handle:null;},...overrides};
   const {handler}=createRestrictedLabGateway(config);
   function exchange({payload=body,method='POST',url=route,socket={},headers={},extra=[],finish=true}={}){
     const req=new EventEmitter(),res=new EventEmitter();
@@ -91,4 +91,22 @@ test('concurrency slot is released after aborted request',()=>{
 test('malformed server response cannot reach client',()=>{
   const f=fixture({wireServer:{dispatch:()=>({status:200,body:'{"bad":true}'})}});
   assert.equal(f.exchange().status,503);
+});
+
+test('closing after headers prevents financial dispatch of pending body',()=>{
+  let open=true;
+  const f=fixture({isOpen:()=>open});
+  const pending=f.exchange({finish:false});
+  try{
+    open=false;
+    pending.req.emit('data',Buffer.from(body));pending.req.emit('end');
+    assert.equal(pending.status,503);
+    assert.equal(f.exchange().status,503);
+    assert.deepEqual(f.counts(),{reads:0,resolutions:0});
+  }finally{pending.req.emit('aborted');}
+});
+test('lifecycle failure denies requests before authentication',()=>{
+  const f=fixture({isOpen:()=>{throw Error('closed');}});
+  assert.equal(f.exchange().status,503);
+  assert.deepEqual(f.counts(),{reads:0,resolutions:0});
 });
