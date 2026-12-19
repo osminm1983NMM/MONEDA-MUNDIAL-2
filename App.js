@@ -14,6 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
+import { createRecoveryController } from './password-recovery';
 import { createOperationJournal, matchesProcessedStatus, matchesUnconfirmedStatus, createDemoReceipt } from './operation-journal';
 import { availableWalletCents, validateAccountProjection } from './account-projection';
 import { validQuote, validConfirmation, classifyRecovery } from './conversion-recovery-contract';
@@ -43,6 +44,10 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   },
 });
 
+// Recovery initiation remains disabled. A persisted recovery marker must
+// nevertheless block the native financial UI before restoring a session.
+const recoveryController = Platform.OS !== 'web' && !CLOSURE_OFFLINE
+  ? createRecoveryController({client:supabase,secure:SecureStore,scheme:'com.monedamundial.app'}) : null;
 const operationJournal = createOperationJournal(SecureStore, AsyncStorage);
 const conversionJournal = createConversionJournal(SecureStore, AsyncStorage);
 const pickupJournal = createPickupJournal(SecureStore, AsyncStorage);
@@ -104,6 +109,8 @@ function Btn({ title, onPress, secondary = false, disabled = false }) {
 
 export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
+  const [recoveryGate, setRecoveryGate] = useState(recoveryController ? 'checking' : 'clear');
+  const recoveryGateRef = useRef(!recoveryController);
   const [privacyLocked, setPrivacyLocked] = useState(false);
   const [privacyBusy, setPrivacyBusy] = useState(false);
   const privacyLockedRef = useRef(false);
@@ -114,7 +121,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const authTaskRef = useRef(null);
   function beginAuthTask() {
-    if (authTaskRef.current || privacyLockedRef.current) return null;
+    if (!recoveryGateRef.current || authTaskRef.current || privacyLockedRef.current || CLOSURE_OFFLINE) return null;
     const ticket = {};
     authTaskRef.current = ticket;
     setAuthBusy(true);
@@ -175,17 +182,17 @@ export default function App() {
   }
 
   function isCurrentAccountRead(id, version) {
-    return !privacyLockedRef.current && !!id && accountActorRef.current === id && accountReadVersionRef.current === version;
+    return recoveryGateRef.current && !privacyLockedRef.current && !!id && accountActorRef.current === id && accountReadVersionRef.current === version;
   }
 
   // Fence mobile projections only; this does not cancel an RPC already sent.
   function captureFinancialSession() {
-    if (privacyLockedRef.current || !userId || accountActorRef.current !== userId) return null;
+    if (!recoveryGateRef.current || privacyLockedRef.current || !userId || accountActorRef.current !== userId) return null;
     return {actor: userId, epoch: financialSessionEpochRef.current};
   }
 
   function isFinancialSessionCurrent(scope) {
-    return !privacyLockedRef.current && !!scope && accountActorRef.current === scope.actor &&
+    return recoveryGateRef.current && !privacyLockedRef.current && !!scope && accountActorRef.current === scope.actor &&
       financialSessionEpochRef.current === scope.epoch;
   }
 
@@ -267,7 +274,7 @@ export default function App() {
   }, []);
 
   async function resumePrivateViews() {
-    if (!privacyLockedRef.current || resumeTicketRef.current || authTaskRef.current ||
+    if (!recoveryGateRef.current || !privacyLockedRef.current || resumeTicketRef.current || authTaskRef.current ||
         (Platform.OS !== 'web' && AppState.currentState !== 'active')) return;
     const ticket = {};
     resumeTicketRef.current = ticket;
@@ -302,6 +309,22 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (!recoveryController) return;
+    let active = true;
+    recoveryController.readLock().then(locked => {
+      if (!active) return;
+      recoveryGateRef.current = !locked;
+      setRecoveryGate(locked ? 'locked' : 'clear');
+    }).catch(() => {
+      if (!active) return;
+      recoveryGateRef.current = false;
+      setRecoveryGate('unavailable');
+    });
+    return () => { active = false; recoveryGateRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (recoveryGate !== 'clear' || !recoveryGateRef.current) return;
     let active = true;
     let authEventSeen = false;
     function applySession(nextSession) {
@@ -339,10 +362,10 @@ export default function App() {
       invalidateFinancialSession();
       subscription.unsubscribe();
     };
-  }, []);
+  }, [recoveryGate]);
 
   useEffect(() => {
-    if (privacyLocked) return;
+    if (recoveryGate !== 'clear' || !recoveryGateRef.current || privacyLocked) return;
     if (!userId) {
       setWallet(null);
       setOperations([]);
@@ -353,10 +376,10 @@ export default function App() {
     }
     refreshAccount(userId);
     recoverOperationJournal();
-  }, [userId, privacyLocked]);
+  }, [userId, privacyLocked, recoveryGate]);
 
   async function refreshAccount(id = userId) {
-    if (privacyLockedRef.current || !id || accountActorRef.current !== id) return;
+    if (!recoveryGateRef.current || privacyLockedRef.current || !id || accountActorRef.current !== id) return;
     const version = ++accountReadVersionRef.current;
     clearAccountSnapshot();
     setSyncing(true);
@@ -977,7 +1000,10 @@ export default function App() {
         <Text style={styles.warning}>SOLO DEMOSTRACIÓN • SIN DINERO REAL</Text>
         {CLOSURE_OFFLINE && <Text style={styles.warning}>CANDIDATA SIN RED • ACCESO FINANCIERO DESACTIVADO</Text>}
 
-        {privacyLocked ? <View style={styles.card}>
+        {recoveryGate !== 'clear' ? <View style={styles.card}>
+          <Text style={styles.heading}>Protección de recuperación de cuenta</Text>
+          <Text style={styles.muted}>{recoveryGate === 'checking' ? 'Verificando almacenamiento seguro.' : 'Acceso financiero bloqueado. Se requiere revisión de recuperación segura.'}</Text>
+        </View> : privacyLocked ? <View style={styles.card}>
           <Text style={styles.heading}>Pantalla protegida</Text>
           <Text style={styles.muted}>Verifica la sesión para volver a consultar tu cuenta de prueba.</Text>
           <Btn title={privacyBusy ? 'Verificando...' : 'Continuar'} onPress={resumePrivateViews} disabled={privacyBusy || authBusy} />
