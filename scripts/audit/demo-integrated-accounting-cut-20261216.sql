@@ -32,6 +32,31 @@ WITH checks AS (
  FROM mwd_swap_private.demo_conversions c LEFT JOIN mwd_swap_private.demo_journal j ON j.conversion_id=c.id GROUP BY c.id
  ) x
  UNION ALL
+ SELECT 'conversion_quote_identity',count(*),
+ count(*) FILTER (WHERE q.id IS NULL OR q.status IS DISTINCT FROM 'executed'
+   OR c.settled_at IS NULL OR c.settled_at IS DISTINCT FROM q.executed_at
+   OR (c.user_id,c.from_asset,c.to_asset,c.amount_in_micro,c.amount_out_micro,c.fee_out_micro,c.stable_per_coin)
+     IS DISTINCT FROM (q.user_id,q.from_asset,q.to_asset,q.amount_in_micro,q.amount_out_micro,q.fee_out_micro,q.stable_per_coin))
+ FROM mwd_swap_private.demo_conversions c LEFT JOIN mwd_swap_private.demo_quotes q ON q.id=c.quote_id
+ UNION ALL
+ SELECT 'executed_quote_reverse_coverage',count(*),
+ count(*) FILTER (WHERE q.executed_at IS NULL
+   OR q.amount_in_micro IS NULL OR q.amount_in_micro<=0
+   OR q.amount_out_micro IS NULL OR q.amount_out_micro<=0
+   OR q.fee_out_micro IS NULL OR q.fee_out_micro<0
+   OR q.gross_out_micro IS DISTINCT FROM q.amount_out_micro+q.fee_out_micro
+   OR (SELECT count(*) FROM mwd_swap_private.demo_conversions c WHERE c.quote_id=q.id)<>1)
+ FROM mwd_swap_private.demo_quotes q WHERE q.status='executed'
+ UNION ALL
+ SELECT 'conversion_journal_reverse_coverage',count(*),
+ count(*) FILTER (WHERE j.conversion_id IS NULL OR NOT EXISTS (
+   SELECT 1 FROM mwd_swap_private.demo_conversions c WHERE c.id=j.conversion_id))
+ FROM mwd_swap_private.demo_journal j
+ UNION ALL
+ SELECT 'conversion_quote_uniqueness',count(*),
+ count(*) FILTER (WHERE quote_id IS NULL OR copies<>1)
+ FROM (SELECT quote_id,count(*) AS copies FROM mwd_swap_private.demo_conversions GROUP BY quote_id) c
+ UNION ALL
  SELECT 'wallet_reservation_reconciliation' AS control,count(*) AS inspected,
  count(*) FILTER (WHERE reconciliation_status IS DISTINCT FROM 'OK' OR overdue_count IS DISTINCT FROM 0 OR reserved_cents IS DISTINCT FROM journal_held_cents OR available_cents IS DISTINCT FROM balance_cents-reserved_cents) AS issues
  FROM mwd_pickup_private.demo_mwd_reservation_reconciliation_v1
@@ -77,6 +102,8 @@ FROM results
 ORDER BY control;
 
 ROLLBACK;
+-- Conversion checks derived from historical demo-conversion-reverse-coverage-gate.sql
+-- (blob 62c4fac2561b90705a322423846e3159c27bb899). No execution at integration.
 -- Aggregate counts do not prove row-by-row coverage; PASS is restricted
 -- to the observed controls. Independent opening evidence, concurrent
 -- idempotency/atomicity tests, and server authorization remain separate.
