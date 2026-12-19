@@ -2,7 +2,7 @@
 // Los MWD son créditos ficticios. Esta aplicación NO mueve dinero real.
 // Copia este archivo COMPLETO en App.js de un Snack NUEVO (conserva la versión 1.3).
 // Dependencias de Snack: @supabase/supabase-js, @react-native-async-storage/async-storage,
-// react-native-url-polyfill, react-native-get-random-values.
+// react-native-url-polyfill, react-native-get-random-values, expo-secure-store.
 
 import 'react-native-url-polyfill/auto';
 import 'react-native-get-random-values';
@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
+import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
 import { createOperationJournal, matchesProcessedStatus, matchesUnconfirmedStatus, createDemoReceipt } from './operation-journal';
 import { availableWalletCents, validateAccountProjection } from './account-projection';
 import { createClient } from '@supabase/supabase-js';
@@ -21,9 +22,15 @@ import PartnerRegistryScreen from './PartnerRegistryScreen';
 // CLAVE PUBLICABLE de Supabase. Nunca coloques claves secret/service_role en App.js.
 const SUPABASE_URL = 'https://egrsdrlpavrtbgxoyxvg.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_sKotmweOAug6XqTR16U9Wg_ugxAx3vm';
+const AUTH_STORAGE_KEY = 'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
+// Native: encrypted session slots; web DEMO: volatile session only.
+// First native use removes legacy plaintext auth keys and requires a new login.
+const authStorage = Platform.OS === 'web' ? createMemoryAuthStorage()
+  : createAuthStorage(SecureStore, AsyncStorage, AUTH_STORAGE_KEY);
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
-    storage: AsyncStorage,
+    storage: authStorage,
+    storageKey: AUTH_STORAGE_KEY,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
