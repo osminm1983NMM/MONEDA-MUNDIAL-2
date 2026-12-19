@@ -1,7 +1,7 @@
 // Connected LAB rehearsal entry. No production endpoints, stored credentials,
 // or financial mutations. The checked-in configuration is deliberately disabled.
 import 'react-native-get-random-values';
-import React,{useState,useCallback,useEffect} from 'react';
+import React,{useState,useCallback,useLayoutEffect,useRef} from 'react';
 import * as Native from 'react-native';
 import {fetch as expoFetch} from 'expo/fetch';
 import {createSyntheticNativeTransport} from '../financial-sandbox/mobile/identity-financial-native-transport.draft.cjs';
@@ -31,16 +31,39 @@ function createHost(){
 export default function App(){
  const [host]=useState(createHost);
  const [token,setToken]=useState(''),[session,setSession]=useState(null);
- const end=useCallback(()=>{setToken('');setSession(null);},[]);
- useEffect(()=>{
-  const sub=AppState.addEventListener('change',s=>{if(s!=='active'){host?.closeLocal();end();}});
-  return()=>{sub.remove();host?.closeLocal();};
- },[host,end]);
+ const tokenRef=useRef(''),sessionRef=useRef(null),foreground=useRef(false);
+ const close=useCallback(()=>{
+  // Invalidate synchronous guards before cancelling pending work.
+  sessionRef.current=null;tokenRef.current='';
+  host?.closeLocal();setToken('');setSession(null);
+ },[host]);
+ const end=useCallback(()=>{
+  // A callback retained by an obsolete screen must not close a newer session.
+  if(session!==null&&sessionRef.current===session)close();
+ },[session,close]);
+ useLayoutEffect(()=>{
+  foreground.current=AppState.currentState==='active';
+  const sub=AppState.addEventListener('change',s=>{
+   foreground.current=s==='active';
+   if(!foreground.current)close();
+  });
+  if(AppState.currentState!=='active'){foreground.current=false;close();}
+  return()=>{foreground.current=false;sessionRef.current=null;tokenRef.current='';sub.remove();host?.closeLocal();};
+ },[host,close]);
+ function changeToken(value){
+  if(!host||!foreground.current||AppState.currentState!=='active'||sessionRef.current||
+     typeof value!=='string'||value.length>72)return;
+  tokenRef.current=value;setToken(value);
+ }
  function start(){
-  if(!host||session||AppState.currentState!=='active'||!/^fixture-[a-f0-9]{64}$/.test(token))return;
-  // A local display lifetime is not server authentication. Every request
-  // must be independently authorized; server expiry may occur earlier.
-  setSession(Object.freeze({token,expiresAtMs:Date.now()+60000}));setToken('');
+  const value=tokenRef.current;
+  if(!host||sessionRef.current||!foreground.current||AppState.currentState!=='active'||
+     !/^fixture-[a-f0-9]{64}$/.test(value))return;
+  // Consume the credential synchronously; a double tap cannot open twice.
+  // A local display lifetime is not server authentication.
+  const next=Object.freeze({token:value,expiresAtMs:Date.now()+60000});
+  sessionRef.current=next;tokenRef.current='';
+  setToken('');setSession(next);
  }
  return <SafeAreaView style={{flex:1,backgroundColor:'#fff'}}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:12}}>
@@ -49,7 +72,7 @@ export default function App(){
    {!host?<Text accessibilityRole="alert">Conexión desactivada: falta una configuración de laboratorio aprobada.</Text>:<>
     {!session&&<>
      <Text>Credencial temporal de laboratorio emitida por el operador</Text>
-     <TextInput value={token} onChangeText={setToken} secureTextEntry autoCorrect={false} autoCapitalize="none"
+     <TextInput value={token} onChangeText={changeToken} secureTextEntry autoCorrect={false} autoCapitalize="none" autoComplete="off" importantForAutofill="no"
       maxLength={72} placeholder="Credencial de prueba" accessibilityLabel="Credencial temporal" style={{borderWidth:1,padding:12}}/>
      <Button title="Abrir sesión de prueba" disabled={!/^fixture-[a-f0-9]{64}$/.test(token)} onPress={start}/>
     </>}
