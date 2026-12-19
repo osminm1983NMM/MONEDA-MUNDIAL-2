@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Moneda Mundial LAB Connected",
+    "slug": "moneda-mundial-lab-connected",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "scheme": "com.monedamundial.labconnected",
+    "android": {
+      "package": "com.monedamundial.labconnected",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.INTERNET"
+      ]
+    },
+    "extra": {
+      "mwdVariant": "connected-disabled"
+    }
+  }
+}
