@@ -27,7 +27,19 @@ jobs:
           sock="$(mktemp -d)"
           chmod 0777 "$sock"
           name="mwd-accounting-fixture-${GITHUB_RUN_ID}"
-          trap 'docker rm -f -v "$name" >/dev/null 2>&1 || true; rm -rf "$sock"' EXIT
+          cleanup() {
+            status=$?
+            trap - EXIT
+            if docker inspect "$name" >/dev/null 2>&1; then
+              docker stop --time 10 "$name" >/dev/null || status=1
+              docker rm -v "$name" >/dev/null || status=1
+            fi
+            sudo rm -rf -- "$sock" || status=1
+            test ! -e "$sock" || status=1
+            echo "Fixture cleanup exit=$status"
+            exit "$status"
+          }
+          trap cleanup EXIT
           docker pull postgres:17
           docker image inspect --format 'image={{.Id}}' postgres:17
           docker run -d --name "$name" --network none \
