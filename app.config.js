@@ -4,8 +4,11 @@ module.exports = ({config}) => {
   const plugins = [...(config.plugins || [])];
   if (!plugins.some(p => (Array.isArray(p) ? p[0] : p) === 'expo-secure-store'))
     plugins.push('expo-secure-store');
-  if (process.env.MWD_ANDROID_VARIANT !== 'closure-local')
-    return {...config, plugins};
+  const closure = process.env.MWD_ANDROID_VARIANT === 'closure-local';
+  const offline = process.env.EXPO_PUBLIC_MWD_CLOSURE_OFFLINE === '1';
+  if (closure !== offline)
+    throw Error('CLOSURE_VARIANT_REQUIRES_MATCHING_OFFLINE_FLAG');
+  if (!closure) return {...config, plugins};
   const {eas, ...extra} = config.extra || {};
   const {owner, ...rest} = config;
   return {
@@ -13,7 +16,8 @@ module.exports = ({config}) => {
     name: 'Moneda Mundial LAB Cierre',
     slug: 'moneda-mundial-lab-cierre',
     scheme: 'com.monedamundial.labclosure',
-    android: {...config.android, package: 'com.monedamundial.labclosure'},
+    android: {...config.android, package: 'com.monedamundial.labclosure',
+      blockedPermissions: [...new Set([...(config.android?.blockedPermissions || []), 'android.permission.INTERNET'])]},
     extra: {...extra, mwdVariant: 'closure-local'},
     plugins
   };
