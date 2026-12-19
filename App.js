@@ -139,6 +139,7 @@ export default function App() {
   const journalReadyRef = useRef(false);
   const pendingOperationsRef = useRef(new Map());
   const transferIntentRef = useRef(null);
+  const pickupIntentRef = useRef(null);
   const accountActorRef = useRef(null);
   const accountReadVersionRef = useRef(0);
   const verifiedProjectionRef = useRef(null);
@@ -190,6 +191,7 @@ export default function App() {
     financialSessionEpochRef.current += 1;
     financialTasksRef.current = {swap: null, pickup: null, transfer: null};
     transferIntentRef.current = null;
+    pickupIntentRef.current = null;
   }
 
   useEffect(() => {
@@ -245,6 +247,7 @@ export default function App() {
       authEventSeen = true;
       applySession(nextSession);
       setAuthLoading(false);
+      pickupIntentRef.current = null;
       setScreen('Inicio');
     });
     return () => {
@@ -708,6 +711,7 @@ export default function App() {
   }
 
   async function inspectPickupReference() {
+    pickupIntentRef.current = null;
     const ticket = beginFinancialTask('pickup');
     if (!ticket) return;
     setPickupBusy(true);
@@ -733,14 +737,20 @@ export default function App() {
     if (cents === null || cents < 100 || cents > 100000)
       return message('Monto inválido', 'Usa entre 1.00 y 1000.00 MWD ficticios.');
     const expected = pendingPickup?.id || null;
+    const intent = Object.freeze({scope,cents,expected});
+    pickupIntentRef.current = intent;
     confirmAction(expected ? 'Reintentar la misma orden' : 'Crear retiro ficticio',
       formatMWD(cents) + ' MWD ficticios a Honduras. No se entrega dinero real.' +
       (expected ? '\nReferencia original: ' + expected : ''),
-      () => createDemoPickup(scope,cents,expected));
+      () => createDemoPickup(intent));
   }
 
-  async function createDemoPickup(scope,cents,expected) {
-    if (!isFinancialSessionCurrent(scope)) return;
+  async function createDemoPickup(intent) {
+    if (!intent || pickupIntentRef.current !== intent || !isFinancialSessionCurrent(intent.scope)) return;
+    const {scope,cents,expected} = intent;
+    // Consume consent synchronously, before the first await. A stale dialog
+    // cannot initiate a second request after the original has completed.
+    pickupIntentRef.current = null;
     const ticket = beginFinancialTask('pickup',scope);
     if (!ticket) return;
     setPickupBusy(true);
@@ -844,6 +854,7 @@ export default function App() {
   }
 
   function navigate(to) {
+    pickupIntentRef.current = null;
     setScreen(to);
     if (to === 'Convertir') loadSwapWallet();
     if (to === 'MisRetiros') loadPickupOrders();
@@ -959,7 +970,7 @@ export default function App() {
               <Text style={styles.muted}>Monto de prueba: 1.00 a 1000.00 MWD</Text>
               <TextInput style={styles.input} placeholder="Ejemplo: 10.00"
                 placeholderTextColor="#9fb1c8" keyboardType="decimal-pad"
-                value={pickupAmount} onChangeText={setPickupAmount} editable={!pickupBusy && pickupReferenceReady && !pendingPickup} />
+                value={pickupAmount} onChangeText={value => { pickupIntentRef.current = null; setPickupAmount(value); }} editable={!pickupBusy && pickupReferenceReady && !pendingPickup} />
               <Text style={styles.muted}>Máximo 5 órdenes nuevas por hora por cuenta. Vigencia: 24 horas.</Text>
               <Btn title="Revisar registro seguro de retiros" secondary onPress={inspectPickupReference} disabled={pickupBusy} />
               {pendingPickup && <Text selectable style={styles.warning}>Orden pendiente: {pendingPickup.id}</Text>}
