@@ -932,15 +932,22 @@ export default function App() {
       const { data, error } = await supabase.rpc('mwd_pickup_cancel_demo', { p_order_id: orderId });
       if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
-      if (!['cancelled', 'already_cancelled'].includes(data?.status) || data.orderId !== orderId) throw new Error('Respuesta de cancelación no reconocida.');
-      message('Orden ficticia', data.status === 'cancelled' ? 'Orden cancelada correctamente.' : 'La orden ya estaba cancelada.');
+      if (!['cancelled', 'already_cancelled'].includes(data?.status) || data.orderId !== orderId ||
+          (data.status === 'cancelled' && data.realPaymentsEnabled !== false) ||
+          (data.status === 'already_cancelled' && data.realPaymentsEnabled !== undefined && data.realPaymentsEnabled !== false))
+        throw new Error('Respuesta de cancelación no reconocida.');
       setPickupOrders([]);
       const orders = await supabase.rpc('mwd_pickup_my_orders_demo');
       if (!isFinancialTaskCurrent(ticket)) return;
-      if (orders.error || !Array.isArray(orders.data)) {
+      const matching = Array.isArray(orders.data) ? orders.data.filter(order => order?.orderId === orderId) : [];
+      if (orders.error || matching.length !== 1 || matching[0].status !== 'cancelled')
         throw new Error('Consulta las órdenes para verificar el estado actualizado.');
-      }
+      const after = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (after.error || after.data?.session?.user?.id !== scope.actor)
+        throw Error('PICKUP_SESSION_CHANGED');
       setPickupOrders(orders.data);
+      message('Orden ficticia', data.status === 'cancelled' ? 'Orden cancelada correctamente.' : 'La orden ya estaba cancelada.');
     } catch (error) {
       if (!isFinancialTaskCurrent(ticket)) return;
       setPickupOrders([]);
