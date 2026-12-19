@@ -24,6 +24,9 @@ function createRecoveryController({client,secure,scheme}){
  const redirect=recoveryRedirect(scheme);
  const options={keychainAccessible:secure.WHEN_UNLOCKED_THIS_DEVICE_ONLY};
  let busy=false;
+ // Only a successful exchange in this controller may authorize a password change.
+ // After restart, a persistent lock permits cancellation/signout, not completion.
+ let verifiedRecoveryActor=null;
  async function readLock(){
   if(!await secure.isAvailableAsync())throw Error('RECOVERY_STORAGE_UNAVAILABLE');
   const raw=await secure.getItemAsync(MARKER,options);
@@ -67,6 +70,7 @@ function createRecoveryController({client,secure,scheme}){
    if(await readLock())throw Error('RECOVERY_ALREADY_LOCKED');
    const prior=await client.auth.getSession();
    if(prior.error||prior.data?.session!==null)throw Error('RECOVERY_SIGNIN_ACTIVE');
+   verifiedRecoveryActor=null;
    await lock();
    const result=await client.auth.exchangeCodeForSession(code);
    const actor=result.data?.session?.user?.id;
@@ -74,20 +78,22 @@ function createRecoveryController({client,secure,scheme}){
     throw Error('RECOVERY_EXCHANGE_UNVERIFIED');
    const verified=await client.auth.getUser();
    if(verified.error||verified.data?.user?.id!==actor)throw Error('RECOVERY_ACTOR_UNVERIFIED');
+   verifiedRecoveryActor=actor;
    return actor;
   }),
   complete:(actor,password)=>serial(async()=>{
-   if(!await readLock()||typeof actor!=='string'||!actor||
+   if(!await readLock()||typeof actor!=='string'||!actor||actor!==verifiedRecoveryActor||
       typeof password!=='string'||password.length<8||password.length>128)
     throw Error('RECOVERY_INPUT_INVALID');
    const verified=await client.auth.getUser();
    if(verified.error||verified.data?.user?.id!==actor)throw Error('RECOVERY_ACTOR_UNVERIFIED');
    const result=await client.auth.updateUser({password});
    if(result.error||result.data?.user?.id!==actor)throw Error('RECOVERY_UPDATE_UNVERIFIED');
+   verifiedRecoveryActor=null;
    await clearAfterLogout();
   }),
   // Explicit cancellation; never deletes the lock while a session remains.
-  cancel:()=>serial(async()=>{if(await readLock())await clearAfterLogout();})
+  cancel:()=>serial(async()=>{verifiedRecoveryActor=null;if(await readLock())await clearAfterLogout();})
  });
 }
 module.exports={recoveryRedirect,parseRecoveryLink,createRecoveryController};
