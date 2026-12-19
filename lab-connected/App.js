@@ -9,6 +9,7 @@ import {createSyntheticFinancialHttpsClient} from '../financial-sandbox/mobile/i
 import {createSyntheticFinancialAsyncHost} from '../financial-sandbox/mobile/identity-financial-async-host.draft.cjs';
 import {createSyntheticFinancialAsyncScreen} from '../financial-sandbox/mobile/identity-financial-async-screen.draft.cjs';
 import config from './lab-config.json';
+import {resolveLabOrigin} from './connection-gate.cjs';
 const {SafeAreaView,ScrollView,Text,TextInput,Button,AppState}=Native;
 const Screen=createSyntheticFinancialAsyncScreen({React,Native,environment:'synthetic'});
 function requestId(){
@@ -18,10 +19,11 @@ function requestId(){
  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
 }
 function createHost(){
- if(config.enabled!==true)return null;
+ const origin=resolveLabOrigin(config);
+ if(origin===null)return null;
  try{
   const fetchImpl=createSyntheticNativeTransport({environment:'synthetic',explicitlyEnabled:true,
-   approvedLabOrigin:config.origin,expoFetch});
+   approvedLabOrigin:origin,expoFetch});
   const client=createSyntheticFinancialHttpsClient({environment:'synthetic',approvedGatewayOrigin:'https://financial-lab.invalid',fetchImpl,nextRequestId:requestId});
   return createSyntheticFinancialAsyncHost({environment:'synthetic',client,clock:Date.now});
  }catch{return null;}
