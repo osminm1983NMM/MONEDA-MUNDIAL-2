@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: e16aa241f89b2750e4ad19a3012c504842d01795
+          ref: 59ccedea1eaa3231c225e161d0bd208c4c035389
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -27,8 +27,8 @@ jobs:
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4096m
         run: |
           set -euo pipefail
-          test "$(git hash-object scripts/proposals/build-android-closure-offline.sh)" = 48a5856b502c2151553e922aa128c6442207063e
-          bash scripts/proposals/build-android-closure-offline.sh --compile-offline e16aa241f89b2750e4ad19a3012c504842d01795
+          test "$(git hash-object scripts/proposals/build-android-closure-offline.sh)" = 38ec89ac320632e0cdf0168d926f1edb75b831ea
+          bash scripts/proposals/build-android-closure-offline.sh --compile-offline 59ccedea1eaa3231c225e161d0bd208c4c035389
           cat closure-artifacts/source-commit.txt closure-artifacts/SHA256SUMS closure-artifacts/signature.txt closure-artifacts/permissions.txt
       - name: Retain inspected APK and evidence
         uses: actions/upload-artifact@v4
