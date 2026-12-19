@@ -21,14 +21,15 @@ function createRestrictedLabListener({environment,enabled=false,approvedOrigin,l
     throw Error('PRIVATE_LAB_LISTENER_DISABLED');
   const peers=Object.freeze([...allowedPeers]);
   const deadline=Date.now()+lifetimeMs;
+  let state='idle',server=null,timer=null,closing=null,bindDone=Promise.resolve();
+  const isOpen=()=>state==='running'&&Date.now()<deadline;
   const {handler}=createRestrictedLabGateway({environment,enabled,approvedOrigin,
-    localAddress,allowedPeers:peers,wireServer,resolveFixtureToken});
+    localAddress,allowedPeers:peers,wireServer,resolveFixtureToken,isOpen});
   const hostname=new URL(approvedOrigin).hostname;
   const cert=new X509Certificate(certificate);
   if(!cert.checkHost(hostname,{wildcards:false,subject:'never'})||
     Date.now()<Date.parse(cert.validFrom)||Date.now()>=Date.parse(cert.validTo))
     throw Error('LAB_CERTIFICATE_REJECTED');
-  let state='idle',server=null,timer=null,closing=null,bindDone=Promise.resolve();
   const sockets=new Set();
   function close(){
     if(closing)return closing;
@@ -55,7 +56,7 @@ function createRestrictedLabListener({environment,enabled=false,approvedOrigin,l
       server=https.createServer({key:privateKey,cert:certificate,minVersion:'TLSv1.2',
         maxHeaderSize:8192,headersTimeout:5000,requestTimeout:5000,
         keepAliveTimeout:1000,ALPNProtocols:['http/1.1']},(req,res)=>{
-        if(state!=='running'||Date.now()>=deadline){res.writeHead(503,{'connection':'close','cache-control':'no-store'});res.end();return;}
+        if(!isOpen()){res.writeHead(503,{'connection':'close','cache-control':'no-store'});res.end();return;}
         handler(req,res);
       });
       server.maxConnections=8;server.maxRequestsPerSocket=1;
