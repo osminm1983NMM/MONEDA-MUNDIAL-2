@@ -9,7 +9,7 @@ import 'react-native-get-random-values';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
-  StyleSheet, Alert, Platform, StatusBar, ActivityIndicator
+  StyleSheet, Alert, Platform, StatusBar, ActivityIndicator, AppState
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
@@ -101,6 +101,10 @@ function Btn({ title, onPress, secondary = false, disabled = false }) {
 
 export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
+  const [privacyLocked, setPrivacyLocked] = useState(false);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const privacyLockedRef = useRef(false);
+  const resumeTicketRef = useRef(null);
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -155,17 +159,17 @@ export default function App() {
   }
 
   function isCurrentAccountRead(id, version) {
-    return !!id && accountActorRef.current === id && accountReadVersionRef.current === version;
+    return !privacyLockedRef.current && !!id && accountActorRef.current === id && accountReadVersionRef.current === version;
   }
 
   // Fence mobile projections only; this does not cancel an RPC already sent.
   function captureFinancialSession() {
-    if (!userId || accountActorRef.current !== userId) return null;
+    if (privacyLockedRef.current || !userId || accountActorRef.current !== userId) return null;
     return {actor: userId, epoch: financialSessionEpochRef.current};
   }
 
   function isFinancialSessionCurrent(scope) {
-    return !!scope && accountActorRef.current === scope.actor &&
+    return !privacyLockedRef.current && !!scope && accountActorRef.current === scope.actor &&
       financialSessionEpochRef.current === scope.epoch;
   }
 
@@ -194,6 +198,82 @@ export default function App() {
     pickupIntentRef.current = null;
   }
 
+  function resetPrivateViews() {
+    accountReadVersionRef.current += 1;
+    clearAccountSnapshot();
+    setSyncing(false);
+    setSyncNotice('');
+    invalidateFinancialSession();
+    setSwapWallet(null);
+    publishSwapQuote(null);
+    setSwapAmount('');
+    setSwapFrom('COIN');
+    setSwapBusy(false);
+    setPickupOrders([]);
+    setPickupResult(null);
+    setPendingPickup(null);
+    setPickupReferenceReady(false);
+    setPickupAmount('');
+    setPickupBusy(false);
+    setPickupOrdersBusy(false);
+    setPickupCancelBusy(false);
+    setBusy(false);
+    setAmount('');
+    setRecipientCode('');
+    journalReadyRef.current = false;
+    setJournalReady(false);
+    setJournalError('');
+    setPendingOperation(null);
+    setLatestReceipt(null);
+    setPassword('');
+    setScreen('Inicio');
+  }
+
+  // Native lifecycle privacy fence. This hides React content and invalidates
+  // late results; it does not cancel an RPC already sent or guarantee OS
+  // screenshot protection. Durable operation journals are never deleted here.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    function onState(state) {
+      if (state !== 'active') {
+        resumeTicketRef.current = null;
+        privacyLockedRef.current = true;
+        setPrivacyLocked(true);
+        setPrivacyBusy(false);
+        resetPrivateViews();
+      }
+    }
+    const listener = AppState.addEventListener('change',onState);
+    if (AppState.currentState && AppState.currentState !== 'active')
+      onState(AppState.currentState);
+    return () => { listener.remove(); resumeTicketRef.current = null; };
+  }, []);
+
+  async function resumePrivateViews() {
+    if (!privacyLockedRef.current || resumeTicketRef.current ||
+        (Platform.OS !== 'web' && AppState.currentState !== 'active')) return;
+    const ticket = {};
+    resumeTicketRef.current = ticket;
+    const actor = accountActorRef.current;
+    setPrivacyBusy(true);
+    try {
+      const result = await supabase.auth.getSession();
+      if (resumeTicketRef.current !== ticket || AppState.currentState !== 'active') return;
+      if (result.error || (result.data?.session?.user?.id || null) !== actor ||
+          accountActorRef.current !== actor) throw Error('SESSION_CHANGED');
+      privacyLockedRef.current = false;
+      setPrivacyLocked(false);
+    } catch (_) {
+      if (resumeTicketRef.current === ticket)
+        message('Sesión no verificada','No se mostrará información privada. Intenta nuevamente.');
+    } finally {
+      if (resumeTicketRef.current === ticket) {
+        resumeTicketRef.current = null;
+        setPrivacyBusy(false);
+      }
+    }
+  }
+
   useEffect(() => {
     let active = true;
     let authEventSeen = false;
@@ -202,32 +282,7 @@ export default function App() {
       const nextActor = nextSession?.user?.id || null;
       if (accountActorRef.current !== nextActor) {
         accountActorRef.current = nextActor;
-        accountReadVersionRef.current += 1;
-        clearAccountSnapshot();
-        setSyncing(false);
-        setSyncNotice('');
-        invalidateFinancialSession();
-        setSwapWallet(null);
-        publishSwapQuote(null);
-        setSwapAmount('');
-        setSwapFrom('COIN');
-        setSwapBusy(false);
-        setPickupOrders([]);
-        setPickupResult(null);
-        setPendingPickup(null);
-        setPickupReferenceReady(false);
-        setPickupAmount('');
-        setPickupBusy(false);
-        setPickupOrdersBusy(false);
-        setPickupCancelBusy(false);
-        setBusy(false);
-        setAmount('');
-        setRecipientCode('');
-        journalReadyRef.current = false;
-        setJournalReady(false);
-        setJournalError('');
-        setPendingOperation(null);
-        setLatestReceipt(null);
+        resetPrivateViews();
       }
       setSession(nextSession);
     }
@@ -260,6 +315,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (privacyLocked) return;
     if (!userId) {
       setWallet(null);
       setOperations([]);
@@ -270,10 +326,10 @@ export default function App() {
     }
     refreshAccount(userId);
     recoverOperationJournal();
-  }, [userId]);
+  }, [userId, privacyLocked]);
 
   async function refreshAccount(id = userId) {
-    if (!id || accountActorRef.current !== id) return;
+    if (privacyLockedRef.current || !id || accountActorRef.current !== id) return;
     const version = ++accountReadVersionRef.current;
     clearAccountSnapshot();
     setSyncing(true);
@@ -872,7 +928,11 @@ export default function App() {
         <Text style={styles.sub}>MWD • Versión 2.0 • Supabase</Text>
         <Text style={styles.warning}>SOLO DEMOSTRACIÓN • SIN DINERO REAL</Text>
 
-        {authLoading ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
+        {privacyLocked ? <View style={styles.card}>
+          <Text style={styles.heading}>Pantalla protegida</Text>
+          <Text style={styles.muted}>Verifica la sesión para volver a consultar tu cuenta de prueba.</Text>
+          <Btn title={privacyBusy ? 'Verificando...' : 'Continuar'} onPress={resumePrivateViews} disabled={privacyBusy} />
+        </View> : authLoading ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
           <View style={styles.card}>
             <Text style={styles.heading}>Accede a Moneda Mundial</Text>
             <Text style={styles.muted}>Crea una cuenta de prueba o inicia sesión.</Text>
