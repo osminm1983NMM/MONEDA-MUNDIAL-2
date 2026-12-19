@@ -16,7 +16,8 @@ import * as SecureStore from 'expo-secure-store';
 import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
 import { createOperationJournal, matchesProcessedStatus, matchesUnconfirmedStatus, createDemoReceipt } from './operation-journal';
 import { availableWalletCents, validateAccountProjection } from './account-projection';
-import { validQuote, validConfirmation } from './conversion-recovery-contract';
+import { validQuote, validConfirmation, classifyRecovery } from './conversion-recovery-contract';
+import { createConversionJournal } from './conversion-journal';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -39,6 +40,10 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 });
 
 const operationJournal = createOperationJournal(SecureStore, AsyncStorage);
+const conversionJournal = createConversionJournal(SecureStore, AsyncStorage);
+// Keep writes and terminal clearance disabled until server-side reconciliation
+// integrity, session enforcement and isolated acceptance are verified.
+const CONVERSION_RECOVERY_VERIFIED = false;
 const LIMIT_CENTS = 100000000; // 1 millón de MWD por operación ficticia
 const formatMWD = cents => (Number(cents || 0) / 100).toFixed(2);
 
@@ -573,6 +578,9 @@ export default function App() {
     setSwapBusy(true);
     publishSwapQuote(null);
     try {
+      const pending = await conversionJournal.read(ticket.scope.actor);
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (pending) throw Error('Existe una conversión pendiente. Revisa la referencia antes de cotizar.');
       const { data, error } = await supabase.rpc('mwd_conversion_quote_demo', {
         p_from_asset: swapFrom, p_amount_micro: micro, p_client_request_id: uniqueRequestId(),
       });
@@ -590,12 +598,55 @@ export default function App() {
     }
   }
 
+  async function reconcilePendingConversion() {
+    const ticket = beginFinancialTask('swap');
+    if (!ticket) return;
+    const actor = ticket.scope.actor;
+    setSwapBusy(true);
+    publishSwapQuote(null);
+    try {
+      const pending = await conversionJournal.read(actor);
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (!pending) return message('Recuperación', 'No hay referencia cifrada pendiente.');
+      if (!CONVERSION_RECOVERY_VERIFIED)
+        return message('Referencia conservada', 'La conciliación del servidor requiere validación técnica. No se enviará otra conversión.');
+      const session = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (session.error || session.data?.session?.user?.id !== actor) throw Error('Sesión no verificada.');
+      const response = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id:pending.quote.quoteId});
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (response.error) throw response.error;
+      const decision = classifyRecovery(pending,actor,response.data);
+      if (decision.mayClear) {
+        await conversionJournal.clearTerminal(actor,pending.quote,response.data);
+        if (!isFinancialTaskCurrent(ticket)) return;
+        setSwapWallet(null);
+        setSwapAmount('');
+        return message('Referencia conciliada', decision.action === 'already_executed_refresh'
+          ? 'La conversión ya estaba registrada. Consulta los saldos.'
+          : 'El servidor confirmó el vencimiento sin ejecución. Consulta los saldos.');
+      }
+      if (!decision.mayConfirm || Date.parse(pending.quote.expiresAt) <= Date.now())
+        throw Error('Estado no definitivo. Referencia conservada.');
+      setSwapFrom(pending.quote.fromAsset);
+      setSwapAmount(microDisplay(pending.quote.amountInMicro));
+      publishSwapQuote(Object.freeze({...pending.quote}));
+      message('Conversión pendiente', 'Revisa la cotización original antes de confirmar.');
+    } catch (_) {
+      if (isFinancialTaskCurrent(ticket)) message('Recuperación pendiente', 'La referencia no se eliminará sin conciliación verificable.');
+    } finally {
+      finishFinancialTask(ticket,setSwapBusy);
+    }
+  }
+
   async function confirmSwap(scope, quote) {
     if (!isFinancialSessionCurrent(scope) || swapQuoteRef.current !== quote ||
         !validQuote(quote) || quote.status !== 'quoted' || swapBusy) return;
+    if (!CONVERSION_RECOVERY_VERIFIED)
+      return message('Confirmación temporalmente bloqueada', 'Falta validar la conciliación del servidor DEMO.');
     if (Date.parse(quote.expiresAt) <= Date.now()) {
       publishSwapQuote(null);
-      return message('Cotización vencida', 'Solicita una cotización nueva.');
+      return message('Cotización vencida', 'Revisa cualquier referencia pendiente antes de cotizar.');
     }
     const ticket = beginFinancialTask('swap', scope);
     if (!ticket) return;
@@ -606,25 +657,45 @@ export default function App() {
       if (before.error || before.data?.session?.user?.id !== scope.actor ||
           swapQuoteRef.current !== quote || Date.parse(quote.expiresAt) <= Date.now())
         throw Error('Sesión o cotización no vigente.');
-      const { data, error } = await supabase.rpc('mwd_conversion_confirm_demo', {
-        p_quote_id: quote.quoteId,
-      });
+      const pending = await conversionJournal.save(scope.actor,quote);
       if (!isFinancialTaskCurrent(ticket)) return;
-      if (error) throw error;
-      if (!validConfirmation(quote, data)) throw new Error('Confirmación DEMO no verificable.');
+      const check = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id:quote.quoteId});
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (check.error) throw check.error;
+      let terminal = check.data;
+      const decision = classifyRecovery(pending,scope.actor,terminal);
+      if (!decision.mayClear) {
+        if (!decision.mayConfirm || Date.parse(quote.expiresAt) <= Date.now())
+          throw Error('Estado previo no verificable.');
+        const session = await supabase.auth.getSession();
+        if (!isFinancialTaskCurrent(ticket)) return;
+        if (session.error || session.data?.session?.user?.id !== scope.actor ||
+            swapQuoteRef.current !== quote || Date.parse(quote.expiresAt) <= Date.now())
+          throw Error('Sesión o cotización no vigente.');
+        const response = await supabase.rpc('mwd_conversion_confirm_demo', {p_quote_id:quote.quoteId});
+        if (!isFinancialTaskCurrent(ticket)) return;
+        if (response.error || !validConfirmation(quote,response.data))
+          throw Error('Confirmación no verificable.');
+        const final = await supabase.rpc('mwd_conversion_reconcile_demo', {p_quote_id:quote.quoteId});
+        if (!isFinancialTaskCurrent(ticket)) return;
+        if (final.error || classifyRecovery(pending,scope.actor,final.data).action !== 'already_executed_refresh' ||
+            final.data.conversionId !== response.data.conversionId)
+          throw Error('Conciliación final no verificable.');
+        terminal = final.data;
+      }
+      await conversionJournal.clearTerminal(scope.actor,quote,terminal);
+      if (!isFinancialTaskCurrent(ticket)) return;
       publishSwapQuote(null);
       setSwapAmount('');
       setSwapWallet(null);
-      const walletResponse = await supabase.rpc('mwd_conversion_wallet_demo');
+      message('Referencia conciliada', terminal.status === 'executed'
+        ? 'Conversión ficticia registrada. Consulta los saldos.'
+        : 'Cotización vencida sin ejecución.');
+    } catch (_) {
       if (!isFinancialTaskCurrent(ticket)) return;
-      if (walletResponse.error) throw walletResponse.error;
-      setSwapWallet(walletResponse.data);
-      message('Conversión ficticia', 'Operación registrada correctamente.');
-    } catch (error) {
-      if (!isFinancialTaskCurrent(ticket)) return;
+      publishSwapQuote(null);
       setSwapWallet(null);
-      message('Consulta de conversión pendiente', (error.message || 'Error desconocido') +
-        '\\nConsulta los saldos antes de intentar otra conversión.');
+      message('Conversión pendiente de revisión', 'No repitas la operación. Revisa la referencia guardada.');
     } finally {
       finishFinancialTask(ticket, setSwapBusy);
     }
@@ -883,6 +954,8 @@ export default function App() {
               <Text style={styles.muted}>Coin: {swapWallet ? microDisplay(swapWallet.coinMicro) : '...'} COIN</Text>
               <Text style={styles.muted}>Digital: {swapWallet ? microDisplay(swapWallet.stableMicro) : '...'} DIGITAL</Text>
               <Btn title="Consultar saldos" secondary onPress={loadSwapWallet} disabled={swapBusy} />
+              <Btn title="Revisar conversión pendiente" secondary onPress={reconcilePendingConversion} disabled={swapBusy} />
+              {!CONVERSION_RECOVERY_VERIFIED && <Text style={styles.warning}>Confirmaciones bloqueadas hasta validar la conciliación DEMO.</Text>}
               <Btn title={swapFrom === 'COIN' ? 'Origen: COIN (cambiar)' : 'Origen: DIGITAL (cambiar)'}
                 secondary disabled={swapBusy} onPress={() => {
                   setSwapFrom(swapFrom === 'COIN' ? 'STABLE' : 'COIN');
@@ -897,7 +970,7 @@ export default function App() {
                 <Text style={styles.muted}>Recibirías: {microDisplay(swapQuote.amountOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
                 <Text style={styles.muted}>Comisión: {microDisplay(swapQuote.feeOutMicro)} {swapQuote.toAsset === 'STABLE' ? 'DIGITAL' : 'COIN'}</Text>
                 <Text style={styles.muted}>Cotización válida hasta: {new Date(swapQuote.expiresAt).toLocaleTimeString()}</Text>
-                <Btn title="Confirmar conversión ficticia" disabled={swapBusy}
+                <Btn title="Confirmar conversión ficticia" disabled={swapBusy || !CONVERSION_RECOVERY_VERIFIED}
                   onPress={() => {
                     const scope = captureFinancialSession();
                     if (!scope) return;
