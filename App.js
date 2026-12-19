@@ -109,6 +109,19 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const authTaskRef = useRef(null);
+  function beginAuthTask() {
+    if (authTaskRef.current || privacyLockedRef.current) return null;
+    const ticket = {};
+    authTaskRef.current = ticket;
+    setAuthBusy(true);
+    return ticket;
+  }
+  function endAuthTask(ticket) {
+    if (authTaskRef.current !== ticket) return;
+    authTaskRef.current = null;
+    setAuthBusy(false);
+  }
   const [screen, setScreen] = useState('Inicio');
   const [wallet, setWallet] = useState(null);
   const [operations, setOperations] = useState([]);
@@ -250,7 +263,7 @@ export default function App() {
   }, []);
 
   async function resumePrivateViews() {
-    if (!privacyLockedRef.current || resumeTicketRef.current ||
+    if (!privacyLockedRef.current || resumeTicketRef.current || authTaskRef.current ||
         (Platform.OS !== 'web' && AppState.currentState !== 'active')) return;
     const ticket = {};
     resumeTicketRef.current = ticket;
@@ -261,6 +274,14 @@ export default function App() {
       if (resumeTicketRef.current !== ticket || AppState.currentState !== 'active') return;
       if (result.error || (result.data?.session?.user?.id || null) !== actor ||
           accountActorRef.current !== actor) throw Error('SESSION_CHANGED');
+      // A cached session alone does not establish that the server still recognizes it.
+      if (actor) {
+        const verified = await supabase.auth.getUser();
+        if (resumeTicketRef.current !== ticket || AppState.currentState !== 'active') return;
+        if (verified.error || verified.data?.user?.id !== actor || accountActorRef.current !== actor)
+          throw Error('SESSION_NOT_VERIFIED');
+      }
+      if (accountActorRef.current !== actor || authTaskRef.current) throw Error('SESSION_CHANGED');
       privacyLockedRef.current = false;
       setPrivacyLocked(false);
     } catch (_) {
@@ -376,13 +397,13 @@ export default function App() {
     const cleanEmail = email.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) return message('Correo', 'Introduce un correo válido.');
     if (password.length < 8) return message('Contraseña', 'Debe tener por lo menos 8 caracteres.');
-    if (authBusy) return;
-    setAuthBusy(true);
+    const ticket = beginAuthTask();
+    if (!ticket) return;
     try {
       if (action === 'register') {
         const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password });
         if (error) throw error;
-        message('Registro de prueba', data.session
+        if (!privacyLockedRef.current && authTaskRef.current === ticket) message('Registro de prueba', data.session
           ? 'Cuenta creada. Iniciaste sesión correctamente.'
           : 'Revisa tu correo para confirmar el registro. Luego regresa e inicia sesión.');
       } else {
@@ -391,9 +412,10 @@ export default function App() {
       }
       setPassword('');
     } catch (error) {
-      message('Acceso', error.message || 'No se pudo completar la operación.');
+      if (!privacyLockedRef.current && authTaskRef.current === ticket)
+        message('Acceso', 'No se pudo completar la operación. Verifica tus datos y conexión.');
     } finally {
-      setAuthBusy(false);
+      endAuthTask(ticket);
     }
   }
 
@@ -602,8 +624,21 @@ export default function App() {
   }
 
   async function logout() {
-    const { error } = await supabase.auth.signOut();
-    if (error) message('Salida', error.message);
+    const ticket = beginAuthTask();
+    if (!ticket) return;
+    const actor = accountActorRef.current;
+    resetPrivateViews();
+    privacyLockedRef.current = true;
+    setPrivacyLocked(true);
+    try {
+      const {error} = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch (_) {
+      if (accountActorRef.current === actor)
+        message('Salida no confirmada','No se pudo confirmar el cierre. Verifica la sesión antes de continuar.');
+    } finally {
+      endAuthTask(ticket);
+    }
   }
 
   const microDisplay = value => (Number(value || 0) / 1000000).toFixed(6);
@@ -931,7 +966,7 @@ export default function App() {
         {privacyLocked ? <View style={styles.card}>
           <Text style={styles.heading}>Pantalla protegida</Text>
           <Text style={styles.muted}>Verifica la sesión para volver a consultar tu cuenta de prueba.</Text>
-          <Btn title={privacyBusy ? 'Verificando...' : 'Continuar'} onPress={resumePrivateViews} disabled={privacyBusy} />
+          <Btn title={privacyBusy ? 'Verificando...' : 'Continuar'} onPress={resumePrivateViews} disabled={privacyBusy || authBusy} />
         </View> : authLoading ? <ActivityIndicator color="#4a8dff" size="large" /> : !session ? (
           <View style={styles.card}>
             <Text style={styles.heading}>Accede a Moneda Mundial</Text>
@@ -994,7 +1029,7 @@ export default function App() {
               <Btn title={syncing ? "Actualizando..." : "Actualizar saldo e historial"} secondary onPress={() => refreshAccount()} disabled={syncing} />
               {!!syncNotice && <Text style={styles.muted}>{syncNotice}</Text>}
               <Btn title="Administración" secondary onPress={() => navigate('Admin')} />
-              <Btn title="Cerrar sesión" secondary onPress={logout} />
+              <Btn title="Cerrar sesión" secondary onPress={logout} disabled={authBusy} />
             </>}
 
             {screen === 'MisRetiros' && <View style={styles.card}>
