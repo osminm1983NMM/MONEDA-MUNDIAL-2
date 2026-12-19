@@ -16,6 +16,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
 import { createOperationJournal, matchesProcessedStatus, matchesUnconfirmedStatus, createDemoReceipt } from './operation-journal';
 import { availableWalletCents, validateAccountProjection } from './account-projection';
+import { validQuote, validConfirmation } from './conversion-recovery-contract';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -107,6 +108,11 @@ export default function App() {
   const [swapFrom, setSwapFrom] = useState('COIN');
   const [swapAmount, setSwapAmount] = useState('');
   const [swapQuote, setSwapQuote] = useState(null);
+  const swapQuoteRef = useRef(null);
+  function publishSwapQuote(quote) {
+    swapQuoteRef.current = quote;
+    setSwapQuote(quote);
+  }
   const [swapBusy, setSwapBusy] = useState(false);
   const [pickupAmount, setPickupAmount] = useState('');
   const [pickupBusy, setPickupBusy] = useState(false);
@@ -191,7 +197,7 @@ export default function App() {
         setSyncNotice('');
         invalidateFinancialSession();
         setSwapWallet(null);
-        setSwapQuote(null);
+        publishSwapQuote(null);
         setSwapAmount('');
         setSwapFrom('COIN');
         setSwapBusy(false);
@@ -245,7 +251,7 @@ export default function App() {
       setOperations([]);
       setAdminRole(null);
       setSwapWallet(null);
-      setSwapQuote(null);
+      publishSwapQuote(null);
       return;
     }
     refreshAccount(userId);
@@ -537,7 +543,7 @@ export default function App() {
     if (!ticket) return;
     setSwapBusy(true);
     setSwapWallet(null);
-    setSwapQuote(null);
+    publishSwapQuote(null);
     try {
       const { data, error } = await supabase.rpc('mwd_conversion_wallet_demo');
       if (!isFinancialTaskCurrent(ticket)) return;
@@ -565,14 +571,17 @@ export default function App() {
     const ticket = beginFinancialTask('swap');
     if (!ticket) return;
     setSwapBusy(true);
-    setSwapQuote(null);
+    publishSwapQuote(null);
     try {
       const { data, error } = await supabase.rpc('mwd_conversion_quote_demo', {
         p_from_asset: swapFrom, p_amount_micro: micro, p_client_request_id: uniqueRequestId(),
       });
       if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
-      setSwapQuote(data);
+      if (!validQuote(data) || data.status !== 'quoted' || data.fromAsset !== swapFrom ||
+          data.amountInMicro !== micro || Date.parse(data.expiresAt) <= Date.now())
+        throw Error('Cotización DEMO no verificable.');
+      publishSwapQuote(Object.freeze({...data}));
     } catch (error) {
       if (!isFinancialTaskCurrent(ticket)) return;
       message('Cotización', error.message || 'No se pudo cotizar.');
@@ -581,24 +590,29 @@ export default function App() {
     }
   }
 
-  async function confirmSwap(scope) {
-    if (!isFinancialSessionCurrent(scope) || !swapQuote?.quoteId || swapBusy) return;
-    const quote = swapQuote;
-    if (new Date(quote.expiresAt).getTime() <= Date.now()) {
-      setSwapQuote(null);
+  async function confirmSwap(scope, quote) {
+    if (!isFinancialSessionCurrent(scope) || swapQuoteRef.current !== quote ||
+        !validQuote(quote) || quote.status !== 'quoted' || swapBusy) return;
+    if (Date.parse(quote.expiresAt) <= Date.now()) {
+      publishSwapQuote(null);
       return message('Cotización vencida', 'Solicita una cotización nueva.');
     }
     const ticket = beginFinancialTask('swap', scope);
     if (!ticket) return;
     setSwapBusy(true);
     try {
+      const before = await supabase.auth.getSession();
+      if (!isFinancialTaskCurrent(ticket)) return;
+      if (before.error || before.data?.session?.user?.id !== scope.actor ||
+          swapQuoteRef.current !== quote || Date.parse(quote.expiresAt) <= Date.now())
+        throw Error('Sesión o cotización no vigente.');
       const { data, error } = await supabase.rpc('mwd_conversion_confirm_demo', {
         p_quote_id: quote.quoteId,
       });
       if (!isFinancialTaskCurrent(ticket)) return;
       if (error) throw error;
-      if (!['ok', 'already_processed'].includes(data?.status)) throw new Error('Confirmación no reconocida.');
-      setSwapQuote(null);
+      if (!validConfirmation(quote, data)) throw new Error('Confirmación DEMO no verificable.');
+      publishSwapQuote(null);
       setSwapAmount('');
       setSwapWallet(null);
       const walletResponse = await supabase.rpc('mwd_conversion_wallet_demo');
@@ -872,11 +886,11 @@ export default function App() {
               <Btn title={swapFrom === 'COIN' ? 'Origen: COIN (cambiar)' : 'Origen: DIGITAL (cambiar)'}
                 secondary disabled={swapBusy} onPress={() => {
                   setSwapFrom(swapFrom === 'COIN' ? 'STABLE' : 'COIN');
-                  setSwapQuote(null);
+                  publishSwapQuote(null);
                 }} />
               <TextInput style={styles.input} placeholder="Cantidad (mínimo 1)"
                 keyboardType="decimal-pad" placeholderTextColor="#9fb1c8"
-                value={swapAmount} editable={!swapBusy} onChangeText={value => { setSwapAmount(value); setSwapQuote(null); }} />
+                value={swapAmount} editable={!swapBusy} onChangeText={value => { setSwapAmount(value); publishSwapQuote(null); }} />
               <Btn title={swapBusy ? 'Procesando...' : 'Solicitar cotización ficticia'}
                 disabled={swapBusy || !swapWallet} onPress={requestSwapQuote} />
               {swapQuote && <View>
@@ -887,9 +901,11 @@ export default function App() {
                   onPress={() => {
                     const scope = captureFinancialSession();
                     if (!scope) return;
+                    const quote = swapQuote;
+                    if (swapQuoteRef.current !== quote || !validQuote(quote)) return;
                     confirmAction('Confirmar conversión ficticia',
-                      'Esta operación modificará únicamente los saldos de prueba.',
-                      () => confirmSwap(scope));
+                      `${microDisplay(quote.amountInMicro)} ${quote.fromAsset} → ${microDisplay(quote.amountOutMicro)} ${quote.toAsset} (unidades ficticias).`,
+                      () => confirmSwap(scope, quote));
                   }} />
               </View>}
             </View>}
