@@ -38,11 +38,8 @@ if(Object.keys(c).sort().join(',')!=='enabled,origin'||c.enabled!==false||c.orig
 NODE
 printf '%s\n' "$revision" > "$stage/source-commit.txt"
 printf '%s\n' "$baseline" > "$stage/dependency-commit.txt"
-(cd "$stage" && find . -type f -print0 | sort -z | xargs -0 sha256sum > "$stage/SHA256SUMS.tmp")
-# Move the checksum output outside the set of files it describes.
-# SHA256SUMS.tmp must not be included in its own manifest.
-sed '/  \.\/SHA256SUMS\.tmp$/d' "$stage/SHA256SUMS.tmp" > "$stage/SHA256SUMS"
-rm "$stage/SHA256SUMS.tmp"
+# Exclude the manifest before hashing; do not hash a file being written.
+(cd "$stage" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 trap - EXIT
 printf 'Staged disabled mobile candidate at %s\n' "$stage"
 printf 'No build, network, installation or financial test performed.\n'
