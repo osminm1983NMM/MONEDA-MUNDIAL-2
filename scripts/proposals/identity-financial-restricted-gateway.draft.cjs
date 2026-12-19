@@ -6,7 +6,7 @@ const {isIP}=require('node:net');
 const {maxRequestBytes,maxResponseBytes,decodeRequest,decodeResponse}=require('../../financial-sandbox/identity-financial-wire-contract.draft.cjs');
 const route='/v1/sandbox/identity/financial/read';
 function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
-  localAddress,allowedPeers,wireServer,resolveFixtureToken,bodyTimeoutMs=3000,maxActive=4}={}){
+  localAddress,allowedPeers,wireServer,resolveFixtureToken,isOpen,bodyTimeoutMs=3000,maxActive=4}={}){
   let host;
   try{
     const u=new URL(approvedOrigin);
@@ -20,11 +20,12 @@ function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
     isIP(localAddress)===0||['0.0.0.0','::'].includes(localAddress)||
     !Array.isArray(allowedPeers)||allowedPeers.length<1||allowedPeers.length>8||
     !allowedPeers.every(p=>typeof p==='string'&&isIP(p)!==0&&!['0.0.0.0','::'].includes(p))||
-    typeof wireServer?.dispatch!=='function'||typeof resolveFixtureToken!=='function'||
+    typeof wireServer?.dispatch!=='function'||typeof resolveFixtureToken!=='function'||typeof isOpen!=='function'||
     !Number.isSafeInteger(bodyTimeoutMs)||bodyTimeoutMs<1||bodyTimeoutMs>5000||
     !Number.isSafeInteger(maxActive)||maxActive<1||maxActive>8)throw Error('LAB_GATEWAY_DISABLED');
   const peers=new Set(allowedPeers);
   let active=0;
+  function open(){try{return isOpen()===true;}catch{return false;}}
   function reply(res,status,body=''){
     if(res.destroyed||res.writableEnded)return;
     res.writeHead(status,{'content-type':'application/json','cache-control':'no-store',
@@ -33,6 +34,7 @@ function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
     res.end(body);
   }
   function handler(req,res){
+    if(!open()){reply(res,503);return;}
     // Never trust a forwarding header as the network identity.
     const socket=req.socket;
     if(socket?.encrypted!==true||!['TLSv1.2','TLSv1.3'].includes(socket.getProtocol?.())||
@@ -73,6 +75,7 @@ function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
     function onAbort(){cleanup();}
     function onData(chunk){
       if(done)return;
+      if(!open()){stop(503);return;}
       if(!Buffer.isBuffer(chunk)||(size+=chunk.length)>Number(length)||size>maxRequestBytes){
         stop(413);return;
       }
@@ -81,6 +84,7 @@ function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
     }
     function onEnd(){
       if(done)return;
+      if(!open()){stop(503);return;}
       if(size!==Number(length)){stop(400);return;}
       const body=Buffer.concat(chunks,size).toString('ascii');
       if(!cleanup())return;
@@ -91,7 +95,9 @@ function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
         // subject, owner, session handle or grant supplied in request JSON.
         const handle=typeof auth==='string'&&/^Bearer fixture-[a-f0-9]{64}$/.test(auth)
           ?resolveFixtureToken(auth.slice(7)):null;
+        if(!open()){reply(res,503);return;}
         const result=wireServer.dispatch(handle,body);
+        if(!open()){reply(res,503);return;}
         if(result?.status!==200||typeof result.body!=='string'||
           result.body.length>maxResponseBytes||!decodeResponse(request,result.body)){
           reply(res,503);return;
