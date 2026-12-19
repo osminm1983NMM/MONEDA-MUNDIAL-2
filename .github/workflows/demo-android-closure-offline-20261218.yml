@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4cfa278ce93184e3799a46c78b06a94d26abf9b6
+          ref: 2a0190e7133cfc9a5d73934698fd2594b33d4a17
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -27,8 +27,16 @@ jobs:
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4096m
         run: |
           set -euo pipefail
-          test "$(git hash-object scripts/proposals/build-android-closure-offline.sh)" = 04d82e0ce855fa83718201189fed7ecb3d59374f
-          bash scripts/proposals/build-android-closure-offline.sh --compile-offline 4cfa278ce93184e3799a46c78b06a94d26abf9b6
+          test "$(git hash-object scripts/proposals/build-android-closure-offline.sh)" = 9c44e5e73f081cc059ce563701b81d05f154bfcd
+          bash -n scripts/proposals/build-android-closure-offline.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          source=Path('scripts/proposals/build-android-closure-offline.sh').read_text()
+          body=source.split("python3 - <<'PY'\n",1)[1].split("\nPY\n",1)[0]
+          compile(body,'manifest-verifier','exec')
+          print('PASS verifier syntax before native build')
+          PY
+          bash scripts/proposals/build-android-closure-offline.sh --compile-offline 2a0190e7133cfc9a5d73934698fd2594b33d4a17
           cat closure-artifacts/source-commit.txt closure-artifacts/SHA256SUMS closure-artifacts/signature.txt closure-artifacts/permissions.txt
       - name: Retain inspected APK and evidence
         uses: actions/upload-artifact@v4
