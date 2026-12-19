@@ -1,0 +1,123 @@
+name: DEMO integral server isolation 20261218
+on:
+  push:
+    branches: [validation/server-integral-20261218]
+    paths: ['.github/workflows/demo-server-integral-20261218.yml']
+permissions:
+  contents: read
+jobs:
+  integral:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify frozen reconstruction inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r hash file; do
+            test "$(git hash-object "$file")" = "$hash"
+          done <<'HASHES'
+          d1571eec2829af8e4f7873e4f6909ad258aafb0f database/replay/migration-history-20261126.txt
+          4293db9a6791a875b1fa71e9127b29c359b893cb database/replay/catalog-missing-objects-20261126.json
+          10264a0d98ac2312fbcd4c9256fd917324b295e0 database/replay/current-rpc-overrides-20261126.json
+          128dcc3d5036f4536c55ace9754b58b5e0258183 scripts/build-isolated-demo-sql.cjs
+          1ad4f3986e77fdf3cbc0e36bcb5ea1b576c11056 scripts/run-demo-sql-gates.cjs
+          3fa0b5a19292af9e5289835a30f9a4dbd27622a6 scripts/test-demo-concurrency-local.cjs
+          c2528c11635c839ca3863d1af5592138e3df7fe3 scripts/merchant-concurrency-local.cjs
+          e38cbbc8a5b48b269a4b4b5a981b14909297f7cc tests/sql/prepare-disposable-concurrency-fixtures.sql
+          HASHES
+          echo "PASS frozen reconstruction inputs"
+      - name: Isolated PostgreSQL functional concurrency and security block
+        shell: bash
+        env:
+          MWD_CONFIRM_ISOLATED: YES_LOCAL_DISPOSABLE
+          MWD_LOCAL_DB_PASSWORD: disposable-local-fixture-only
+          PGPASSWORD: disposable-local-fixture-only
+          PGCONNECT_TIMEOUT: '5'
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          actual="$(command -v psql)"
+          sock="$(mktemp -d)"
+          shim="$(mktemp -d)"
+          name="mwd-server-fixture-${GITHUB_RUN_ID}"
+          cleanup() {
+            status=$?
+            trap - EXIT
+            if docker inspect "$name" >/dev/null 2>&1; then
+              docker stop --time 10 "$name" >/dev/null || status=1
+              docker rm -v "$name" >/dev/null || status=1
+            fi
+            sudo rm -rf -- "$sock" "$shim" || status=1
+            test ! -e "$sock" && test ! -e "$shim" || status=1
+            echo "Fixture cleanup exit=$status"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          chmod 0777 "$sock"
+          docker pull postgres:17
+          docker image inspect --format 'image={{.Id}}' postgres:17
+          docker run -d --name "$name" --network none \
+            -e POSTGRES_PASSWORD=disposable-local-fixture-only \
+            -e POSTGRES_DB=mwd_demo_isolated \
+            -v "$sock:/var/run/postgresql" postgres:17 \
+            -c listen_addresses='' -c unix_socket_permissions=0777
+          for i in $(seq 1 60); do
+            if docker logs "$name" 2>&1 | grep -Fq 'PostgreSQL init process complete; ready for start up.' && docker exec "$name" pg_isready -U postgres -d mwd_demo_isolated; then break; fi
+            sleep 1
+          done
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$name")" = none
+          echo 'network=none'
+          # Historical runners use fixed localhost TCP arguments. Redirect only
+          # those exact arguments to the disposable Unix socket; no TCP fallback.
+          printf '#!/usr/bin/env bash\nset -euo pipefail\nsocket=%q\nreal=%q\n' "$sock" "$actual" > "$shim/psql"
+          cat >> "$shim/psql" <<'SHIM'
+          args=()
+          host=0
+          port=0
+          while (($#)); do
+            case "$1" in
+              -h) test "$2" = 127.0.0.1; args+=(-h "$socket"); host=$((host+1)); shift 2 ;;
+              -p) test "$2" = 54322; args+=(-p 5432); port=$((port+1)); shift 2 ;;
+              *) args+=("$1"); shift ;;
+            esac
+          done
+          test "$host" = 1 && test "$port" = 1
+          exec "$real" "${args[@]}"
+          SHIM
+          chmod 0700 "$shim/psql"
+          export PATH="$shim:$PATH"
+          pg() { psql -X -w -h 127.0.0.1 -p 54322 -U postgres -d mwd_demo_isolated -v ON_ERROR_STOP=1 "$@"; }
+          pg -c "DO \$g\$ BEGIN IF current_database() <> 'mwd_demo_isolated' OR inet_server_addr() IS NOT NULL OR current_setting('server_version_num')::int/10000 <> 17 THEN RAISE EXCEPTION 'ISOLATION_REQUIRED'; END IF; END \$g\$;"
+          pg -c "COMMENT ON DATABASE mwd_demo_isolated IS 'MWD_DISPOSABLE_CONCURRENCY_TEST_ONLY';"
+          node scripts/build-isolated-demo-sql.cjs > "$RUNNER_TEMP/replay.sql"
+          pg -f "$RUNNER_TEMP/replay.sql"
+          pg -f tests/sql/prepare-disposable-concurrency-fixtures.sql
+          echo "PASS reconstruction and synthetic fixtures"
+          node scripts/run-demo-sql-gates.cjs functional
+          pg -f tests/sql/demo-merchant-functional-gate.sql
+          echo "PASS merchant functional gate"
+          node scripts/test-demo-concurrency-local.cjs
+          for gate in accounting-release ledger-posting-identity ledger-reverse-coverage conversion-reverse-coverage security-release private-permissions auth-isolation wallet-isolation remittance-quote route-simulation-only owner-authorization owner-nonnull-authorization historical-recovery transfer-contribution-retry-history; do
+            pg -f "tests/sql/demo-$gate-gate.sql"
+            echo "PASS gate $gate"
+          done
+          node scripts/merchant-concurrency-local.cjs
+          for gate in accounting-release ledger-posting-identity ledger-reverse-coverage; do
+            pg -f "tests/sql/demo-$gate-gate.sql"
+            echo "PASS post-merchant gate $gate"
+          done
+          pg -f docs/operations-audit-v2-candidate.sql
+          echo "PASS private audit V2"
+          pg -f docs/rpc-privilege-inventory-gate.sql
+          echo "PASS privileged RPC inventory"
+          echo "PASS integral historical schema block; synthetic auth only, not hosted database or APK."
