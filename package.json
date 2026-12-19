@@ -5,7 +5,8 @@
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android"
+    "android": "expo start --android",
+    "test:closure:isolated": "node --test scripts/proposals/demo-account-journal-closure.test.cjs scripts/proposals/demo-closure-journals.test.cjs"
   },
   "dependencies": {
     "expo": "~54.0.0",
