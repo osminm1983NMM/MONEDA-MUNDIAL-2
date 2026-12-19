@@ -18,7 +18,8 @@ npx --no-install expo config --type public --json > /tmp/mwd-closure-config.json
 node - <<'NODE'
 const c=require('/tmp/mwd-closure-config.json');
 if(c.android?.package!=='com.monedamundial.labclosure' ||
- !c.android.blockedPermissions?.includes('android.permission.INTERNET') ||
+ c.android.allowBackup!==false ||
+ !['INTERNET','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE','SYSTEM_ALERT_WINDOW'].every(p=>c.android.blockedPermissions?.includes('android.permission.'+p)) ||
  c.extra?.eas?.projectId || c.extra?.mwdVariant!=='closure-local') throw Error('UNSAFE_CANDIDATE_CONFIG');
 NODE
 # Reuse the version-checked build-only adapter from the historical privacy APK workflow.
@@ -61,9 +62,33 @@ test -x "$tools/aapt" && test -x "$tools/apksigner"
 "$tools/aapt" dump badging "$apk" > /tmp/mwd-closure-badging.txt
 grep -q "^package: name='com.monedamundial.labclosure'" /tmp/mwd-closure-badging.txt
 "$tools/aapt" dump permissions "$apk" > /tmp/mwd-closure-permissions.txt
-if grep -Fq 'android.permission.INTERNET' /tmp/mwd-closure-permissions.txt; then
-  echo 'REJECTED: INTERNET permission present' >&2; exit 1
-fi
+for permission in INTERNET READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE SYSTEM_ALERT_WINDOW; do
+  if grep -Fq "android.permission.$permission'" /tmp/mwd-closure-permissions.txt; then
+    echo "REJECTED: $permission permission present" >&2; exit 1
+  fi
+done
+"$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/mwd-closure-manifest.txt
+python3 - <<'PY'
+import re
+from pathlib import Path
+manifest=Path('/tmp/mwd-closure-manifest.txt').read_text()
+def attr(name):
+    return re.findall(r'^\s*A: android:'+name+r'(?:\(0x[0-9a-fA-F]+\))?=\(type 0x12\)0x([0-9a-fA-F]+)\s*
+mkdir -p closure-artifacts
+cp "$apk" closure-artifacts/moneda-mundial-lab-cierre.apk
+"$tools/apksigner" verify --print-certs closure-artifacts/moneda-mundial-lab-cierre.apk > closure-artifacts/signature.txt
+cp /tmp/mwd-closure-badging.txt closure-artifacts/badging.txt
+cp /tmp/mwd-closure-permissions.txt closure-artifacts/permissions.txt
+cp /tmp/mwd-closure-manifest.txt closure-artifacts/manifest.txt
+printf '%s\n' "$revision" > closure-artifacts/source-commit.txt
+(cd closure-artifacts && sha256sum moneda-mundial-lab-cierre.apk > SHA256SUMS)
+echo 'Candidate built and inspected. Not installed, published or accepted for financial operations.'
+,manifest,re.M)
+backup=attr('allowBackup')
+assert len(backup)==1 and int(backup[0],16)==0, 'Backup restriction missing'
+assert all(int(v,16)==0 for v in attr('debuggable')), 'Debuggable APK'
+print('PASS offline permission, backup and debuggability checks')
+PY
 mkdir -p closure-artifacts
 cp "$apk" closure-artifacts/moneda-mundial-lab-cierre.apk
 "$tools/apksigner" verify --print-certs closure-artifacts/moneda-mundial-lab-cierre.apk > closure-artifacts/signature.txt
