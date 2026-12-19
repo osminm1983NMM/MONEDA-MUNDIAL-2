@@ -271,13 +271,15 @@ export default function App() {
     setPrivacyBusy(true);
     try {
       const result = await supabase.auth.getSession();
-      if (resumeTicketRef.current !== ticket || AppState.currentState !== 'active') return;
+      if (resumeTicketRef.current !== ticket ||
+          (Platform.OS !== 'web' && AppState.currentState !== 'active')) return;
       if (result.error || (result.data?.session?.user?.id || null) !== actor ||
           accountActorRef.current !== actor) throw Error('SESSION_CHANGED');
       // A cached session alone does not establish that the server still recognizes it.
       if (actor) {
         const verified = await supabase.auth.getUser();
-        if (resumeTicketRef.current !== ticket || AppState.currentState !== 'active') return;
+        if (resumeTicketRef.current !== ticket ||
+          (Platform.OS !== 'web' && AppState.currentState !== 'active')) return;
         if (verified.error || verified.data?.user?.id !== actor || accountActorRef.current !== actor)
           throw Error('SESSION_NOT_VERIFIED');
       }
