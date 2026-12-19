@@ -9,13 +9,14 @@
     "test:closure:isolated": "node --test scripts/proposals/demo-account-journal-closure.test.cjs scripts/proposals/demo-closure-journals.test.cjs scripts/proposals/demo-password-recovery.test.cjs"
   },
   "dependencies": {
-    "expo": "~54.0.0",
-    "react": "19.1.0",
-    "react-native": "0.81.4",
-    "@supabase/supabase-js": "^2.0.0",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "react-native-url-polyfill": "^2.0.0",
+    "@supabase/supabase-js": "^2.0.0",
+    "expo": "~54.0.0",
+    "expo-secure-store": "15.0.8",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
     "react-native-get-random-values": "~1.11.0",
-    "expo-secure-store": "15.0.8"
+    "react-native-safe-area-context": "~5.6.0",
+    "react-native-url-polyfill": "^2.0.0"
   }
 }
