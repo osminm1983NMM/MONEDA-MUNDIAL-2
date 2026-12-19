@@ -23,14 +23,17 @@ import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
 // CLAVE PUBLICABLE de Supabase. Nunca coloques claves secret/service_role en App.js.
-const SUPABASE_URL = 'https://egrsdrlpavrtbgxoyxvg.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_sKotmweOAug6XqTR16U9Wg_ugxAx3vm';
+// The separately packaged closure-local build must not contact the active project.
+const CLOSURE_OFFLINE = process.env.EXPO_PUBLIC_MWD_CLOSURE_OFFLINE === '1';
+const SUPABASE_URL = CLOSURE_OFFLINE ? 'https://mwdclosure.invalid' : 'https://egrsdrlpavrtbgxoyxvg.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = CLOSURE_OFFLINE ? 'closure-offline-no-credentials' : 'sb_publishable_sKotmweOAug6XqTR16U9Wg_ugxAx3vm';
 const AUTH_STORAGE_KEY = 'sb-' + new URL(SUPABASE_URL).hostname.split('.')[0] + '-auth-token';
 // Native: encrypted session slots; web DEMO: volatile session only.
 // First native use removes legacy plaintext auth keys and requires a new login.
 const authStorage = Platform.OS === 'web' ? createMemoryAuthStorage()
   : createAuthStorage(SecureStore, AsyncStorage, AUTH_STORAGE_KEY);
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  ...(CLOSURE_OFFLINE ? {global: {fetch: async () => { throw Error('CLOSURE_OFFLINE_NETWORK_DISABLED'); }}} : {}),
   auth: {
     storage: authStorage,
     storageKey: AUTH_STORAGE_KEY,
@@ -234,6 +237,7 @@ export default function App() {
     setAmount('');
     setRecipientCode('');
     journalReadyRef.current = false;
+    pendingOperationsRef.current.clear();
     setJournalReady(false);
     setJournalError('');
     setPendingOperation(null);
@@ -325,8 +329,8 @@ export default function App() {
       authEventSeen = true;
       applySession(nextSession);
       setAuthLoading(false);
-      pickupIntentRef.current = null;
-      setScreen('Inicio');
+      // Actor changes already reset private views. Token refresh must not
+      // interrupt an in-progress screen for the same account.
     });
     return () => {
       active = false;
@@ -964,6 +968,7 @@ export default function App() {
         <Text style={styles.logo}>🌐 MONEDA MUNDIAL</Text>
         <Text style={styles.sub}>MWD • Versión 2.0 • Supabase</Text>
         <Text style={styles.warning}>SOLO DEMOSTRACIÓN • SIN DINERO REAL</Text>
+        {CLOSURE_OFFLINE && <Text style={styles.warning}>CANDIDATA SIN RED • ACCESO FINANCIERO DESACTIVADO</Text>}
 
         {privacyLocked ? <View style={styles.card}>
           <Text style={styles.heading}>Pantalla protegida</Text>
@@ -979,9 +984,9 @@ export default function App() {
             <TextInput style={styles.input} placeholder="Contraseña (8 caracteres mínimo)"
               placeholderTextColor="#9fb1c8" autoCapitalize="none"
               secureTextEntry value={password} onChangeText={setPassword} />
-            <Btn title={authBusy ? 'Espera...' : 'Iniciar sesión'} onPress={() => authenticate('login')} disabled={authBusy} />
-            <Btn title="Crear cuenta de prueba" secondary onPress={() => authenticate('register')} disabled={authBusy} />
-            <Text style={styles.muted}>Cada cuenta nueva recibe 10,000 MWD ficticios. Si Supabase solicita confirmar el correo, revisa tu bandeja de entrada.</Text>
+            <Btn title={authBusy ? 'Espera...' : 'Iniciar sesión'} onPress={() => authenticate('login')} disabled={authBusy || CLOSURE_OFFLINE} />
+            <Btn title="Crear cuenta de prueba" secondary onPress={() => authenticate('register')} disabled={authBusy || CLOSURE_OFFLINE} />
+            <Text style={styles.muted}>{CLOSURE_OFFLINE ? 'Este binario sirve para verificar arranque e instalación independiente. No introduzcas credenciales.' : 'Cada cuenta nueva recibe 10,000 MWD ficticios. Si Supabase solicita confirmar el correo, revisa tu bandeja de entrada.'}</Text>
           </View>
         ) : (
           <>
