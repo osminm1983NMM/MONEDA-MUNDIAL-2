@@ -1,0 +1,52 @@
+name: DEMO accounting report six isolated scenarios 20261218
+on:
+  push:
+    branches: [validation/accounting-report-six-20261218]
+    paths: ['.github/workflows/demo-accounting-report-six-20261218.yml']
+permissions:
+  contents: read
+jobs:
+  six-accounting-scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run six scenarios in network-disabled disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+          sock="$(mktemp -d)"
+          chmod 0777 "$sock"
+          name="mwd-accounting-fixture-${GITHUB_RUN_ID}"
+          trap 'docker rm -f -v "$name" >/dev/null 2>&1 || true; rm -rf "$sock"' EXIT
+          docker pull postgres:17
+          docker image inspect --format 'image={{.Id}}' postgres:17
+          docker run -d --name "$name" --network none \
+            -e POSTGRES_PASSWORD=synthetic-disposable-only \
+            -e POSTGRES_DB=mwd_accounting_report_fixture \
+            -v "$sock:/var/run/postgresql" postgres:17 \
+            -c listen_addresses='' -c unix_socket_permissions=0777
+          for i in $(seq 1 60); do
+            if docker logs "$name" 2>&1 | grep -Fq 'PostgreSQL init process complete; ready for start up.' && \
+               docker exec "$name" pg_isready -U postgres -d mwd_accounting_report_fixture; then
+              break
+            fi
+            sleep 1
+          done
+          docker inspect --format 'network={{.HostConfig.NetworkMode}}' "$name"
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$name")" = none
+          docker exec "$name" psql -X -w -U postgres -d mwd_accounting_report_fixture -v ON_ERROR_STOP=1 \
+            -c "COMMENT ON DATABASE mwd_accounting_report_fixture IS 'MWD_DISPOSABLE_ACCOUNTING_REPORT_20261218';"
+          env -i PATH="$PATH" psql -X -w -h "$sock" -p 5432 -U postgres -d mwd_accounting_report_fixture -v ON_ERROR_STOP=1 \
+            -c "SELECT current_database(), current_setting('server_version'), inet_server_addr() IS NULL AS socket_only;"
+          echo "revision=$GITHUB_SHA"
+          node scripts/proposals/check-demo-accounting-report.cjs --execute-isolated "$sock" 5432 postgres
