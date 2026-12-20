@@ -639,6 +639,11 @@ function ConnectedDemo() {
       const {data,error} = await supabase.rpc('mwd_conversion_confirm_demo', {p_quote_id:quote.quoteId});
       if (!active()) return;
       if (error || !['ok','already_processed'].includes(data?.status)) throw new Error('Resultado no confirmado.');
+      if (!(await checkSwapSession(ctx)) || !active()) return;
+      const verifiedResult = await readFinancialRpc('mwd_conversion_reconcile_demo', {p_quote_id:quote.quoteId});
+      if (!active()) return;
+      if (verifiedResult.error || classifyConversionRecovery(quote,verifiedResult.data) !== 'executed')
+        throw new Error('Conciliación de conversión pendiente.');
       await AsyncStorage.removeItem(key);
       if (!active()) return;
       setSwapAmount('');
@@ -734,6 +739,16 @@ function ConnectedDemo() {
             data.amountCents !== pending.cents || data.destinationCountry !== 'HN'))) {
         throw new Error('Resultado no verificable.');
       }
+      if (!(await checkPickupSession(ctx)) || !ctx.active()) return;
+      const listing = await readFinancialRpc('mwd_pickup_my_orders_demo');
+      if (!ctx.active()) return;
+      const orders = listing.error ? null : validatePickupOrders(listing.data);
+      const matched = orders?.find(order => order.orderId === data.orderId);
+      // The bounded list may omit an older order. Absence is not proof of failure.
+      // Preserve the exact journal for review rather than creating a new order.
+      if (!matched || matched.amountCents !== pending.cents ||
+          matched.destinationCountry !== pending.destinationCountry)
+        throw new Error('Conciliación de orden pendiente.');
       await AsyncStorage.removeItem(key);
       if (!ctx.active()) return;
       pickupRetryRef.current = null;
@@ -782,9 +797,13 @@ function ConnectedDemo() {
       if (!ctx.active()) return;
       if (error || !['cancelled','already_cancelled'].includes(data?.status) || data.orderId !== order.orderId)
         throw new Error('Cancelación no confirmada.');
+      await readPickupOrders(ctx);
+      if (!ctx.active()) return;
+      const resolved = pickupListRef.current?.orders.find(item => item.orderId === order.orderId);
+      if (!resolved || resolved.status !== 'cancelled' ||
+          resolved.amountCents !== order.amountCents || resolved.destinationCountry !== order.destinationCountry)
+        throw new Error('Conciliación de cancelación pendiente.');
       message('Orden ficticia', 'La cancelación fue confirmada.');
-      try { await readPickupOrders(ctx); }
-      catch { if (ctx.active()) message('Lista pendiente', 'La cancelación se confirmó. Actualiza Mis retiros.'); }
     } catch {
       if (ctx.active()) message('Cancelación no verificada', 'Actualiza Mis retiros para comprobar el estado de esa misma orden.');
     } finally { endPickup(); }
