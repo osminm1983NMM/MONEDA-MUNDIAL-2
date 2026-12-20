@@ -14,6 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
+import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders } from './candidate-financial-guards';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -39,26 +40,6 @@ const supabase = DEMO_NETWORK_APPROVED ? createClient(SUPABASE_URL, SUPABASE_PUB
 
 // Bounded reads only. A timed-out request retains capacity until its transport
 // settles, even when it ignores cancellation. No automatic write retries.
-function createBoundedReader(maxActive) {
-  let inFlight = 0;
-  return async function read(task, timeoutMs = 15000) {
-    if (inFlight >= maxActive) throw new Error('READ_BUSY');
-    const controller = new AbortController();
-    let timer;
-    inFlight += 1;
-    const deadline = new Promise((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new Error('READ_TIMEOUT'));
-        controller.abort();
-      }, timeoutMs);
-    });
-    const operation = Promise.resolve()
-      .then(() => task(controller.signal))
-      .finally(() => { inFlight -= 1; });
-    try { return await Promise.race([operation, deadline]); }
-    finally { clearTimeout(timer); }
-  };
-}
 const readAccountWithDeadline = createBoundedReader(2);
 const readRpcWithDeadline = createBoundedReader(3);
 const READ_ONLY_RPC = new Set(['mwd_operation_status_demo',
@@ -71,42 +52,6 @@ function financialReadMessage(error) {
   if (error?.message === 'READ_TIMEOUT') return 'El servidor tardó demasiado. Vuelve a consultar.';
   if (error?.message === 'READ_BUSY') return 'Hay consultas anteriores aún en curso. Inténtalo cuando terminen.';
   return 'No se pudo verificar la información. Vuelve a consultar.';
-}
-
-const LIMIT_CENTS = 100000000; // 1 millón de MWD por operación ficticia
-// Use integer minor units. Unknown values are not represented as zero.
-function formatMWD(cents) {
-  if (!Number.isSafeInteger(cents) || cents < 0) return 'No verificado';
-  return String(Math.floor(cents / 100)) + '.' + String(cents % 100).padStart(2, '0');
-}
-function availableWalletCents(wallet) {
-  if (!wallet || !Number.isSafeInteger(wallet.balance_cents) ||
-      !Number.isSafeInteger(wallet.reserved_cents) || wallet.balance_cents < 0 ||
-      wallet.reserved_cents < 0 || wallet.reserved_cents > wallet.balance_cents) return null;
-  return wallet.balance_cents - wallet.reserved_cents;
-}
-function validAccountHistory(rows, actor) {
-  if (!Array.isArray(rows) || rows.length > 50) return false;
-  const seen = new Set();
-  for (const op of rows) {
-    if (!op || typeof op.id !== 'string' || !op.id || seen.has(op.id) ||
-        (op.source_user_id !== actor && op.destination_user_id !== actor) ||
-        !Number.isSafeInteger(op.amount_cents) || op.amount_cents <= 0 ||
-        typeof op.kind !== 'string' || !op.kind ||
-        typeof op.created_at !== 'string' || !Number.isFinite(Date.parse(op.created_at))) return false;
-    seen.add(op.id);
-  }
-  return true;
-}
-
-function amountToCents(value) {
-  if (typeof value !== 'string') return null;
-  const normalized = value.trim().replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-  const [whole, fraction = ''] = normalized.split('.');
-  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents < 1 || cents > LIMIT_CENTS) return null;
-  return cents;
 }
 
 function uniqueRequestId() {
@@ -377,19 +322,6 @@ function ConnectedDemo() {
   function changeAmount(value) { setAmount(value); }
   function changeRecipient(value) { setRecipientCode(value); }
 
-  function readPending(raw, actor) {
-    if (raw === null) return null;
-    const p = JSON.parse(raw);
-    if (!p || p.userId !== actor || typeof p.id !== 'string' ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id) ||
-        !['transfer', 'contribution'].includes(p.type) ||
-        !Number.isSafeInteger(p.cents) || p.cents < 1 || p.cents > LIMIT_CENTS ||
-        (p.type === 'transfer' ? typeof p.code !== 'string' || !/^MWD-[A-F0-9]{16}$/.test(p.code) : p.code !== '')) {
-      throw new Error('Referencia local no válida.');
-    }
-    return p;
-  }
-
   // This lock covers storage and RPC work across account changes. A stale
   // callback cannot clear a newer operation or publish another user's result.
   async function executeOperation(intent, actor, epoch) {
@@ -549,19 +481,6 @@ function ConnectedDemo() {
     setSwapQuote(null);
   }
 
-  function validSwapWallet(data) {
-    return !!data && [data.coinMicro, data.stableMicro].every(v => Number.isSafeInteger(v) && v >= 0);
-  }
-
-  function validSwapQuote(q) {
-    return !!q && typeof q.quoteId === 'string' &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q.quoteId) &&
-      ['COIN', 'STABLE'].includes(q.toAsset) &&
-      Number.isSafeInteger(q.amountOutMicro) && q.amountOutMicro > 0 &&
-      Number.isSafeInteger(q.feeOutMicro) && q.feeOutMicro >= 0 &&
-      typeof q.expiresAt === 'string' && Number.isFinite(Date.parse(q.expiresAt));
-  }
-
   function beginSwap() {
     const actor = userId;
     if (!actor || accountActorRef.current !== actor || swapLockRef.current ||
@@ -584,13 +503,6 @@ function ConnectedDemo() {
     if (!ctx.active()) return false;
     if (auth.error || auth.data.session?.user?.id !== ctx.actor) throw new Error('Sesión no verificada.');
     return true;
-  }
-
-  function readPendingSwap(raw, actor) {
-    if (raw === null) return null;
-    const p = JSON.parse(raw);
-    if (!p || p.userId !== actor || !validSwapQuote(p.quote)) throw new Error('Referencia inválida.');
-    return p.quote;
   }
 
   async function loadSwapWallet() {
@@ -708,19 +620,6 @@ function ConnectedDemo() {
     } finally { endSwap(); }
   }
 
-  function validPickupId(v) {
-    return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-  }
-
-  function readPendingPickup(raw, actor) {
-    if (raw === null) return null;
-    const p = JSON.parse(raw);
-    if (!p || p.userId !== actor || p.destinationCountry !== 'HN' ||
-        !validPickupId(p.id) || !Number.isSafeInteger(p.cents) ||
-        p.cents < 100 || p.cents > 100000) throw new Error('Referencia inválida.');
-    return p;
-  }
-
   function clearPickupList() {
     pickupListRef.current = null;
     setPickupListVerified(false);
@@ -805,24 +704,6 @@ function ConnectedDemo() {
     } catch {
       if (ctx.active()) message('Orden no verificada', 'No se pudo confirmar el resultado. Revisa la referencia pendiente antes de crear otra orden.');
     } finally { endPickup(); }
-  }
-
-  function validatePickupOrders(data) {
-    if (!Array.isArray(data) || data.length > 1000) return null;
-    const seen = new Set();
-    const orders = [];
-    for (const order of data) {
-      if (!order || !validPickupId(order.orderId) || seen.has(order.orderId) ||
-          order.destinationCountry !== 'HN' || !Number.isSafeInteger(order.amountCents) ||
-          order.amountCents < 100 || order.amountCents > 100000 ||
-          !['pending','cancelled','expired','simulated_collected'].includes(order.status) ||
-          typeof order.createdAt !== 'string' || !Number.isFinite(Date.parse(order.createdAt)) ||
-          typeof order.expiresAt !== 'string' || !Number.isFinite(Date.parse(order.expiresAt))) return null;
-      seen.add(order.orderId);
-      orders.push(Object.freeze({orderId:order.orderId,destinationCountry:order.destinationCountry,
-        amountCents:order.amountCents,status:order.status,createdAt:order.createdAt,expiresAt:order.expiresAt}));
-    }
-    return orders;
   }
 
   async function readPickupOrders(ctx) {
