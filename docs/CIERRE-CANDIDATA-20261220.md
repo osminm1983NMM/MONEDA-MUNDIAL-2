@@ -3,7 +3,7 @@
 Estado: BORRADOR, NO CERTIFICADO, NO APTO PARA INSTALACIÓN OPERATIVA.
 
 Base main: 061400167e629440a5b8647d685ab21fea72503c.
-Revisión de código desconectado: a5d1e5f68dac8155ea71a3d6def9be791d52fa1d.
+Revisión congelada del código desconectado: d6ba285c28c0ce6a0537da947409d05ced2f096d. Los cambios documentales posteriores no modifican esta revisión funcional.
 Android: com.monedamundial.app.reconcilelab. Sin asociación EAS anterior.
 
 ## Alcance
@@ -35,3 +35,28 @@ No se han ejecutado nuevas pruebas, compilaciones, migraciones ni despliegues en
 - DEMO_RECEIPT_HISTORY_ENABLED=false permanece independiente de DEMO_NETWORK_APPROVED=false. No interpretar transferencias sin clasificación como comprobantes verificados.
 - Si se autoriza la activación futura, verificar firma, permisos, guardia de sesión y propiedad de mwd_history_receipts_v2_demo() además de los 16 RPC obligatorios del preflight; no activar ni degradar silenciosamente a historial ordinario ante un error de esta RPC. La comprobación opcional no está cubierta por el preflight actual.
 - PR 166 añade un ensayo exclusivamente manual del historial, no una aprobación alojada. Reutilizar sus casos pertinentes antes de inventar suites duplicadas. Los 38 casos nuevos y la comprobación SQL continúan pendientes, y el lector adaptado requiere validación diferencial.
+
+## Congelación de candidata y orden de validación
+
+Revisión funcional de referencia: d6ba285c28c0ce6a0537da947409d05ced2f096d.
+App.js (blob): 8e49df4f1a54246bf294183bf42228cdb24f0482.
+El código conserva DEMO_NETWORK_APPROVED=false, DEMO_RECEIPT_HISTORY_ENABLED=false y cliente nulo.
+La identidad Android sigue siendo com.monedamundial.app.reconcilelab.
+
+| Bloque | Alcance | Estado |
+| --- | --- | --- |
+| A | 38 casos de validadores financieros y recuperación | Preparados, no ejecutados |
+| B | 8 casos históricos adaptados del lector de comprobantes | Preparados, no ejecutados |
+| C | Preflight de catálogos SQL: 16 RPC, 12 columnas, 3 tablas y permisos | Preparado, no ejecutado; requiere esquema aislado compatible |
+| D | Pruebas funcionales de sesión, atomicidad e idempotencia con dos cuentas sintéticas | Pendientes; A/B/C no sustituyen estas pruebas |
+| E | Compilación Android, firma, huella y aceptación física | Pendientes; APK no generada |
+| F | Conexión a entorno controlado y habilitación de recibos | Bloqueadas; autorizaciones independientes |
+
+Ejecución manual de A y B: en un checkout limpio de la rama draft/demo-account-refresh-reconcile-20261220 y únicamente después de autorización expresa, ejecutar:
+    bash scripts/proposals/run-candidate-isolated-manual.sh MWD_ISOLATED_TESTS_AUTHORIZED <SHA exacto autorizado>
+
+El marcador es una comprobación de intención del operador, no un mecanismo de autorización criptográfica. Registrar SHA, versión Node, salida TAP y código de retorno. No contar los ocho casos adaptados como ocho escenarios financieros nuevos. El ejecutor no instala dependencias ni invoca SQL, APK, API alojadas o migraciones. El aislamiento depende de usar las dos suites revisadas y un entorno desechable sin credenciales.
+
+Los nuevos caminos de App.js de conciliación posterior a una mutación y de invalidación de proyecciones no son cubiertos de extremo a extremo por las 46 pruebas de módulos. El listado de retiros es acotado; si una orden ya no figura, se conserva su referencia, y la resolución operativa queda pendiente. Antes de habilitar la conexión es imprescindible verificar contrato de confirmación, lista y estado de las operaciones, retención de referencias, cierre/reapertura de sesión y fallos intermitentes en un entorno sintético integrado.
+
+No aumentar alcance ni iniciar otra candidata hasta disponer de resultados de validación o de un defecto concreto. Los resultados históricos corresponden a otras revisiones y no certifican esta. No se ejecutó ninguna prueba en la preparación de este registro.
