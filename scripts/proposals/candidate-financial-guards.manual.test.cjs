@@ -135,3 +135,40 @@ test('28 timed-out transport keeps capacity until actual settlement', async () =
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(await read(async()=>42),42);
 });
+
+
+test('29 confirmed reference must match type, amount and recipient', () => {
+  const result={status:'processed',kind:'transfer',amountCents:100,recipientCode:pending.code};
+  assert.equal(g.classifyOperationRecovery(pending,result,null),'processed');
+  assert.equal(g.classifyOperationRecovery(pending,{...result,amountCents:'100'},null),'processed');
+  for (const patch of [{amountCents:101},{amountCents:'1e2'},{amountCents:[100]},{kind:'contribution'},{recipientCode:'different'}])
+    assert.equal(g.classifyOperationRecovery(pending,{...result,...patch},null),'invalid');
+});
+test('30 unknown or absent remote state cannot authorize a write', () => {
+  for(const result of [null,{}, {status:'unknown'}, {status:'failed'}])
+    assert.equal(g.classifyOperationRecovery(pending,result,null),'invalid');
+});
+test('31 unconfirmed recovery requires exact reference and intent', () => {
+  const result={status:'unconfirmed'};
+  const intent={requestId:pending.id,type:pending.type,cents:pending.cents,code:pending.code};
+  assert.equal(g.classifyOperationRecovery(pending,result,intent),'retry');
+  for(const patch of [{requestId:undefined},{requestId:'other'},{cents:101},{code:'other'},{type:'contribution'}])
+    assert.equal(g.classifyOperationRecovery(pending,result,{...intent,...patch}),'review');
+  assert.equal(g.classifyOperationRecovery(pending,result,null),'review');
+});
+test('32 confirmation may be consumed only once', () => {
+  const guard=g.createConfirmationGuard(), confirm=guard.issue();
+  assert.equal(confirm(),true);
+  assert.equal(confirm(),false);
+});
+test('33 form edit or navigation invalidates outstanding confirmation', () => {
+  const guard=g.createConfirmationGuard(), old=guard.issue();
+  guard.invalidate();
+  assert.equal(old(),false);
+  assert.equal(guard.issue()(),true);
+});
+test('34 latest confirmation supersedes an older dialog', () => {
+  const guard=g.createConfirmationGuard(), old=guard.issue(), next=guard.issue();
+  assert.equal(old(),false);
+  assert.equal(next(),true);
+});
