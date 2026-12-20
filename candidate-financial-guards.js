@@ -128,4 +128,36 @@ function validatePickupOrders(data) {
 }
 
 
-module.exports = { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders };
+
+/* A status response is not proof of a different operation with similar data. */
+function classifyOperationRecovery(pending, result, intent) {
+  if (!pending || !result) return 'invalid';
+  if (result.status === 'processed') {
+    const cents = result.amountCents;
+    const matchingAmount = Number.isSafeInteger(cents) ? cents === pending.cents :
+      typeof cents === 'string' && cents === String(pending.cents);
+    return result.kind === pending.type && matchingAmount &&
+      (pending.type !== 'transfer' || result.recipientCode === pending.code)
+      ? 'processed' : 'invalid';
+  }
+  if (result.status !== 'unconfirmed') return 'invalid';
+  return intent && intent.requestId === pending.id && intent.type === pending.type &&
+    intent.cents === pending.cents && intent.code === pending.code ? 'retry' : 'review';
+}
+function createConfirmationGuard() {
+  let generation = 0;
+  return {
+    invalidate() { generation += 1; },
+    issue() {
+      const ticket = ++generation;
+      let used = false;
+      return () => {
+        if (used || ticket !== generation) return false;
+        used = true;
+        return true;
+      };
+    },
+  };
+}
+
+module.exports = { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, createConfirmationGuard };
