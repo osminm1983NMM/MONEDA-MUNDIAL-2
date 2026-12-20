@@ -14,7 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
-import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders } from './candidate-financial-guards';
+import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, createConfirmationGuard } from './candidate-financial-guards';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -142,6 +142,8 @@ function ConnectedDemo() {
   const accountEpochRef = useRef(0);
   const verifiedWalletRef = useRef(null);
   const retryRef = useRef(null);
+  const transferConfirmationRef = useRef(null);
+  if (!transferConfirmationRef.current) transferConfirmationRef.current = createConfirmationGuard();
   const swapLockRef = useRef(false);
   const pickupLockRef = useRef(false);
   const pickupRetryRef = useRef(null);
@@ -172,6 +174,7 @@ function ConnectedDemo() {
         accountActorRef.current = nextActor;
         accountEpochRef.current += 1;
         accountReadVersionRef.current += 1;
+        transferConfirmationRef.current.invalidate();
         setAmount('');
         setRecipientCode('');
         retryRef.current = null;
@@ -209,13 +212,14 @@ function ConnectedDemo() {
       authEventSeen = true;
       applySession(nextSession);
       setAuthLoading(false);
-      setScreen('Inicio');
+      // Token refresh for the same account must not navigate away from a form.
     });
     return () => {
       active = false;
       accountActorRef.current = null;
       accountEpochRef.current += 1;
       accountReadVersionRef.current += 1;
+      transferConfirmationRef.current.invalidate();
       subscription.unsubscribe();
     };
   }, []);
@@ -319,8 +323,8 @@ function ConnectedDemo() {
     }
   }
 
-  function changeAmount(value) { setAmount(value); }
-  function changeRecipient(value) { setRecipientCode(value); }
+  function changeAmount(value) { transferConfirmationRef.current.invalidate(); setAmount(value); }
+  function changeRecipient(value) { transferConfirmationRef.current.invalidate(); setRecipientCode(value); }
 
   // This lock covers storage and RPC work across account changes. A stale
   // callback cannot clear a newer operation or publish another user's result.
@@ -343,10 +347,9 @@ function ConnectedDemo() {
         const status = await readFinancialRpc('mwd_operation_status_demo', { p_request_id: pending.id });
         if (!active()) return;
         if (status.error) throw status.error;
-        if (status.data?.status === 'processed') {
-          const result = status.data;
-          if (result.kind !== pending.type || Number(result.amountCents) !== pending.cents ||
-              (pending.type === 'transfer' && result.recipientCode !== pending.code)) throw new Error('Referencia inconsistente.');
+        const recovery = classifyOperationRecovery(pending, status.data, intent);
+        if (recovery === 'invalid') throw new Error('Referencia o estado inconsistente.');
+        if (recovery === 'processed') {
           await AsyncStorage.removeItem(key);
           if (!active()) return;
           retryRef.current = null;
@@ -357,9 +360,7 @@ function ConnectedDemo() {
           await refreshAccount(actor);
           return;
         }
-        if (status.data?.status !== 'unconfirmed') throw new Error('Estado de la referencia no reconocido.');
-        if (!intent || intent.type !== pending.type || intent.cents !== pending.cents || intent.code !== pending.code ||
-            intent.requestId !== pending.id) {
+        if (recovery === 'review') {
           retryRef.current = pending;
           setAmount(formatMWD(pending.cents));
           setRecipientCode(pending.code);
@@ -428,6 +429,7 @@ function ConnectedDemo() {
   }
 
   function reviewPendingOperation() {
+    transferConfirmationRef.current.invalidate();
     return executeOperation(null, userId, accountEpochRef.current);
   }
 
@@ -446,12 +448,11 @@ function ConnectedDemo() {
       return message('Operación pendiente', 'Resuelve primero la referencia anterior con los mismos datos.');
     }
     const intent = {type, cents, code, snapshotVersion: accountReadVersionRef.current, requestId: retry?.id};
-    let used = false;
+    const consumeConfirmation = transferConfirmationRef.current.issue();
     confirmAction(type === 'transfer' ? 'Transferencia de prueba' : 'Aportación de prueba',
       `${formatMWD(cents)} MWD ficticios${type === 'transfer' ? '\nDestino: ' + code : '\nFondo de demostración'}`,
       () => {
-        if (used || accountActorRef.current !== actor || accountEpochRef.current !== epoch) return;
-        used = true;
+        if (accountActorRef.current !== actor || accountEpochRef.current !== epoch || !consumeConfirmation()) return;
         void executeOperation(intent, actor, epoch);
       });
   }
@@ -751,6 +752,7 @@ function ConnectedDemo() {
 
   function navigate(to) {
     if (busyRef.current || swapLockRef.current || pickupLockRef.current) return;
+    transferConfirmationRef.current.invalidate();
     clearSwapQuote();
     setPickupResult(null);
     clearPickupList();
