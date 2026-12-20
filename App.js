@@ -14,11 +14,14 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, classifyConversionRecovery, createConfirmationGuard } from './candidate-financial-guards';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
+import { readReceiptHistory, receiptLabel } from './candidate-receipt-reader';
 
 // Independent candidate: no hosted DEMO endpoint, credential or auth namespace.
 // A later, explicitly reviewed revision must provision an isolated environment.
 // There is deliberately no runtime configuration switch or fallback.
 const DEMO_NETWORK_APPROVED = false;
+// Independent approval required for the receipt RPC and its authorization contract.
+const DEMO_RECEIPT_HISTORY_ENABLED = false;
 const supabase = null;
 
 // Bounded reads only. A timed-out request retains capacity until its transport
@@ -227,7 +230,9 @@ function ConnectedDemo() {
         supabase.from('mwd_wallets')
           .select('user_id,account_code,balance_cents,reserved_cents')
           .eq('user_id', id).abortSignal(signal).single(),
-        supabase.from('mwd_operations')
+        DEMO_RECEIPT_HISTORY_ENABLED
+          ? readReceiptHistory({client:supabase,enabled:true,actor:id,isCurrent:current,signal}).then(data=>({data}))
+          : supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
           .or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)
           .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50).abortSignal(signal),
@@ -914,8 +919,9 @@ function ConnectedDemo() {
               {operations.length === 0 && <Text style={styles.muted}>Todavía no hay movimientos en línea.</Text>}
               {operations.map(op => {
                 const sent = op.kind === 'contribution' || op.source_user_id === userId;
-                const label = op.kind === 'contribution' ? 'Aportación ficticia' :
-                  op.kind === 'transfer' ? (sent ? 'Transferencia enviada' : 'Transferencia recibida') : 'Movimiento de tipo no reconocido';
+                const label = DEMO_RECEIPT_HISTORY_ENABLED ? receiptLabel(op,userId) :
+                  op.kind === 'contribution' ? 'Aportación ficticia' :
+                  op.kind === 'transfer' ? (sent ? 'Transferencia enviada — recibo no verificado' : 'Transferencia recibida — recibo no verificado') : 'Movimiento de tipo no reconocido';
                 return (
                   <View style={styles.entry} key={op.id}>
                     <Text style={styles.itemHeading}>{label}</Text>
