@@ -29,3 +29,9 @@ No se han ejecutado nuevas pruebas, compilaciones, migraciones ni despliegues en
 - Las 38 pruebas JavaScript están preparadas, no ejecutadas. El preflight SQL tampoco está ejecutado. Un resultado favorable de catálogos no prueba tipos de argumentos de todas las RPC, equivalencia de cuerpos, aislamiento efectivo, idempotencia, integridad contable ni revocación de sesiones.
 - Las propuestas de PR 153 y 156 sirven como evidencia histórica de diseño, no como confirmación de despliegue ni de la candidata actual.
 - Para avanzar al siguiente hito verificable se requiere autorización de las pruebas aisladas sobre una revisión exacta. Mantener separada la autorización de cualquier compilación, conexión alojada, migración o instalación.
+
+## Conservación del historial de comprobantes
+- Revisión 263bae485953546ded2d80435b81b7787c3dba02 recupera el lector histórico de recibos de la rama de integración de 7/12, con el límite y cancelación de la consulta de cuenta. El lector comprueba identidad, revisión de cuenta y token antes y después de la consulta; solo conserva los campos autorizados.
+- DEMO_RECEIPT_HISTORY_ENABLED=false permanece independiente de DEMO_NETWORK_APPROVED=false. No interpretar transferencias sin clasificación como comprobantes verificados.
+- Si se autoriza la activación futura, verificar firma, permisos, guardia de sesión y propiedad de mwd_history_receipts_v2_demo() además de los 16 RPC obligatorios del preflight; no activar ni degradar silenciosamente a historial ordinario ante un error de esta RPC. La comprobación opcional no está cubierta por el preflight actual.
+- PR 166 añade un ensayo exclusivamente manual del historial, no una aprobación alojada. Reutilizar sus casos pertinentes antes de inventar suites duplicadas. Los 38 casos nuevos y la comprobación SQL continúan pendientes, y el lector adaptado requiere validación diferencial.
