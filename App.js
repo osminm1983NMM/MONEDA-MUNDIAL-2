@@ -107,7 +107,9 @@ export default function App() {
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const pendingRef = useRef(null);
+  const accountEpochRef = useRef(0);
+  const verifiedWalletRef = useRef(null);
+  const retryRef = useRef(null);
   const userId = session?.user?.id;
   // Account refresh reconciliation: reject obsolete responses even when the same
   // account signs out and signs back in before an earlier request finishes.
@@ -116,6 +118,7 @@ export default function App() {
   const [accountRevision, setAccountRevision] = useState(0);
 
   function clearAccountSnapshot() {
+    verifiedWalletRef.current = null;
     setWallet(null);
     setOperations([]);
     setAdminRole(null);
@@ -128,7 +131,11 @@ export default function App() {
       const nextActor = nextSession?.user?.id || null;
       if (accountActorRef.current !== nextActor) {
         accountActorRef.current = nextActor;
+        accountEpochRef.current += 1;
         accountReadVersionRef.current += 1;
+        setAmount('');
+        setRecipientCode('');
+        retryRef.current = null;
         clearAccountSnapshot();
         setSyncing(false);
         setSyncNotice('');
@@ -160,6 +167,7 @@ export default function App() {
     return () => {
       active = false;
       accountActorRef.current = null;
+      accountEpochRef.current += 1;
       accountReadVersionRef.current += 1;
       subscription.unsubscribe();
     };
@@ -208,6 +216,7 @@ export default function App() {
       if (a.data && a.data.user_id !== id) {
         throw new Error('No se pudieron verificar los permisos de tu cuenta.');
       }
+      verifiedWalletRef.current = w.data;
       setWallet(w.data);
       setOperations(h.data);
       setAdminRole(a.data?.role || null);
@@ -250,74 +259,156 @@ export default function App() {
     }
   }
 
-  function changeAmount(value) {
-    setAmount(value);
-    pendingRef.current = null;
-  }
-  function changeRecipient(value) {
-    setRecipientCode(value);
-    pendingRef.current = null;
+  function changeAmount(value) { setAmount(value); }
+  function changeRecipient(value) { setRecipientCode(value); }
+
+  function readPending(raw, actor) {
+    if (raw === null) return null;
+    const p = JSON.parse(raw);
+    if (!p || p.userId !== actor || typeof p.id !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id) ||
+        !['transfer', 'contribution'].includes(p.type) ||
+        !Number.isSafeInteger(p.cents) || p.cents < 1 || p.cents > LIMIT_CENTS ||
+        (p.type === 'transfer' ? typeof p.code !== 'string' || !/^MWD-[A-F0-9]{16}$/.test(p.code) : p.code !== '')) {
+      throw new Error('Referencia local no válida.');
+    }
+    return p;
   }
 
-  async function executeOperation(type, cents, code = '') {
-    if (busyRef.current) return;
+  // This lock covers storage and RPC work across account changes. A stale
+  // callback cannot clear a newer operation or publish another user's result.
+  async function executeOperation(intent, actor, epoch) {
+    if (busyRef.current || !actor || accountActorRef.current !== actor || accountEpochRef.current !== epoch) return;
     busyRef.current = true;
     setBusy(true);
+    const active = () => accountActorRef.current === actor && accountEpochRef.current === epoch;
+    const key = 'mwd_pending_operation:' + actor;
+    let pending = null;
+    let journalReady = false;
     try {
-      const pending = pendingRef.current;
-      if (!pending || pending.type !== type || pending.cents !== cents || pending.code !== code) {
-        pendingRef.current = { type, cents, code, id: uniqueRequestId() };
+      pending = readPending(await AsyncStorage.getItem(key), actor);
+      if (!active()) return;
+      journalReady = true;
+      if (pending) {
+        const auth = await supabase.auth.getSession();
+        if (!active()) return;
+        if (auth.error || auth.data.session?.user?.id !== actor) throw new Error('Sesión no verificada.');
+        const status = await supabase.rpc('mwd_operation_status_demo', { p_request_id: pending.id });
+        if (!active()) return;
+        if (status.error) throw status.error;
+        if (status.data?.status === 'processed') {
+          const result = status.data;
+          if (result.kind !== pending.type || Number(result.amountCents) !== pending.cents ||
+              (pending.type === 'transfer' && result.recipientCode !== pending.code)) throw new Error('Referencia inconsistente.');
+          await AsyncStorage.removeItem(key);
+          if (!active()) return;
+          retryRef.current = null;
+          setScreen('Inicio');
+          setAmount('');
+          setRecipientCode('');
+          message('Operación anterior confirmada', 'La solicitud ya estaba registrada. No se enviará una operación nueva.');
+          await refreshAccount(actor);
+          return;
+        }
+        if (status.data?.status !== 'unconfirmed') throw new Error('Estado de la referencia no reconocido.');
+        if (!intent || intent.type !== pending.type || intent.cents !== pending.cents || intent.code !== pending.code ||
+            (intent.requestId && intent.requestId !== pending.id)) {
+          retryRef.current = pending;
+          setAmount(formatMWD(pending.cents));
+          setRecipientCode(pending.code);
+          setScreen(pending.type === 'transfer' ? 'Transferir' : 'Aportar');
+          message('Operación pendiente', 'Revisa los datos recuperados y confirma únicamente si deseas reintentar esa misma solicitud.');
+          return;
+        }
+      } else {
+        if (!intent) {
+          message('Operaciones pendientes', 'No hay una referencia pendiente guardada en este dispositivo.');
+          return;
+        }
+        // A retry-only confirmation can never become a new write.
+        if (intent.requestId) return message('Referencia resuelta', 'Actualiza el saldo antes de crear otra operación.');
+        const verified = verifiedWalletRef.current;
+        if (accountReadVersionRef.current !== intent.snapshotVersion ||
+            verified?.user_id !== actor || intent.cents > verified.balance_cents ||
+            (intent.type === 'transfer' && intent.code === verified.account_code)) {
+          return message('Saldo no verificado', 'Actualiza saldo e historial antes de continuar.');
+        }
+        pending = {userId: actor, type: intent.type, cents: intent.cents, code: intent.code,
+          id: uniqueRequestId(), createdAt: new Date().toISOString()};
+        await AsyncStorage.setItem(key, JSON.stringify(pending));
+        if (!active()) return;
       }
-      const requestId = pendingRef.current.id;
-      const response = type === 'transfer'
+      const auth = await supabase.auth.getSession();
+      if (!active()) return;
+      if (auth.error || auth.data.session?.user?.id !== actor) throw new Error('Sesión no verificada.');
+      accountReadVersionRef.current += 1;
+      clearAccountSnapshot();
+      setSyncing(false);
+      const response = pending.type === 'transfer'
         ? await supabase.rpc('mwd_transfer_demo', {
-          p_recipient_code: code, p_amount_cents: cents, p_request_id: requestId,
-        })
+            p_recipient_code: pending.code, p_amount_cents: pending.cents, p_request_id: pending.id,
+          })
         : await supabase.rpc('mwd_contribute_demo', {
-          p_amount_cents: cents, p_request_id: requestId,
-        });
-      if (response.error) throw response.error;
-      if (!['ok', 'already_processed'].includes(response.data?.status)) {
-        throw new Error('La operación no pudo ser confirmada.');
+            p_amount_cents: pending.cents, p_request_id: pending.id,
+          });
+      if (!active()) return;
+      if (response.error || !['ok', 'already_processed'].includes(response.data?.status) ||
+          typeof response.data.operation_id !== 'string' ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(response.data.operation_id)) {
+        throw new Error('Resultado no confirmado.');
       }
-      pendingRef.current = null;
+      await AsyncStorage.removeItem(key);
+      if (!active()) return;
+      retryRef.current = null;
       setAmount('');
       setRecipientCode('');
       setScreen('Inicio');
-      await refreshAccount();
-      message('Operación ficticia confirmada', type === 'transfer'
-        ? 'Transferencia de demostración registrada en Supabase.'
-        : 'Aportación de demostración registrada en Supabase.');
+      message('Operación ficticia confirmada', 'La solicitud quedó registrada. No se enviará de nuevo.');
+      await refreshAccount(actor);
     } catch (error) {
-      message('Operación no confirmada',
-        (error.message || 'Error desconocido') + '\nPuedes reintentar sin cambiar los datos.');
+      if (active()) {
+        setScreen('Inicio');
+        message('Operación no verificada', journalReady
+          ? 'No se pudo confirmar el resultado. No crees otra solicitud; utiliza Revisar operación pendiente.'
+          : 'No se pudo leer la referencia local. No se enviaron nuevas operaciones.');
+      }
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }
 
+  function reviewPendingOperation() {
+    return executeOperation(null, userId, accountEpochRef.current);
+  }
+
   function prepareOperation(type) {
-    if (busyRef.current) return;
+    if (busyRef.current || accountActorRef.current !== userId || !userId) return;
     const cents = amountToCents(amount);
-    if (cents === null) {
-      return message('Cantidad inválida', 'Introduce un importe positivo, máximo 1,000,000 MWD y dos decimales.');
+    if (cents === null) return message('Cantidad inválida', 'Introduce un importe positivo, máximo 1,000,000 MWD y dos decimales.');
+    const code = type === 'transfer' ? recipientCode.trim().toUpperCase() : '';
+    if (type === 'transfer' && !/^MWD-[A-F0-9]{16}$/.test(code)) {
+      return message('Identificador', 'Introduce el código MWD- seguido de 16 caracteres.');
     }
-    if (!wallet) return message('Espera', 'Primero carga tu cuenta.');
-    if (cents > wallet.balance_cents) return message('Saldo insuficiente', 'No tienes suficientes MWD ficticios.');
-    const code = recipientCode.trim().toUpperCase();
-    if (type === 'transfer') {
-      if (!/^MWD-[A-F0-9]{16}$/.test(code)) {
-        return message('Identificador', 'Introduce el código MWD- seguido de 16 caracteres.');
-      }
-      if (code === wallet.account_code) return message('Destinatario', 'No puedes enviarte MWD a tu propia cuenta.');
+    const actor = userId;
+    const epoch = accountEpochRef.current;
+    const retry = retryRef.current;
+    if (retry && (retry.userId !== actor || retry.type !== type || retry.cents !== cents || retry.code !== code)) {
+      return message('Operación pendiente', 'Resuelve primero la referencia anterior con los mismos datos.');
     }
+    const intent = {type, cents, code, snapshotVersion: accountReadVersionRef.current, requestId: retry?.id};
+    let used = false;
     confirmAction(type === 'transfer' ? 'Transferencia de prueba' : 'Aportación de prueba',
       `${formatMWD(cents)} MWD ficticios${type === 'transfer' ? '\nDestino: ' + code : '\nFondo de demostración'}`,
-      () => executeOperation(type, cents, code));
+      () => {
+        if (used || accountActorRef.current !== actor || accountEpochRef.current !== epoch) return;
+        used = true;
+        void executeOperation(intent, actor, epoch);
+      });
   }
 
   async function logout() {
+    if (busyRef.current) return message('Operación en curso', 'Espera a que termine la consulta de la referencia.');
     const { error } = await supabase.auth.signOut();
     if (error) message('Salida', error.message);
   }
@@ -450,7 +541,6 @@ export default function App() {
     if (to === 'MisRetiros') loadPickupOrders();
     setAmount('');
     setRecipientCode('');
-    pendingRef.current = null;
   }
 
   return (
@@ -486,6 +576,7 @@ export default function App() {
                 <Text style={styles.muted}>Saldo ficticio en Supabase</Text>
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
+              <Btn title="Revisar operación pendiente" secondary onPress={reviewPendingOperation} disabled={busy} />
               <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet} />
               <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} disabled={!wallet || syncing} />
