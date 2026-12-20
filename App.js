@@ -28,12 +28,37 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 });
 
 const LIMIT_CENTS = 100000000; // 1 millón de MWD por operación ficticia
-const formatMWD = cents => (Number(cents || 0) / 100).toFixed(2);
+// Use integer minor units. Unknown values are not represented as zero.
+function formatMWD(cents) {
+  if (!Number.isSafeInteger(cents) || cents < 0) return 'No verificado';
+  return String(Math.floor(cents / 100)) + '.' + String(cents % 100).padStart(2, '0');
+}
+function availableWalletCents(wallet) {
+  if (!wallet || !Number.isSafeInteger(wallet.balance_cents) ||
+      !Number.isSafeInteger(wallet.reserved_cents) || wallet.balance_cents < 0 ||
+      wallet.reserved_cents < 0 || wallet.reserved_cents > wallet.balance_cents) return null;
+  return wallet.balance_cents - wallet.reserved_cents;
+}
+function validAccountHistory(rows, actor) {
+  if (!Array.isArray(rows) || rows.length > 50) return false;
+  const seen = new Set();
+  for (const op of rows) {
+    if (!op || typeof op.id !== 'string' || !op.id || seen.has(op.id) ||
+        (op.source_user_id !== actor && op.destination_user_id !== actor) ||
+        !Number.isSafeInteger(op.amount_cents) || op.amount_cents <= 0 ||
+        typeof op.kind !== 'string' || !op.kind ||
+        typeof op.created_at !== 'string' || !Number.isFinite(Date.parse(op.created_at))) return false;
+    seen.add(op.id);
+  }
+  return true;
+}
 
 function amountToCents(value) {
+  if (typeof value !== 'string') return null;
   const normalized = value.trim().replace(',', '.');
   if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-  const cents = Math.round(Number(normalized) * 100);
+  const [whole, fraction = ''] = normalized.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   if (!Number.isSafeInteger(cents) || cents < 1 || cents > LIMIT_CENTS) return null;
   return cents;
 }
@@ -202,7 +227,7 @@ export default function App() {
     try {
       const [w, h, a] = await Promise.all([
         supabase.from('mwd_wallets')
-          .select('user_id,account_code,balance_cents')
+          .select('user_id,account_code,balance_cents,reserved_cents')
           .eq('user_id', id).single(),
         supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
@@ -220,12 +245,11 @@ export default function App() {
         throw new Error('No se pudo verificar la sesión de tu cuenta.');
       }
       if (w.data?.user_id !== id ||
-          !Number.isSafeInteger(w.data.balance_cents) || w.data.balance_cents < 0 ||
+          availableWalletCents(w.data) === null ||
           typeof w.data.account_code !== 'string' || !w.data.account_code) {
         throw new Error('No se pudo verificar el saldo de tu cuenta.');
       }
-      if (!Array.isArray(h.data) || h.data.some(op =>
-          !op || (op.source_user_id !== id && op.destination_user_id !== id))) {
+      if (!validAccountHistory(h.data, id)) {
         throw new Error('No se pudo verificar el historial de tu cuenta.');
       }
       if (a.data && a.data.user_id !== id) {
@@ -353,7 +377,8 @@ export default function App() {
         if (intent.requestId) return message('Referencia resuelta', 'Actualiza el saldo antes de crear otra operación.');
         const verified = verifiedWalletRef.current;
         if (accountReadVersionRef.current !== intent.snapshotVersion ||
-            verified?.user_id !== actor || intent.cents > verified.balance_cents ||
+            verified?.user_id !== actor || availableWalletCents(verified) === null ||
+            intent.cents > availableWalletCents(verified) ||
             (intent.type === 'transfer' && intent.code === verified.account_code)) {
           return message('Saldo no verificado', 'Actualiza saldo e historial antes de continuar.');
         }
@@ -765,7 +790,7 @@ export default function App() {
   }
 
   function navigate(to) {
-    if (swapLockRef.current || pickupLockRef.current) return;
+    if (busyRef.current || swapLockRef.current || pickupLockRef.current) return;
     clearSwapQuote();
     setPickupResult(null);
     clearPickupList();
@@ -805,8 +830,10 @@ export default function App() {
               <View style={styles.card}>
                 <Text style={styles.muted}>TU CUENTA PERSONAL DE PRUEBA</Text>
                 <Text style={styles.small}>{session.user.email}</Text>
-                <Text style={styles.balance}>{wallet ? formatMWD(wallet.balance_cents) : '...'} MWD</Text>
-                <Text style={styles.muted}>Saldo ficticio en Supabase</Text>
+                <Text style={styles.balance}>{availableWalletCents(wallet) !== null ? formatMWD(availableWalletCents(wallet)) : '...'} MWD</Text>
+                <Text style={styles.muted}>Saldo disponible ficticio</Text>
+                <Text style={styles.small}>Saldo total: {wallet ? formatMWD(wallet.balance_cents) : 'No verificado'} MWD</Text>
+                <Text style={styles.small}>Saldo reservado: {wallet ? formatMWD(wallet.reserved_cents) : 'No verificado'} MWD</Text>
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
               <Btn title="Revisar operación pendiente" secondary onPress={reviewPendingOperation} disabled={busy} />
@@ -817,7 +844,9 @@ export default function App() {
               <Btn title="Mis retiros ficticios" secondary onPress={() => navigate("MisRetiros")} disabled={!wallet || syncing || busy || swapBusy || pickupBusy} />
               <Btn title="Coin / Digital (simulador)" secondary onPress={() => navigate('Convertir')} disabled={!wallet || syncing || busy || swapBusy} />
               <Btn title="Mi cuenta / recibir" secondary onPress={() => navigate('Cuenta')} disabled={!wallet || syncing} />
-              <Btn title={syncing ? "Actualizando..." : "Actualizar saldo e historial"} secondary onPress={() => refreshAccount()} disabled={syncing} />
+              <Btn title={syncing ? "Actualizando..." : "Actualizar saldo e historial"} secondary onPress={() => {
+                if (!busyRef.current && !swapLockRef.current && !pickupLockRef.current) void refreshAccount();
+              }} disabled={syncing || busy || swapBusy || pickupBusy || pickupOrdersBusy || pickupCancelBusy} />
               {!!syncNotice && <Text style={styles.muted}>{syncNotice}</Text>}
               <Btn title="Administración" secondary onPress={() => navigate('Admin')} disabled={!wallet || syncing} />
               <Btn title="Cerrar sesión" secondary onPress={logout} />
@@ -905,11 +934,11 @@ export default function App() {
               {operations.map(op => {
                 const sent = op.kind === 'contribution' || op.source_user_id === userId;
                 const label = op.kind === 'contribution' ? 'Aportación ficticia' :
-                  sent ? 'Transferencia enviada' : 'Transferencia recibida';
+                  op.kind === 'transfer' ? (sent ? 'Transferencia enviada' : 'Transferencia recibida') : 'Movimiento de tipo no reconocido';
                 return (
                   <View style={styles.entry} key={op.id}>
                     <Text style={styles.itemHeading}>{label}</Text>
-                    <Text style={styles.amount}>{sent ? '-' : '+'}{formatMWD(op.amount_cents)} MWD</Text>
+                    <Text style={styles.amount}>{['contribution','transfer'].includes(op.kind) ? (sent ? '-' : '+') : ''}{formatMWD(op.amount_cents)} MWD</Text>
                     <Text style={styles.muted}>{new Date(op.created_at).toLocaleString()}</Text>
                   </View>
                 );
