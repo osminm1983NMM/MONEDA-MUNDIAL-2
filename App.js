@@ -12,31 +12,14 @@ import {
   StyleSheet, Alert, Platform, StatusBar, ActivityIndicator
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SecureStore from 'expo-secure-store';
-import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
 import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, classifyConversionRecovery, createConfirmationGuard } from './candidate-financial-guards';
-import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
-// CLAVE PUBLICABLE de Supabase. Nunca coloques claves secret/service_role en App.js.
-const SUPABASE_URL = 'https://egrsdrlpavrtbgxoyxvg.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_sKotmweOAug6XqTR16U9Wg_ugxAx3vm';
-// Session secrets are separate from non-secret financial operation references.
-const AUTH_STORAGE_KEY = 'sb-egrsdrlpavrtbgxoyxvg-auth-token';
-const authStorage = Platform.OS === 'web' ? createMemoryAuthStorage() : createAuthStorage(SecureStore, AsyncStorage, AUTH_STORAGE_KEY);
-// This independent candidate is deliberately disconnected until an authorized
-// test endpoint and its RPC/security contracts are reviewed. No runtime toggle.
+// Independent candidate: no hosted DEMO endpoint, credential or auth namespace.
+// A later, explicitly reviewed revision must provision an isolated environment.
+// There is deliberately no runtime configuration switch or fallback.
 const DEMO_NETWORK_APPROVED = false;
-const supabase = DEMO_NETWORK_APPROVED ? createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: {
-    storage: authStorage,
-    storageKey: AUTH_STORAGE_KEY,
-    autoRefreshToken: true,
-    persistSession: true,
-    detectSessionInUrl: false,
-    flowType: 'pkce',
-  },
-}) : null;
+const supabase = null;
 
 // Bounded reads only. A timed-out request retains capacity until its transport
 // settles, even when it ignores cancellation. No automatic write retries.
