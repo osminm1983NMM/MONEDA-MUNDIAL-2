@@ -1,0 +1,137 @@
+'use strict';
+// Manual only: node --test scripts/proposals/candidate-financial-guards.manual.test.cjs
+// No network, hosted credentials, device, database or writes outside process memory.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const g = require('../../candidate-financial-guards.js');
+const actor = 'fixture-a', other = 'fixture-b';
+const id = '11111111-1111-4111-8111-111111111111';
+const now = '2026-12-20T12:00:00Z';
+const expires = '2026-12-21T12:00:00Z';
+const op = {id,source_user_id:actor,destination_user_id:other,amount_cents:100,kind:'transfer',created_at:now};
+const pending = {userId:actor,id,type:'transfer',cents:100,code:'MWD-0123456789ABCDEF'};
+const quote = {quoteId:id,toAsset:'STABLE',amountOutMicro:1000000,feeOutMicro:1000,expiresAt:expires};
+const pickup = {userId:actor,id,cents:100,destinationCountry:'HN'};
+const order = {orderId:id,destinationCountry:'HN',amountCents:100,status:'pending',createdAt:now,expiresAt:expires};
+const json = JSON.stringify;
+
+test('01 exact cents and decimal comma', () => {
+  assert.equal(g.amountToCents('0.29'),29);
+  assert.equal(g.amountToCents('10,01'),1001);
+});
+test('02 amount boundaries', () => {
+  assert.equal(g.amountToCents('0.01'),1);
+  assert.equal(g.amountToCents('1000000.00'),g.LIMIT_CENTS);
+});
+test('03 reject invalid amounts', () => {
+  for (const x of ['0','-1','1.001','1e3','1000000.01','Infinity','',null,1])
+    assert.equal(g.amountToCents(x),null);
+});
+test('04 unknown value never presented as zero', () => {
+  assert.equal(g.formatMWD(null),'No verificado');
+  assert.equal(g.formatMWD(0),'0.00');
+  assert.equal(g.formatMWD(29),'0.29');
+});
+test('05 available excludes reserves', () => {
+  assert.equal(g.availableWalletCents({balance_cents:1000000,reserved_cents:200000}),800000);
+});
+test('06 full reservation means zero available', () => {
+  assert.equal(g.availableWalletCents({balance_cents:100,reserved_cents:100}),0);
+});
+test('07 invalid reserve data fail closed', () => {
+  for (const w of [null,{balance_cents:100},{balance_cents:100,reserved_cents:101},
+    {balance_cents:100,reserved_cents:-1},{balance_cents:1.5,reserved_cents:0},
+    {balance_cents:100,reserved_cents:'0'}]) assert.equal(g.availableWalletCents(w),null);
+});
+test('08 history accepts own incoming and outgoing records', () => {
+  assert.equal(g.validAccountHistory([op],actor),true);
+  assert.equal(g.validAccountHistory([op],other),true);
+});
+test('09 history rejects unrelated accounts', () => {
+  assert.equal(g.validAccountHistory([op],'fixture-c'),false);
+});
+test('10 history rejects duplicate references', () => {
+  assert.equal(g.validAccountHistory([op,{...op}],actor),false);
+});
+test('11 history rejects invalid cents or dates', () => {
+  for (const o of [{...op,amount_cents:0},{...op,amount_cents:1.2},{...op,created_at:'invalid'}])
+    assert.equal(g.validAccountHistory([o],actor),false);
+});
+test('12 local transfer recovery preserves ID', () => {
+  assert.deepEqual(g.readPending(json(pending),actor),pending);
+});
+test('13 local transfer recovery rejects second account', () => {
+  assert.throws(()=>g.readPending(json(pending),other));
+});
+test('14 local transfer rejects corrupted or mismatched inputs', () => {
+  for(const p of [{...pending,id:'bad'},{...pending,cents:0},{...pending,code:'bad'},{...pending,type:'contribution'}])
+    assert.throws(()=>g.readPending(json(p),actor));
+  assert.throws(()=>g.readPending('{',actor));
+});
+test('15 contribution uses no recipient code', () => {
+  const p={...pending,type:'contribution',code:''};
+  assert.deepEqual(g.readPending(json(p),actor),p);
+});
+test('16 swap wallet values must be nonnegative integer units', () => {
+  assert.equal(g.validSwapWallet({coinMicro:1,stableMicro:0}),true);
+  assert.equal(g.validSwapWallet({coinMicro:-1,stableMicro:0}),false);
+  assert.equal(g.validSwapWallet({coinMicro:1,stableMicro:0.5}),false);
+});
+test('17 valid conversion quote structure', () => {
+  assert.equal(g.validSwapQuote(quote),true);
+});
+test('18 reject malformed fees, amount, asset, timestamp or ID', () => {
+  for (const q of [{...quote,feeOutMicro:-1},{...quote,amountOutMicro:0},
+    {...quote,toAsset:'USD'},{...quote,expiresAt:'invalid'},{...quote,quoteId:'bad'}])
+    assert.equal(g.validSwapQuote(q),false);
+});
+test('19 recover same conversion reference even if historical', () => {
+  assert.deepEqual(g.readPendingSwap(json({userId:actor,quote}),actor),quote);
+});
+test('20 conversion recovery rejects cross-account or corrupt record', () => {
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote}),other));
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:null}),actor));
+});
+test('21 Honduras recovery retains exact original ID and cents', () => {
+  assert.deepEqual(g.readPendingPickup(json(pickup),actor),pickup);
+});
+test('22 reject foreign account, route or out-of-range withdrawal', () => {
+  assert.throws(()=>g.readPendingPickup(json(pickup),other));
+  for (const p of [{...pickup,destinationCountry:'SV'},{...pickup,cents:99},{...pickup,cents:100001}])
+    assert.throws(()=>g.readPendingPickup(json(p),actor));
+});
+test('23 order list discards unrecognized fields including pickup codes', () => {
+  const parsed = g.validatePickupOrders([{...order,pickupCode:'synthetic'}]);
+  assert.deepEqual(parsed,[order]);
+  assert.equal(Object.isFrozen(parsed[0]),true);
+});
+test('24 reject duplicate or invalid order state', () => {
+  assert.equal(g.validatePickupOrders([order,order]),null);
+  assert.equal(g.validatePickupOrders([{...order,status:'unknown'}]),null);
+  assert.equal(g.validatePickupOrders([{...order,destinationCountry:'SV'}]),null);
+});
+test('25 distinguish empty list from invalid list', () => {
+  assert.deepEqual(g.validatePickupOrders([]),[]);
+  assert.equal(g.validatePickupOrders(null),null);
+});
+test('26 bounded read releases capacity after success', async () => {
+  const read=g.createBoundedReader(1);
+  assert.equal(await read(async()=>42),42);
+  assert.equal(await read(async()=>43),43);
+});
+test('27 bounded read releases capacity after rejection', async () => {
+  const read=g.createBoundedReader(1);
+  await assert.rejects(read(async()=>{throw Error('fixture failure');}),/fixture failure/);
+  assert.equal(await read(async()=>42),42);
+});
+test('28 timed-out transport keeps capacity until actual settlement', async () => {
+  const read=g.createBoundedReader(1);
+  let release, signal;
+  const pendingRead=read(s=>{signal=s;return new Promise(resolve=>{release=resolve;});},20);
+  await assert.rejects(pendingRead,/READ_TIMEOUT/);
+  assert.equal(signal.aborted,true);
+  await assert.rejects(read(async()=>42),/READ_BUSY/);
+  release('late');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await read(async()=>42),42);
+});
