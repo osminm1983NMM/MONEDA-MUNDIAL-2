@@ -319,7 +319,7 @@ function ConnectedDemo() {
   // This lock covers storage and RPC work across account changes. A stale
   // callback cannot clear a newer operation or publish another user's result.
   async function executeOperation(intent, actor, epoch) {
-    if (busyRef.current || swapLockRef.current || pickupLockRef.current || !actor || accountActorRef.current !== actor || accountEpochRef.current !== epoch) return;
+    if (busyRef.current || swapLockRef.current || pickupLockRef.current || authLockRef.current || !actor || accountActorRef.current !== actor || accountEpochRef.current !== epoch) return;
     busyRef.current = true;
     setBusy(true);
     const active = () => accountActorRef.current === actor && accountEpochRef.current === epoch;
@@ -351,6 +351,7 @@ function ConnectedDemo() {
           return;
         }
         if (recovery === 'review') {
+          transferConfirmationRef.current.invalidate();
           retryRef.current = pending;
           setAmount(formatMWD(pending.cents));
           setRecipientCode(pending.code);
@@ -397,6 +398,18 @@ function ConnectedDemo() {
           !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(response.data.operation_id)) {
         throw new Error('Resultado no confirmado.');
       }
+      // A successful mutation response is not enough to discard the recovery key.
+      // Independently correlate the server's status with the original intent.
+      const authAfter = await supabase.auth.getSession();
+      if (!active()) return;
+      if (authAfter.error || authAfter.data.session?.user?.id !== actor) throw new Error('Sesión no verificada.');
+      const confirmation = await readFinancialRpc('mwd_operation_status_demo', {p_request_id:pending.id});
+      if (!active()) return;
+      if (confirmation.error ||
+          classifyOperationRecovery(pending,confirmation.data,null) !== 'processed' ||
+          confirmation.data.operationId !== response.data.operation_id) {
+        throw new Error('Conciliación de la operación pendiente.');
+      }
       await AsyncStorage.removeItem(key);
       if (!active()) return;
       retryRef.current = null;
@@ -407,6 +420,8 @@ function ConnectedDemo() {
       await refreshAccount(actor);
     } catch (error) {
       if (active()) {
+        transferConfirmationRef.current.invalidate();
+        if (pending) retryRef.current = pending;
         setScreen('Inicio');
         message('Operación no verificada', journalReady
           ? 'No se pudo confirmar el resultado. No crees otra solicitud; utiliza Revisar operación pendiente.'
@@ -424,7 +439,7 @@ function ConnectedDemo() {
   }
 
   function prepareOperation(type) {
-    if (busyRef.current || accountActorRef.current !== userId || !userId) return;
+    if (busyRef.current || swapLockRef.current || pickupLockRef.current || authLockRef.current || accountActorRef.current !== userId || !userId) return;
     const cents = amountToCents(amount);
     if (cents === null) return message('Cantidad inválida', 'Introduce un importe positivo, máximo 1,000,000 MWD y dos decimales.');
     const code = type === 'transfer' ? recipientCode.trim().toUpperCase() : '';
@@ -450,6 +465,7 @@ function ConnectedDemo() {
   async function logout() {
     if (busyRef.current || swapLockRef.current || pickupLockRef.current) return message('Operación en curso', 'Espera a que termine la consulta de la referencia.');
     if (authLockRef.current) return;
+    transferConfirmationRef.current.invalidate();
     authLockRef.current = true;
     setAuthBusy(true);
     try {
@@ -822,7 +838,7 @@ function ConnectedDemo() {
                 <Text style={styles.small}>Saldo reservado: {wallet ? formatMWD(wallet.reserved_cents) : 'No verificado'} MWD</Text>
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
-              <Btn title="Revisar operación pendiente" secondary onPress={reviewPendingOperation} disabled={busy} />
+              <Btn title="Revisar operación pendiente" secondary onPress={reviewPendingOperation} disabled={busy || authBusy || swapBusy || pickupBusy || pickupOrdersBusy || pickupCancelBusy} />
               <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet} />
               <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} disabled={!wallet || syncing} />
