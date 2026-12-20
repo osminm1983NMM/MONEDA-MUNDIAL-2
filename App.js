@@ -23,7 +23,10 @@ const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_sKotmweOAug6XqTR16U9Wg_ugxAx3vm
 // Session secrets are separate from non-secret financial operation references.
 const AUTH_STORAGE_KEY = 'sb-egrsdrlpavrtbgxoyxvg-auth-token';
 const authStorage = Platform.OS === 'web' ? createMemoryAuthStorage() : createAuthStorage(SecureStore, AsyncStorage, AUTH_STORAGE_KEY);
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+// This independent candidate is deliberately disconnected until an authorized
+// test endpoint and its RPC/security contracts are reviewed. No runtime toggle.
+const DEMO_NETWORK_APPROVED = false;
+const supabase = DEMO_NETWORK_APPROVED ? createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: authStorage,
     storageKey: AUTH_STORAGE_KEY,
@@ -32,7 +35,7 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     detectSessionInUrl: false,
     flowType: 'pkce',
   },
-});
+}) : null;
 
 // Bounded reads only. A timed-out request retains capacity until its transport
 // settles, even when it ignores cancellation. No automatic write retries.
@@ -149,11 +152,27 @@ function Btn({ title, onPress, secondary = false, disabled = false }) {
 }
 
 export default function App() {
+  if (!DEMO_NETWORK_APPROVED) {
+    return <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#07111f" />
+      <ScrollView contentContainerStyle={styles.body}>
+        <Text style={styles.logo}>MONEDA MUNDIAL</Text>
+        <Text style={styles.sub}>DEMO • Candidata independiente</Text>
+        <Text style={styles.warning}>CONEXIÓN DESACTIVADA</Text>
+        <Text style={styles.muted}>Pendiente de validación técnica y autorización del entorno de pruebas. No se ejecutarán operaciones financieras.</Text>
+      </ScrollView>
+    </View>;
+  }
+  return <ConnectedDemo />;
+}
+
+function ConnectedDemo() {
   const [authLoading, setAuthLoading] = useState(true);
   const [session, setSession] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const authLockRef = useRef(false);
   const [screen, setScreen] = useState('Inicio');
   const [wallet, setWallet] = useState(null);
   const [operations, setOperations] = useState([]);
@@ -332,7 +351,8 @@ export default function App() {
     const cleanEmail = email.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(cleanEmail)) return message('Correo', 'Introduce un correo válido.');
     if (password.length < 8) return message('Contraseña', 'Debe tener por lo menos 8 caracteres.');
-    if (authBusy) return;
+    if (authLockRef.current) return;
+    authLockRef.current = true;
     setAuthBusy(true);
     try {
       if (action === 'register') {
@@ -349,6 +369,7 @@ export default function App() {
     } catch (error) {
       message('Acceso', error.message || 'No se pudo completar la operación.');
     } finally {
+      authLockRef.current = false;
       setAuthBusy(false);
     }
   }
@@ -505,8 +526,19 @@ export default function App() {
 
   async function logout() {
     if (busyRef.current || swapLockRef.current || pickupLockRef.current) return message('Operación en curso', 'Espera a que termine la consulta de la referencia.');
-    const { error } = await supabase.auth.signOut();
-    if (error) message('Salida', error.message);
+    if (authLockRef.current) return;
+    authLockRef.current = true;
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      setPassword('');
+    } catch {
+      message('Salida no confirmada', 'No se pudo confirmar el cierre de sesión.');
+    } finally {
+      authLockRef.current = false;
+      setAuthBusy(false);
+    }
   }
 
   const microDisplay = value => (Number(value || 0) / 1000000).toFixed(6);
@@ -896,7 +928,7 @@ export default function App() {
               }} disabled={syncing || busy || swapBusy || pickupBusy || pickupOrdersBusy || pickupCancelBusy} />
               {!!syncNotice && <Text style={styles.muted}>{syncNotice}</Text>}
               <Btn title="Administración" secondary onPress={() => navigate('Admin')} disabled={!wallet || syncing} />
-              <Btn title="Cerrar sesión" secondary onPress={logout} />
+              <Btn title="Cerrar sesión" secondary onPress={logout} disabled={authBusy || busy || swapBusy || pickupBusy || pickupOrdersBusy || pickupCancelBusy} />
             </>}
 
             {screen === 'MisRetiros' && wallet && !syncing && <View style={styles.card}>
@@ -1023,7 +1055,7 @@ export default function App() {
               </View>}
             </View>}
 
-            {screen === 'Admin' && <View style={styles.card}>
+            {screen === 'Admin' && wallet && !syncing && <View style={styles.card}>
               <Text style={styles.heading}>Administración MWD</Text>
               {adminRole === 'owner' ? (
                 <PartnerRegistryScreen supabase={supabase} />
