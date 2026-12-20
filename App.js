@@ -27,6 +27,42 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   },
 });
 
+// Bounded reads only. A timed-out request retains capacity until its transport
+// settles, even when it ignores cancellation. No automatic write retries.
+function createBoundedReader(maxActive) {
+  let inFlight = 0;
+  return async function read(task, timeoutMs = 15000) {
+    if (inFlight >= maxActive) throw new Error('READ_BUSY');
+    const controller = new AbortController();
+    let timer;
+    inFlight += 1;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('READ_TIMEOUT'));
+        controller.abort();
+      }, timeoutMs);
+    });
+    const operation = Promise.resolve()
+      .then(() => task(controller.signal))
+      .finally(() => { inFlight -= 1; });
+    try { return await Promise.race([operation, deadline]); }
+    finally { clearTimeout(timer); }
+  };
+}
+const readAccountWithDeadline = createBoundedReader(2);
+const readRpcWithDeadline = createBoundedReader(3);
+const READ_ONLY_RPC = new Set(['mwd_operation_status_demo',
+  'mwd_conversion_wallet_demo', 'mwd_pickup_my_orders_demo']);
+function readFinancialRpc(name, params = {}) {
+  if (!READ_ONLY_RPC.has(name)) throw new Error('READ_NOT_ALLOWED');
+  return readRpcWithDeadline(signal => supabase.rpc(name, params).abortSignal(signal));
+}
+function financialReadMessage(error) {
+  if (error?.message === 'READ_TIMEOUT') return 'El servidor tardó demasiado. Vuelve a consultar.';
+  if (error?.message === 'READ_BUSY') return 'Hay consultas anteriores aún en curso. Inténtalo cuando terminen.';
+  return 'No se pudo verificar la información. Vuelve a consultar.';
+}
+
 const LIMIT_CENTS = 100000000; // 1 millón de MWD por operación ficticia
 // Use integer minor units. Unknown values are not represented as zero.
 function formatMWD(cents) {
@@ -225,16 +261,20 @@ export default function App() {
     setSyncing(true);
     setSyncNotice('Actualizando...');
     try {
-      const [w, h, a] = await Promise.all([
+      const [w, h, a] = await readAccountWithDeadline(async signal => {
+        // Keep the group's slot until all underlying reads settle.
+        const results = await Promise.allSettled([
         supabase.from('mwd_wallets')
           .select('user_id,account_code,balance_cents,reserved_cents')
-          .eq('user_id', id).single(),
+          .eq('user_id', id).abortSignal(signal).single(),
         supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
           .or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)
-          .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50),
-        supabase.from('mwd_admin_roles').select('user_id,role').eq('user_id', id).maybeSingle(),
-      ]);
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50).abortSignal(signal),
+        supabase.from('mwd_admin_roles').select('user_id,role').eq('user_id', id).abortSignal(signal).maybeSingle(),
+        ]);
+        return results.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
+      });
       if (!current()) return false;
       if (w.error) throw w.error;
       if (h.error) throw h.error;
@@ -274,7 +314,7 @@ export default function App() {
       setPickupResult(null);
       setScreen('Inicio');
       setSyncNotice('Saldo e historial no verificados. Actualiza antes de continuar.');
-      message('Sincronización', 'No se pudo verificar la cuenta. Vuelve a actualizar.');
+      message('Sincronización', financialReadMessage(error));
       return false;
     } finally {
       if (current()) setSyncing(false);
@@ -340,7 +380,7 @@ export default function App() {
         const auth = await supabase.auth.getSession();
         if (!active()) return;
         if (auth.error || auth.data.session?.user?.id !== actor) throw new Error('Sesión no verificada.');
-        const status = await supabase.rpc('mwd_operation_status_demo', { p_request_id: pending.id });
+        const status = await readFinancialRpc('mwd_operation_status_demo', { p_request_id: pending.id });
         if (!active()) return;
         if (status.error) throw status.error;
         if (status.data?.status === 'processed') {
@@ -521,12 +561,12 @@ export default function App() {
     clearSwapQuote();
     try {
       if (!(await checkSwapSession(ctx))) return;
-      const {data,error} = await supabase.rpc('mwd_conversion_wallet_demo');
+      const {data,error} = await readFinancialRpc('mwd_conversion_wallet_demo');
       if (!ctx.active()) return;
       if (error || !validSwapWallet(data)) throw new Error('Saldo no verificado.');
       setSwapWallet(data);
-    } catch {
-      if (ctx.active()) message('Monedas de prueba', 'No se pudo verificar la billetera.');
+    } catch (error) {
+      if (ctx.active()) message('Monedas de prueba', financialReadMessage(error));
     } finally { endSwap(); }
   }
 
@@ -613,7 +653,7 @@ export default function App() {
       message('Conversión ficticia confirmada', 'La referencia ya quedó registrada.');
       try {
         if (!(await checkSwapSession(ctx)) || !active()) return;
-        const result = await supabase.rpc('mwd_conversion_wallet_demo');
+        const result = await readFinancialRpc('mwd_conversion_wallet_demo');
         if (!active()) return;
         if (result.error || !validSwapWallet(result.data)) throw new Error('Saldo pendiente.');
         setSwapWallet(result.data);
@@ -749,7 +789,7 @@ export default function App() {
   async function readPickupOrders(ctx) {
     clearPickupList();
     if (!(await checkPickupSession(ctx))) return;
-    const {data,error} = await supabase.rpc('mwd_pickup_my_orders_demo');
+    const {data,error} = await readFinancialRpc('mwd_pickup_my_orders_demo');
     if (!ctx.active()) return;
     const verified = error ? null : validatePickupOrders(data);
     if (!verified) throw new Error('Lista no verificada.');
@@ -763,7 +803,7 @@ export default function App() {
     if (!ctx) return;
     setPickupResult(null);
     try { await readPickupOrders(ctx); }
-    catch { if (ctx.active()) message('Órdenes no verificadas', 'No se pudo consultar la lista. Vuelve a actualizar.'); }
+    catch (error) { if (ctx.active()) message('Órdenes no verificadas', financialReadMessage(error)); }
     finally { endPickup(); }
   }
 
