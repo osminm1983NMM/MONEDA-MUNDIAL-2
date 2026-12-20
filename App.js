@@ -109,40 +109,71 @@ export default function App() {
   const busyRef = useRef(false);
   const pendingRef = useRef(null);
   const userId = session?.user?.id;
+  // Account refresh reconciliation: reject obsolete responses even when the same
+  // account signs out and signs back in before an earlier request finishes.
+  const accountActorRef = useRef(null);
+  const accountReadVersionRef = useRef(0);
+  const [accountRevision, setAccountRevision] = useState(0);
+
+  function clearAccountSnapshot() {
+    setWallet(null);
+    setOperations([]);
+    setAdminRole(null);
+  }
 
   useEffect(() => {
     let active = true;
+    let authEventSeen = false;
+    function applySession(nextSession) {
+      const nextActor = nextSession?.user?.id || null;
+      if (accountActorRef.current !== nextActor) {
+        accountActorRef.current = nextActor;
+        accountReadVersionRef.current += 1;
+        clearAccountSnapshot();
+        setSyncing(false);
+        setSyncNotice('');
+        setSwapWallet(null);
+        setSwapQuote(null);
+        setPickupResult(null);
+        setPickupOrders([]);
+        setScreen('Inicio');
+        setAccountRevision(revision => revision + 1);
+      }
+      setSession(nextSession);
+    }
     supabase.auth.getSession()
       .then(({ data, error }) => {
+        if (!active || authEventSeen) return;
         if (error) throw error;
-        if (active) setSession(data.session);
+        applySession(data.session);
       })
-      .catch(error => message('Sesión', error.message))
+      .catch(error => { if (active && !authEventSeen) message('Sesión', error.message); })
       .finally(() => { if (active) setAuthLoading(false); });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
-      setSession(nextSession);
+      authEventSeen = true;
+      applySession(nextSession);
       setAuthLoading(false);
       setScreen('Inicio');
     });
-    return () => { active = false; subscription.unsubscribe(); };
+    return () => {
+      active = false;
+      accountActorRef.current = null;
+      accountReadVersionRef.current += 1;
+      subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
-    if (!userId) {
-      setWallet(null);
-      setOperations([]);
-      setAdminRole(null);
-      setSwapWallet(null);
-      setSwapQuote(null);
-      return;
-    }
-    refreshAccount(userId);
-  }, [userId]);
+    if (userId && accountActorRef.current === userId) refreshAccount(userId);
+  }, [userId, accountRevision]);
 
   async function refreshAccount(id = userId) {
-    if (!id) return;
+    if (!id || accountActorRef.current !== id) return false;
+    const version = ++accountReadVersionRef.current;
+    const current = () => accountActorRef.current === id && accountReadVersionRef.current === version;
+    clearAccountSnapshot();
     setSyncing(true);
     setSyncNotice('Actualizando...');
     try {
@@ -152,22 +183,45 @@ export default function App() {
           .eq('user_id', id).single(),
         supabase.from('mwd_operations')
           .select('id,kind,source_user_id,destination_user_id,amount_cents,created_at')
-          .order('created_at', { ascending: false }).limit(50),
-        supabase.from('mwd_admin_roles').select('role').eq('user_id', id).maybeSingle(),
+          .or(`source_user_id.eq.${id},destination_user_id.eq.${id}`)
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50),
+        supabase.from('mwd_admin_roles').select('user_id,role').eq('user_id', id).maybeSingle(),
       ]);
+      if (!current()) return false;
       if (w.error) throw w.error;
       if (h.error) throw h.error;
       if (a.error) throw a.error;
-      if (supabase.auth.getUser && supabase.auth && id !== (await supabase.auth.getSession()).data.session?.user?.id) return;
+      const auth = await supabase.auth.getSession();
+      if (!current()) return false;
+      if (auth.error || auth.data.session?.user?.id !== id) {
+        throw new Error('No se pudo verificar la sesión de tu cuenta.');
+      }
+      if (w.data?.user_id !== id ||
+          !Number.isSafeInteger(w.data.balance_cents) || w.data.balance_cents < 0 ||
+          typeof w.data.account_code !== 'string' || !w.data.account_code) {
+        throw new Error('No se pudo verificar el saldo de tu cuenta.');
+      }
+      if (!Array.isArray(h.data) || h.data.some(op =>
+          !op || (op.source_user_id !== id && op.destination_user_id !== id))) {
+        throw new Error('No se pudo verificar el historial de tu cuenta.');
+      }
+      if (a.data && a.data.user_id !== id) {
+        throw new Error('No se pudieron verificar los permisos de tu cuenta.');
+      }
       setWallet(w.data);
-      setOperations(h.data || []);
+      setOperations(h.data);
       setAdminRole(a.data?.role || null);
       setSyncNotice('Saldo e historial actualizados correctamente.');
+      return true;
     } catch (error) {
-      setSyncNotice('No se pudo actualizar. Revisa el mensaje de error.');
-      message('Sincronización', error.message || 'No se pudo consultar Supabase.');
+      if (!current()) return false;
+      clearAccountSnapshot();
+      setScreen('Inicio');
+      setSyncNotice('Saldo e historial no verificados. Actualiza antes de continuar.');
+      message('Sincronización', 'No se pudo verificar la cuenta. Vuelve a actualizar.');
+      return false;
     } finally {
-      setSyncing(false);
+      if (current()) setSyncing(false);
     }
   }
 
@@ -434,14 +488,14 @@ export default function App() {
               </View>
               <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet} />
               <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet} />
-              <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
+              <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} disabled={!wallet || syncing} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
               <Btn title="Mis retiros ficticios" secondary onPress={() => navigate("MisRetiros")} />
               <Btn title="Coin / Digital (simulador)" secondary onPress={() => navigate('Convertir')} />
-              <Btn title="Mi cuenta / recibir" secondary onPress={() => navigate('Cuenta')} />
+              <Btn title="Mi cuenta / recibir" secondary onPress={() => navigate('Cuenta')} disabled={!wallet || syncing} />
               <Btn title={syncing ? "Actualizando..." : "Actualizar saldo e historial"} secondary onPress={() => refreshAccount()} disabled={syncing} />
               {!!syncNotice && <Text style={styles.muted}>{syncNotice}</Text>}
-              <Btn title="Administración" secondary onPress={() => navigate('Admin')} />
+              <Btn title="Administración" secondary onPress={() => navigate('Admin')} disabled={!wallet || syncing} />
               <Btn title="Cerrar sesión" secondary onPress={logout} />
             </>}
 
@@ -508,14 +562,14 @@ export default function App() {
                 onPress={() => prepareOperation('contribution')} disabled={busy} />
             </View>}
 
-            {screen === 'Cuenta' && <View style={styles.card}>
+            {screen === 'Cuenta' && wallet && !syncing && <View style={styles.card}>
               <Text style={styles.heading}>Mi identificador para recibir</Text>
               <Text selectable style={styles.code}>{wallet?.account_code}</Text>
               <Text style={styles.muted}>Comparte este identificador con otra cuenta de prueba. No compartas tu contraseña.</Text>
               <Text style={styles.small}>Correo: {session.user.email}</Text>
             </View>}
 
-            {screen === 'Historial' && <>
+            {screen === 'Historial' && wallet && !syncing && <>
               <Text style={styles.heading}>Mis últimos movimientos</Text>
               {operations.length === 0 && <Text style={styles.muted}>Todavía no hay movimientos en línea.</Text>}
               {operations.map(op => {
