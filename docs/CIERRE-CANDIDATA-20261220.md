@@ -45,8 +45,8 @@ La identidad Android sigue siendo com.monedamundial.app.reconcilelab.
 
 | Bloque | Alcance | Estado |
 | --- | --- | --- |
-| A | 38 casos de validadores financieros y recuperación | Preparados, no ejecutados |
-| B | 8 casos históricos adaptados del lector de comprobantes | Preparados, no ejecutados |
+| A | 38 casos de validadores financieros y recuperación | 38/38 aprobados, ejecución local autorizada 20/12 |
+| B | 8 casos históricos adaptados del lector de comprobantes | 8/8 aprobados, ejecución local autorizada 20/12 |
 | C | Preflight de catálogos SQL: 16 RPC, 12 columnas, 3 tablas y permisos | Preparado, no ejecutado; requiere esquema aislado compatible |
 | D | Pruebas funcionales de sesión, atomicidad e idempotencia con dos cuentas sintéticas | Pendientes; A/B/C no sustituyen estas pruebas |
 | E | Compilación Android, firma, huella y aceptación física | Pendientes; APK no generada |
@@ -60,3 +60,18 @@ El marcador es una comprobación de intención del operador, no un mecanismo de 
 Los nuevos caminos de App.js de conciliación posterior a una mutación y de invalidación de proyecciones no son cubiertos de extremo a extremo por las 46 pruebas de módulos. El listado de retiros es acotado; si una orden ya no figura, se conserva su referencia, y la resolución operativa queda pendiente. Antes de habilitar la conexión es imprescindible verificar contrato de confirmación, lista y estado de las operaciones, retención de referencias, cierre/reapertura de sesión y fallos intermitentes en un entorno sintético integrado.
 
 No aumentar alcance ni iniciar otra candidata hasta disponer de resultados de validación o de un defecto concreto. Los resultados históricos corresponden a otras revisiones y no certifican esta. No se ejecutó ninguna prueba en la preparación de este registro.
+
+## Resultado de ejecución autorizada — 20/12/2026
+El usuario autorizó expresamente las 46 pruebas aisladas sin modificar Supabase, saldos ni aplicación instalada.
+- Revisión fuente d6ba285c28c0ce6a0537da947409d05ced2f096d.
+- Git clone directo no disponible por resolución DNS. Los cuatro archivos se recuperaron mediante el conector GitHub y se reprodujeron localmente, verificando sus blobs con git hash-object antes de ejecutar. No se ejecutó el script de checkout completo.
+- candidate-financial-guards.js: c5575ce77a49e34df8ff68f373fbb157a946d601
+- candidate-receipt-reader.js: a687d02f8bf83ffc47d50645d31b8f0db3c6084b
+- scripts/proposals/candidate-financial-guards.manual.test.cjs: 62624d6ec903789ca8d72c8b25a1b0ab471a5c00
+- scripts/proposals/candidate-receipt-reader.manual.test.cjs: 874d469370a3408ef6b6d743af81c12fb2efdfff
+- Node v22.16.0; entorno de proceso depurado con env -i; node --test --test-reporter=tap de ambas suites; código de salida 0.
+- TAP: 46 tests, 46 pass, 0 fail, 0 cancelled, 0 skipped, 0 todo; duración informada 173.629805 ms.
+- 38 casos financieros y 8 históricos adaptados, no 46 escenarios nuevos respecto de todo el proyecto.
+- El registro TAP completo fue entregado al usuario como archivo de texto. Este documento registra el resumen de ejecución, no un run de GitHub Actions.
+- No se modificó código funcional, base alojada, fondos, APK ni se ejecutó preflight SQL. No constituye prueba integral de App.js, servidor o Android.
+Siguiente puerta: restauración de esquema sintético compatible y verificación SQL/integrada, con autorización independiente; después compilación Android.
