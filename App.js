@@ -312,7 +312,7 @@ export default function App() {
         }
         if (status.data?.status !== 'unconfirmed') throw new Error('Estado de la referencia no reconocido.');
         if (!intent || intent.type !== pending.type || intent.cents !== pending.cents || intent.code !== pending.code ||
-            (intent.requestId && intent.requestId !== pending.id)) {
+            intent.requestId !== pending.id) {
           retryRef.current = pending;
           setAmount(formatMWD(pending.cents));
           setRecipientCode(pending.code);
@@ -321,6 +321,7 @@ export default function App() {
           return;
         }
       } else {
+        retryRef.current = null;
         if (!intent) {
           message('Operaciones pendientes', 'No hay una referencia pendiente guardada en este dispositivo.');
           return;
