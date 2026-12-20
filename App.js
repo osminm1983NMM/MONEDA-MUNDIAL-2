@@ -151,6 +151,12 @@ function ConnectedDemo() {
     setWallet(null);
     setOperations([]);
     setAdminRole(null);
+    // Invalidate projections tied to the previous account snapshot, not journals.
+    transferConfirmationRef.current.invalidate();
+    setSwapWallet(null);
+    clearSwapQuote();
+    clearPickupList();
+    setPickupResult(null);
   }
 
   useEffect(() => {
@@ -169,18 +175,10 @@ function ConnectedDemo() {
         clearAccountSnapshot();
         setSyncing(false);
         setSyncNotice('');
-        setSwapWallet(null);
-        swapQuoteRef.current = null;
-        swapDraftVersionRef.current += 1;
-        setSwapQuote(null);
         setSwapFrom('COIN');
         setSwapAmount('');
         pickupRetryRef.current = null;
-        pickupListRef.current = null;
-        setPickupListVerified(false);
         setPickupAmount('');
-        setPickupResult(null);
-        setPickupOrders([]);
         setScreen('Inicio');
         setAccountRevision(revision => revision + 1);
       }
@@ -269,14 +267,6 @@ function ConnectedDemo() {
     } catch (error) {
       if (!current()) return false;
       clearAccountSnapshot();
-      setSwapWallet(null);
-      swapQuoteRef.current = null;
-      swapDraftVersionRef.current += 1;
-      setSwapQuote(null);
-      pickupListRef.current = null;
-      setPickupListVerified(false);
-      setPickupOrders([]);
-      setPickupResult(null);
       setScreen('Inicio');
       setSyncNotice('Saldo e historial no verificados. Actualiza antes de continuar.');
       message('Sincronización', financialReadMessage(error));
@@ -480,7 +470,9 @@ function ConnectedDemo() {
     }
   }
 
-  const microDisplay = value => (Number(value || 0) / 1000000).toFixed(6);
+  const microDisplay = value => Number.isSafeInteger(value) && value >= 0
+    ? String(Math.floor(value / 1000000)) + '.' + String(value % 1000000).padStart(6,'0')
+    : 'No verificado';
 
   function clearSwapQuote() {
     swapDraftVersionRef.current += 1;
@@ -491,7 +483,7 @@ function ConnectedDemo() {
   function beginSwap() {
     const actor = userId;
     if (!actor || accountActorRef.current !== actor || swapLockRef.current ||
-        busyRef.current || pickupLockRef.current || verifiedWalletRef.current?.user_id !== actor) return null;
+        busyRef.current || pickupLockRef.current || authLockRef.current || verifiedWalletRef.current?.user_id !== actor) return null;
     const epoch = accountEpochRef.current;
     const snapshot = accountReadVersionRef.current;
     swapLockRef.current = true;
@@ -675,7 +667,7 @@ function ConnectedDemo() {
   function beginPickup(kind) {
     const actor = userId;
     if (!actor || accountActorRef.current !== actor || pickupLockRef.current ||
-        busyRef.current || swapLockRef.current || verifiedWalletRef.current?.user_id !== actor) return null;
+        busyRef.current || swapLockRef.current || authLockRef.current || verifiedWalletRef.current?.user_id !== actor) return null;
     const epoch = accountEpochRef.current;
     const snapshot = accountReadVersionRef.current;
     pickupLockRef.current = true;
@@ -810,7 +802,7 @@ function ConnectedDemo() {
   }
 
   function navigate(to) {
-    if (busyRef.current || swapLockRef.current || pickupLockRef.current) return;
+    if (busyRef.current || swapLockRef.current || pickupLockRef.current || authLockRef.current) return;
     transferConfirmationRef.current.invalidate();
     clearSwapQuote();
     setPickupResult(null);
