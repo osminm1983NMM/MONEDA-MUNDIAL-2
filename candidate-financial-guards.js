@@ -131,18 +131,32 @@ function validatePickupOrders(data) {
 
 /* A status response is not proof of a different operation with similar data. */
 function classifyOperationRecovery(pending, result, intent) {
-  if (!pending || !result) return 'invalid';
+  if (!pending || !result || result.mode !== 'sandbox_only' || result.realPaymentsEnabled !== false || result.requestId !== pending.id) return 'invalid';
   if (result.status === 'processed') {
     const cents = result.amountCents;
     const matchingAmount = Number.isSafeInteger(cents) ? cents === pending.cents :
       typeof cents === 'string' && cents === String(pending.cents);
     return result.kind === pending.type && matchingAmount &&
+      validPickupId(result.operationId) &&
       (pending.type !== 'transfer' || result.recipientCode === pending.code)
       ? 'processed' : 'invalid';
   }
   if (result.status !== 'unconfirmed') return 'invalid';
   return intent && intent.requestId === pending.id && intent.type === pending.type &&
     intent.cents === pending.cents && intent.code === pending.code ? 'retry' : 'review';
+}
+// Contract observed in PR #153, not a claim about a deployed server.
+function classifyConversionRecovery(quote, result) {
+  if (!validSwapQuote(quote) || !result || result.mode !== 'sandbox_only' ||
+      result.realPaymentsEnabled !== false || result.quoteId !== quote.quoteId ||
+      result.fromAsset !== quote.fromAsset || result.toAsset !== quote.toAsset ||
+      !Number.isSafeInteger(quote.amountInMicro) || quote.amountInMicro < 1000000 ||
+      quote.amountInMicro > 10000000000 || result.amountInMicro !== quote.amountInMicro ||
+      result.amountOutMicro !== quote.amountOutMicro || result.feeOutMicro !== quote.feeOutMicro ||
+      !['COIN','STABLE'].includes(quote.fromAsset) || quote.fromAsset === quote.toAsset) return 'invalid';
+  if (result.status === 'executed') return validPickupId(result.conversionId) ? 'executed' : 'invalid';
+  if (result.conversionId !== null) return 'invalid';
+  return ['quoted','expired'].includes(result.status) ? result.status : 'invalid';
 }
 function createConfirmationGuard() {
   let generation = 0;
@@ -160,4 +174,4 @@ function createConfirmationGuard() {
   };
 }
 
-module.exports = { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, createConfirmationGuard };
+module.exports = { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, classifyConversionRecovery, createConfirmationGuard };
