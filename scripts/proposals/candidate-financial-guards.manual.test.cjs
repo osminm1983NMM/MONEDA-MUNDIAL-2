@@ -138,7 +138,7 @@ test('28 timed-out transport keeps capacity until actual settlement', async () =
 
 
 test('29 confirmed reference must match type, amount and recipient', () => {
-  const result={status:'processed',kind:'transfer',amountCents:100,recipientCode:pending.code};
+  const result={mode:'sandbox_only',realPaymentsEnabled:false,requestId:pending.id,operationId:id,status:'processed',kind:'transfer',amountCents:100,recipientCode:pending.code};
   assert.equal(g.classifyOperationRecovery(pending,result,null),'processed');
   assert.equal(g.classifyOperationRecovery(pending,{...result,amountCents:'100'},null),'processed');
   for (const patch of [{amountCents:101},{amountCents:'1e2'},{amountCents:[100]},{kind:'contribution'},{recipientCode:'different'}])
@@ -149,7 +149,7 @@ test('30 unknown or absent remote state cannot authorize a write', () => {
     assert.equal(g.classifyOperationRecovery(pending,result,null),'invalid');
 });
 test('31 unconfirmed recovery requires exact reference and intent', () => {
-  const result={status:'unconfirmed'};
+  const result={mode:'sandbox_only',realPaymentsEnabled:false,requestId:pending.id,status:'unconfirmed'};
   const intent={requestId:pending.id,type:pending.type,cents:pending.cents,code:pending.code};
   assert.equal(g.classifyOperationRecovery(pending,result,intent),'retry');
   for(const patch of [{requestId:undefined},{requestId:'other'},{cents:101},{code:'other'},{type:'contribution'}])
@@ -171,4 +171,28 @@ test('34 latest confirmation supersedes an older dialog', () => {
   const guard=g.createConfirmationGuard(), old=guard.issue(), next=guard.issue();
   assert.equal(old(),false);
   assert.equal(next(),true);
+});
+
+test('35 transfer status is correlated and synthetic only', () => {
+  const result={mode:'sandbox_only',realPaymentsEnabled:false,requestId:pending.id,status:'unconfirmed'};
+  for (const patch of [{requestId:'other'},{mode:'production'},{realPaymentsEnabled:true}])
+    assert.equal(g.classifyOperationRecovery(pending,{...result,...patch},null),'invalid');
+});
+const boundQuote={...quote,fromAsset:'COIN',amountInMicro:2000000};
+const reconciliation={mode:'sandbox_only',realPaymentsEnabled:false,quoteId:quote.quoteId,
+  fromAsset:'COIN',toAsset:'STABLE',amountInMicro:2000000,amountOutMicro:quote.amountOutMicro,
+  feeOutMicro:quote.feeOutMicro,status:'quoted',conversionId:null};
+test('36 pending and expired conversion states are distinct', () => {
+  assert.equal(g.classifyConversionRecovery(boundQuote,reconciliation),'quoted');
+  assert.equal(g.classifyConversionRecovery(boundQuote,{...reconciliation,status:'expired'}),'expired');
+});
+test('37 executed conversion requires confirmed conversion ID', () => {
+  assert.equal(g.classifyConversionRecovery(boundQuote,{...reconciliation,status:'executed',conversionId:id}),'executed');
+  assert.equal(g.classifyConversionRecovery(boundQuote,{...reconciliation,status:'executed'}),'invalid');
+});
+test('38 mismatch in quote reference, direction, amounts, fee or mode fails closed', () => {
+  for (const patch of [{quoteId:'other'},{fromAsset:'STABLE'},{amountInMicro:1},{amountOutMicro:2},
+    {feeOutMicro:2},{realPaymentsEnabled:true},{status:'unknown'}])
+    assert.equal(g.classifyConversionRecovery(boundQuote,{...reconciliation,...patch}),'invalid');
+  assert.equal(g.classifyConversionRecovery(quote,reconciliation),'invalid');
 });
