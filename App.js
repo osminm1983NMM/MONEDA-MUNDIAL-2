@@ -14,7 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { createAuthStorage, createMemoryAuthStorage } from './auth-storage';
-import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, createConfirmationGuard } from './candidate-financial-guards';
+import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, classifyConversionRecovery, createConfirmationGuard } from './candidate-financial-guards';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 
@@ -42,10 +42,12 @@ const supabase = DEMO_NETWORK_APPROVED ? createClient(SUPABASE_URL, SUPABASE_PUB
 // settles, even when it ignores cancellation. No automatic write retries.
 const readAccountWithDeadline = createBoundedReader(2);
 const readRpcWithDeadline = createBoundedReader(3);
-const READ_ONLY_RPC = new Set(['mwd_operation_status_demo',
-  'mwd_conversion_wallet_demo', 'mwd_pickup_my_orders_demo']);
+// These RPCs query status or balance, without submitting a transfer or conversion.
+// Historical wallet RPC may initialize demo balances; reconciliation locks a row.
+const STATUS_BALANCE_RPC = new Set(['mwd_operation_status_demo',
+  'mwd_conversion_wallet_demo', 'mwd_pickup_my_orders_demo', 'mwd_conversion_reconcile_demo']);
 function readFinancialRpc(name, params = {}) {
-  if (!READ_ONLY_RPC.has(name)) throw new Error('READ_NOT_ALLOWED');
+  if (!STATUS_BALANCE_RPC.has(name)) throw new Error('READ_NOT_ALLOWED');
   return readRpcWithDeadline(signal => supabase.rpc(name, params).abortSignal(signal));
 }
 function financialReadMessage(error) {
@@ -532,10 +534,26 @@ function ConnectedDemo() {
       const saved = readPendingSwap(await AsyncStorage.getItem('mwd:pending-swap:' + ctx.actor), ctx.actor);
       if (!active()) return;
       if (saved) {
+        if (!(await checkSwapSession(ctx)) || !active()) return;
+        const result = await readFinancialRpc('mwd_conversion_reconcile_demo', {p_quote_id:saved.quoteId});
+        if (!active()) return;
+        const state = result.error ? 'invalid' : classifyConversionRecovery(saved,result.data);
+        if (state === 'invalid') throw new Error('Conciliación no verificable.');
+        if (state === 'executed' || state === 'expired') {
+          await AsyncStorage.removeItem('mwd:pending-swap:' + ctx.actor);
+          if (!active()) return;
+          setSwapWallet(null);
+          setSwapAmount('');
+          message(state === 'executed' ? 'Conversión recuperada' : 'Cotización vencida',
+            state === 'executed' ? 'El servidor confirmó la referencia. Consulta los saldos.' : 'El servidor confirma que no fue ejecutada. Consulta los saldos antes de cotizar.');
+          return;
+        }
         const recovered = {quote: saved, recovered: true};
         swapQuoteRef.current = recovered;
         setSwapQuote(saved);
-        message('Conversión pendiente', 'Revisa y confirma únicamente la referencia recuperada. El servidor determinará su estado.');
+        setSwapFrom(saved.fromAsset);
+        setSwapAmount(String(saved.amountInMicro / 1000000));
+        message('Conversión pendiente', 'El servidor informa que sigue cotizada. Revisa la referencia antes de confirmar.');
         return;
       }
       if (recoveryOnly) return message('Conversiones pendientes', 'No hay una referencia pendiente guardada.');
@@ -559,8 +577,9 @@ function ConnectedDemo() {
       if (!active()) return;
       if (error || !validSwapQuote(data) || data.toAsset !== (swapFrom === 'COIN' ? 'STABLE' : 'COIN') ||
           Date.parse(data.expiresAt) <= Date.now()) throw new Error('Cotización no verificada.');
-      const quote = {quoteId:data.quoteId, toAsset:data.toAsset, amountOutMicro:data.amountOutMicro,
-        feeOutMicro:data.feeOutMicro, expiresAt:data.expiresAt};
+      if (data.fromAsset !== swapFrom || data.amountInMicro !== micro) throw new Error('Importe o dirección no verificados.');
+      const quote = {quoteId:data.quoteId, fromAsset:swapFrom, toAsset:data.toAsset,
+        amountInMicro:micro, amountOutMicro:data.amountOutMicro, feeOutMicro:data.feeOutMicro, expiresAt:data.expiresAt};
       swapQuoteRef.current = {quote, recovered:false};
       setSwapQuote(quote);
     } catch {
@@ -591,6 +610,23 @@ function ConnectedDemo() {
         await AsyncStorage.setItem(key, JSON.stringify({userId:ctx.actor,quote}));
       }
       if (!active() || !(await checkSwapSession(ctx)) || !active()) return;
+      if (expected.recovered) {
+        const status = await readFinancialRpc('mwd_conversion_reconcile_demo', {p_quote_id:quote.quoteId});
+        if (!active()) return;
+        const state = status.error ? 'invalid' : classifyConversionRecovery(quote,status.data);
+        if (state !== 'quoted') {
+          if (state === 'executed' || state === 'expired') {
+            await AsyncStorage.removeItem(key);
+            if (!active()) return;
+            clearSwapQuote();
+            setSwapWallet(null);
+            message('Referencia resuelta', 'Consulta los saldos; no se envió una nueva confirmación.');
+            return;
+          }
+          throw new Error('Conciliación no verificable.');
+        }
+        if (!(await checkSwapSession(ctx)) || !active()) return;
+      }
       // Preserve the exact reference on ambiguous outcomes, even after expiry.
       // Only the server may decide whether a previous confirmation was processed.
       swapQuoteRef.current = null;
