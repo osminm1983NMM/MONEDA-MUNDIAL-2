@@ -8,6 +8,7 @@ if [[ $# != 2 || "$1" != MWD_RECONCILIATION_REHEARSAL_AUTHORIZED || ! "$2" =~ ^s
 fi
 image="$(docker image inspect --format '{{.Id}}' "$2")"
 test "$image" = "$2"
+printf 'Pinned local image: %s\n' "$image"
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
 export GIT_NO_LAZY_FETCH=1
@@ -41,8 +42,9 @@ docker run --rm --pull=never --network none --read-only \
     psql -X -v ON_ERROR_STOP=1 -f /fixture/reconcile.sql > /tmp/baseline.log
     cat /tmp/baseline.log
     grep -Fq "Synthetic row invariants passed." /tmp/baseline.log
+    test "$(grep -o "\"result\": \"PASS\"" /tmp/baseline.log | wc -l | tr -d " ")" = 12
     # Negative control: change ONLY synthetic reserved cents within this disposable cluster.
-    psql -X -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=2499 WHERE user_id=\$\$00000000-0000-4000-8000-000000000001\$\$"
+    test "$(psql -X -Atq -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=2499 WHERE user_id=\$\$00000000-0000-4000-8000-000000000001\$\$ AND reserved_cents=2500 RETURNING user_id")" = "00000000-0000-4000-8000-000000000001"
     set +e
     psql -X -v ON_ERROR_STOP=1 -f /fixture/reconcile.sql >/tmp/negative.log 2>&1
     rc=$?
@@ -51,9 +53,13 @@ docker run --rm --pull=never --network none --read-only \
     test "$rc" = 3
     grep -Fq "RESERVATION_RECONCILIATION_NOT_READY" /tmp/negative.log
     grep -Fq "REVIEW_REQUIRED" /tmp/negative.log
-    psql -X -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=2500 WHERE reserved_cents=2499"
+    test "$(grep -o "\"result\": \"REVIEW_REQUIRED\"" /tmp/negative.log | wc -l | tr -d " ")" = 1
+    test "$(grep -o "\"result\": \"PASS\"" /tmp/negative.log | wc -l | tr -d " ")" = 11
+    grep -Eq "\"issues\": 1, \"result\": \"REVIEW_REQUIRED\", \"control\": \"wallet_held_reconciliation\"" /tmp/negative.log
+    test "$(psql -X -Atq -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=2500 WHERE user_id=\$\$00000000-0000-4000-8000-000000000001\$\$ AND reserved_cents=2499 RETURNING user_id")" = "00000000-0000-4000-8000-000000000001"
     psql -X -v ON_ERROR_STOP=1 -f /fixture/reconcile.sql >/tmp/restored.log
     cat /tmp/restored.log
     grep -Fq "Synthetic row invariants passed." /tmp/restored.log
+    test "$(grep -o "\"result\": \"PASS\"" /tmp/restored.log | wc -l | tr -d " ")" = 12
     printf "%s\n" "Rehearsal: baseline, mismatch rejection and restoration completed. No real server or RPC tested."
   '
