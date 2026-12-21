@@ -54,11 +54,29 @@ WITH held AS (
  UNION ALL
  SELECT 'held_reservation_evidence',count(*),0 FROM mwd_pickup_private.demo_mwd_reservations WHERE status='held'
  UNION ALL
- SELECT 'released_reservation_evidence',count(*),0 FROM mwd_pickup_private.demo_mwd_reservations WHERE status IN ('cancelled','expired')
+ SELECT 'cancelled_reservation_evidence',count(*),0 FROM mwd_pickup_private.demo_mwd_reservations WHERE status='cancelled'
+ UNION ALL
+ SELECT 'expired_reservation_evidence',count(*),0 FROM mwd_pickup_private.demo_mwd_reservations WHERE status='expired'
+ UNION ALL
+ SELECT 'wallet_account_code_uniqueness',count(*),count(*) FILTER(WHERE copies<>1 OR account_code IS NULL OR btrim(account_code)='')
+ FROM (SELECT account_code,count(*) AS copies FROM public.mwd_wallets GROUP BY account_code) w
+ UNION ALL
+ SELECT 'synthetic_transfer_integrity',count(*),
+ count(*) FILTER(WHERE o.id IS NULL OR o.actor_id IS NULL OR o.request_id IS NULL
+ OR o.source_user_id IS NULL OR o.destination_user_id IS NULL
+ OR o.actor_id IS DISTINCT FROM o.source_user_id
+ OR o.source_user_id=o.destination_user_id
+ OR src.user_id IS NULL OR dst.user_id IS NULL
+ OR o.amount_cents IS NULL OR o.amount_cents<=0
+ OR o.created_at IS NULL OR o.created_at>transaction_timestamp())
+ FROM public.mwd_operations o
+ LEFT JOIN public.mwd_wallets src ON src.user_id=o.source_user_id
+ LEFT JOIN public.mwd_wallets dst ON dst.user_id=o.destination_user_id
+ WHERE o.kind='transfer'
 ), results AS (
- SELECT *,CASE WHEN issues>0 THEN 'REVIEW_REQUIRED' WHEN inspected=0 THEN 'NO_EVIDENCE' ELSE 'PASS' END AS result FROM checks
+ SELECT *,CASE WHEN issues IS NULL OR issues<>0 THEN 'REVIEW_REQUIRED' WHEN inspected=0 THEN 'NO_EVIDENCE' ELSE 'PASS' END AS result FROM checks
 )
-SELECT bool_and(result='PASS') AS reconciliation_ok,
+SELECT coalesce(bool_and(result='PASS'),false) AS reconciliation_ok,
  jsonb_agg(jsonb_build_object('control',control,'inspected',inspected,'issues',issues,'result',result) ORDER BY control)::text AS summary
  FROM results
 \gset
