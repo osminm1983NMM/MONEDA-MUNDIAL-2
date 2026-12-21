@@ -20,6 +20,10 @@ test "$(git rev-parse "$revision:App.js")" = d812dbf5cda15534be034ce7501f1e4eab0
 test "$(git rev-parse "$revision:app.json")" = 6c698661419ff56f55fb4b6f4852766eabf759a0
 test "$(git rev-parse "$revision:package-lock.json")" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
 test "$(git rev-parse "$revision:package.json")" = 94970755e6e13ac9e7ed965e7f1543dbc7e17019
+test "$(git rev-parse "$revision:PartnerRegistryScreen.js")" = c5fb5bc30550b835a9fb87bc2afdb3e49342687a
+test "$(git rev-parse "$revision:auth-storage.js")" = 56c08654c79860615322084e3f6e64af11684263
+test "$(git rev-parse "$revision:candidate-financial-guards.js")" = 9a5b5a28f08989aeafb282665f8d41d452c4e858
+test "$(git rev-parse "$revision:candidate-receipt-reader.js")" = a687d02f8bf83ffc47d50645d31b8f0db3c6084b
 output="$(realpath -m -- "$3")"
 case "$output/" in "$root/"*) echo 'Output must be outside repository' >&2; exit 64;; esac
 test ! -e "$output" && test ! -L "$output"
