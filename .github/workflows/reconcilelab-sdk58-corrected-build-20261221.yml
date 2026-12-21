@@ -1,0 +1,169 @@
+name: ReconcileLAB SDK58 corrected Android build 20261221
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['.github/workflows/reconcilelab-sdk58-corrected-build-20261221.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 99544f75f5f33186ddeb20d37ca0f7575b8a8789
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify exact audited dependency proposal
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 99544f75f5f33186ddeb20d37ca0f7575b8a8789
+          test "$(git hash-object package-lock.json)" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
+          mkdir "$RUNNER_TEMP/mwd-proposal"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/artifacts/17465882968/zip' -o "$RUNNER_TEMP/proposal.zip"
+          echo "68d32567d155c4d87a82112921af2894b3516b009e510f14728516de182c4bea  $RUNNER_TEMP/proposal.zip" | sha256sum -c -
+          python3 - "$RUNNER_TEMP/proposal.zip" "$RUNNER_TEMP/mwd-proposal" <<'PY'
+          import json,sys,zipfile
+          from pathlib import Path
+          out=Path(sys.argv[2])
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for name in ('package.json','package-lock.json','audit.json','status.txt','expo-compatible-versions.json','lock.sha256'):
+                  entries=[i for i in z.infolist() if i.filename==name and not i.is_dir()]
+                  if len(entries)!=1 or entries[0].file_size>5000000: raise SystemExit('Unexpected proposal member: '+name)
+                  (out/name).write_bytes(z.read(entries[0]))
+          report=json.loads((out/'audit.json').read_text())
+          assert not report.get('error') and report['metadata']['vulnerabilities']['total']==0 and not report['vulnerabilities']
+          assert (out/'status.txt').read_text().startswith('INSTALL AUDIT AND EXPO COMPATIBILITY CLEAR:')
+          PY
+          node - "$RUNNER_TEMP/mwd-proposal" <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),dir=process.argv[2];
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+          const l=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          for(const k of Object.keys(p.dependencies))p.dependencies[k]=l.packages['node_modules/'+k].version;
+          const supported=JSON.parse(fs.readFileSync(dir+'/expo-compatible-versions.json','utf8'));
+          p.dependencies.expo='58.1.4';
+          for(const k of Object.keys(p.dependencies)){
+            if(k!=='expo'&&k!=='@supabase/supabase-js'&&typeof supported[k]==='string')p.dependencies[k]=supported[k];
+          }
+          p.overrides={'cross-spawn':'7.1.1','@expo/fingerprint':{'minimatch':'11.0.10'}};
+          const actual=JSON.parse(fs.readFileSync(dir+'/package.json','utf8'));
+          assert.deepEqual(actual,p);
+          const lock=JSON.parse(fs.readFileSync(dir+'/package-lock.json','utf8'));
+          assert.deepEqual(lock.packages[''].dependencies,p.dependencies);
+          for(const k of Object.keys(p.dependencies))assert.ok(lock.packages['node_modules/'+k]?.version,k);
+          for(const [k,v] of Object.entries(lock.packages))if(k){assert.ok(v.integrity&&typeof v.resolved==='string'&&v.resolved.startsWith('https://registry.npmjs.org/'),'Unreviewed package origin '+k);}
+          console.log('PASS: exact SDK58 proposal; Expo compatibility metadata and registry integrity fields present');
+          NODE
+      - name: Re-audit, check Expo compatibility and compile in disposable source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          mkdir "$stage/source" "$stage/home" "$RUNNER_TEMP/mwd-audit-diagnostic"
+          git archive HEAD App.js PartnerRegistryScreen.js auth-storage.js candidate-financial-guards.js candidate-receipt-reader.js app.json | tar -xf - -C "$stage/source"
+          cp "$RUNNER_TEMP/mwd-proposal/"{package.json,package-lock.json} "$stage/source/"
+          cd "$stage/source"
+          for gate in 'const DEMO_NETWORK_APPROVED = false;' 'const DEMO_RECEIPT_HISTORY_ENABLED = false;' 'const supabase = null;'; do grep -Fxq "$gate" App.js; done
+          (cd "$RUNNER_TEMP/mwd-proposal" && sha256sum -c lock.sha256)
+          lock_before="$(sha256sum package-lock.json | cut -d ' ' -f 1)"
+          clean=(env -i "PATH=$PATH" "HOME=$stage/home" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" "JAVA_HOME=$JAVA_HOME" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
+          "${clean[@]}" java -version 2>"$stage/java-version"
+          "${clean[@]}" npm ci --no-audit --no-fund --engine-strict
+          rc=0
+          "${clean[@]}" npm audit --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" || rc=$?
+          node - "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" "$rc" <<'NODE'
+          const r=require(process.argv[2]);console.log(JSON.stringify({error:r.error||null,counts:r.metadata?.vulnerabilities},null,2));
+          if(process.argv[3]!=='0'||r.error||r.metadata?.vulnerabilities?.total!==0||Object.keys(r.vulnerabilities||{}).length)process.exit(1);
+          NODE
+          "${clean[@]}" ./node_modules/.bin/expo install --check
+          "${clean[@]}" ./node_modules/.bin/expo export --platform android --output-dir "$stage/bundle"
+          "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
+          (cd android && "${clean[@]}" ./gradlew :app:assembleRelease --no-daemon)
+          test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "$lock_before"
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          mkdir "$RUNNER_TEMP/mwd-build"
+          cp "$apk" "$RUNNER_TEMP/mwd-build/candidate-INTERNAL-NOT-VALIDATED.apk"
+          cp "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" "$stage/java-version" "$RUNNER_TEMP/mwd-build/"
+          cp package.json package-lock.json "$RUNNER_TEMP/mwd-build/"
+          printf '%s\n' 99544f75f5f33186ddeb20d37ca0f7575b8a8789 > "$RUNNER_TEMP/mwd-build/revision.txt"
+          printf '%s\n' "$lock_before" > "$RUNNER_TEMP/mwd-build/dependency-lock.sha256"
+      - name: Sign with disposable laboratory key and inspect APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools/apksigner"
+          test -x "$tools/zipalign"
+          keydir="$(mktemp -d)"
+          trap 'rm -rf -- "$keydir"' EXIT
+          export MWD_LAB_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -storetype PKCS12 -keystore "$keydir/lab.p12" -alias reconcilelab -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Moneda Mundial Disposable LAB' -storepass:env MWD_LAB_PASS -keypass:env MWD_LAB_PASS
+          keytool -exportcert -keystore "$keydir/lab.p12" -alias reconcilelab -storepass:env MWD_LAB_PASS > "$keydir/lab.der"
+          cert="$(sha256sum "$keydir/lab.der" | cut -d ' ' -f 1)"
+          mkdir "$RUNNER_TEMP/mwd-validated"
+          apk="$RUNNER_TEMP/mwd-validated/MonedaMundial-ReconcileLAB.apk"
+          "$tools/zipalign" -c -P 16 4 "$RUNNER_TEMP/mwd-build/candidate-INTERNAL-NOT-VALIDATED.apk"
+          "$tools/apksigner" sign --ks "$keydir/lab.p12" --ks-key-alias reconcilelab --ks-pass env:MWD_LAB_PASS --key-pass env:MWD_LAB_PASS --out "$apk" "$RUNNER_TEMP/mwd-build/candidate-INTERNAL-NOT-VALIDATED.apk"
+          digest="$(sha256sum "$apk" | cut -d ' ' -f 1)"
+          test "$(git hash-object scripts/proposals/verify-reconcilelab-apk.manual.sh)" = 9fa20c70cad54d3afb21e63e158b7d6f6afefe6e
+          bash scripts/proposals/verify-reconcilelab-apk.manual.sh MWD_ANDROID_BINARY_REVIEW_AUTHORIZED "$apk" "$digest" "$cert" "$tools" | tee "$RUNNER_TEMP/mwd-validated/binary-validation.txt"
+          printf '%s\n' "$cert" > "$RUNNER_TEMP/mwd-validated/certificate.sha256"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/mwd-validated/apk.sha256"
+          cp "$RUNNER_TEMP/mwd-build/"{revision.txt,dependency-lock.sha256,audit.json,java-version,package.json,package-lock.json} "$RUNNER_TEMP/mwd-validated/"
+          printf '%s\n' "$tools" > "$RUNNER_TEMP/mwd-tools"
+      - name: Boot disposable Android emulator and verify offline screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/mwd-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n reconcilelab -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd reconcilelab -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/mwd-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 480 adb -s emulator-5554 wait-for-device
+          timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          test "$(git hash-object scripts/proposals/smoke-reconcilelab-android.manual.sh)" = 078662e2a1f06d8ffb80fc929fe10f883b230e42
+          dir="$RUNNER_TEMP/mwd-validated"
+          bash scripts/proposals/smoke-reconcilelab-android.manual.sh MWD_ANDROID_EMULATOR_AUTHORIZED emulator-5554 "$dir/MonedaMundial-ReconcileLAB.apk" "$(cat "$dir/apk.sha256")" "$(cat "$dir/certificate.sha256")" "$(cat "$RUNNER_TEMP/mwd-tools")" | tee "$dir/emulator-validation.txt"
+          grep -Fq 'PASS: offline launch and blocked-connection screen' "$dir/emulator-validation.txt"
+          printf 'workflow_run=%s\nattempt=%s\nsource=%s\nscope=offline_lab_only\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$(git rev-parse HEAD)" > "$dir/provenance.txt"
+          (cd "$dir" && sha256sum MonedaMundial-ReconcileLAB.apk > SHA256SUMS)
+      - name: Retain emulator-checked laboratory APK only after success
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonedaMundial-ReconcileLAB-offline-emulator-checked
+          path: ${{ runner.temp }}/mwd-validated/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain diagnostic log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-diagnostics
+          path: |
+            ${{ runner.temp }}/mwd-emulator.log
+            ${{ runner.temp }}/mwd-audit-diagnostic/
+          if-no-files-found: ignore
+          retention-days: 7
