@@ -6,7 +6,8 @@ BEGIN TRANSACTION READ ONLY;
 SET LOCAL statement_timeout = '10s';
 DO $$
 BEGIN
-  IF current_database() <> 'mwd_candidate_contract_fixture'
+  IF current_setting('server_version_num')::int/10000 <> 17
+     OR current_database() <> 'mwd_candidate_contract_fixture'
      OR current_setting('mwd.disposable_fixture', true)
         IS DISTINCT FROM 'candidate-contract-20261220' THEN
     RAISE EXCEPTION 'DISPOSABLE_FIXTURE_REQUIRED';
@@ -77,6 +78,35 @@ WITH expected_rpc(name, args) AS (VALUES
     LEFT JOIN pg_class c ON c.relnamespace=ns.oid AND c.relname=e.table_name
     LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname=e.column_name
          AND a.attnum>0 AND NOT a.attisdropped
+), accounting_column(schema_name,table_name,column_name,type_name,required_not_null) AS (VALUES
+  ('public','mwd_operations','actor_id','uuid',true),
+  ('public','mwd_operations','request_id','uuid',true),
+  ('mwd_pickup_private','demo_mwd_reservations','user_id','uuid',true),
+  ('mwd_pickup_private','demo_mwd_reservations','request_id','uuid',true),
+  ('mwd_pickup_private','demo_mwd_reservations','amount_cents','bigint',true),
+  ('mwd_pickup_private','demo_mwd_reservations','currency_code','text',true),
+  ('mwd_pickup_private','demo_mwd_reservations','status','text',true),
+  ('mwd_pickup_private','demo_mwd_reservations','created_at','timestamp with time zone',true),
+  ('mwd_pickup_private','demo_mwd_reservations','expires_at','timestamp with time zone',true),
+  ('mwd_pickup_private','demo_mwd_reservations','released_at','timestamp with time zone',false)
+), accounting_column_checks AS (
+  SELECT 'ACCOUNTING COLUMN '||e.schema_name||'.'||e.table_name||'.'||e.column_name AS item,
+         coalesce(c.relkind IN ('r','p') AND format_type(a.atttypid,a.atttypmod)=e.type_name
+           AND (NOT e.required_not_null OR a.attnotnull),false) AS passed
+    FROM accounting_column e LEFT JOIN pg_namespace ns ON ns.nspname=e.schema_name
+    LEFT JOIN pg_class c ON c.relnamespace=ns.oid AND c.relname=e.table_name
+    LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname=e.column_name
+         AND a.attnum>0 AND NOT a.attisdropped
+), private_reservation_check AS (
+  SELECT 'PRIVATE reservation journal' AS item,
+    coalesce(c.relkind IN ('r','p') AND c.relrowsecurity
+      AND NOT has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      AND NOT has_any_column_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,REFERENCES')
+      AND NOT has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      AND NOT has_any_column_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,REFERENCES'),false) AS passed
+  FROM (VALUES (1)) AS anchor(n)
+  LEFT JOIN pg_namespace ns ON ns.nspname='mwd_pickup_private'
+  LEFT JOIN pg_class c ON c.relnamespace=ns.oid AND c.relname='demo_mwd_reservations'
 ), expected_table(name) AS (
   VALUES ('mwd_wallets'),('mwd_operations'),('mwd_admin_roles')
 ), table_checks AS (
@@ -91,6 +121,7 @@ WITH expected_rpc(name, args) AS (VALUES
     LEFT JOIN pg_class c ON c.relnamespace=ns.oid AND c.relname=e.name
 ), checks AS (
   SELECT * FROM rpc_checks UNION ALL SELECT * FROM column_checks UNION ALL SELECT * FROM table_checks
+  UNION ALL SELECT * FROM accounting_column_checks UNION ALL SELECT * FROM private_reservation_check
   UNION ALL SELECT 'ROLE anon/authenticated no superuser or BYPASSRLS',
     count(*)=2 AND bool_and(NOT rolsuper AND NOT rolbypassrls)
     FROM pg_roles WHERE rolname IN ('anon','authenticated')
