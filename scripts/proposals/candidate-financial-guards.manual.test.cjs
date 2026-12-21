@@ -12,7 +12,7 @@ const op = {id,source_user_id:actor,destination_user_id:other,amount_cents:100,k
 const pending = {userId:actor,id,type:'transfer',cents:100,code:'MWD-0123456789ABCDEF'};
 const quote = {quoteId:id,toAsset:'STABLE',amountOutMicro:1000000,feeOutMicro:1000,expiresAt:expires};
 const pickup = {userId:actor,id,cents:100,destinationCountry:'HN'};
-const order = {orderId:id,destinationCountry:'HN',amountCents:100,status:'pending',createdAt:now,expiresAt:expires};
+const order = {orderId:id,destinationCountry:'HN',amountCents:100,currency:'MWD',status:'pending',createdAt:now,expiresAt:expires};
 const json = JSON.stringify;
 
 test('01 exact cents and decimal comma', () => {
@@ -195,4 +195,13 @@ test('38 mismatch in quote reference, direction, amounts, fee or mode fails clos
     {feeOutMicro:2},{realPaymentsEnabled:true},{status:'unknown'}])
     assert.equal(g.classifyConversionRecovery(boundQuote,{...reconciliation,...patch}),'invalid');
   assert.equal(g.classifyConversionRecovery(quote,reconciliation),'invalid');
+});
+
+// Added after the 20 December execution; these cases require fresh authorization.
+test('pickup list rejects missing currency', () => {
+  const {currency,...missing}=order;
+  assert.equal(g.validatePickupOrders([missing]),null);
+});
+test('pickup list rejects incompatible or unverified currency', () => {
+  for(const currency of ['USD','HNL','mwd',null,'']) assert.equal(g.validatePickupOrders([{...order,currency}]),null);
 });
