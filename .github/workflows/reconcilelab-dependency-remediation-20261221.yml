@@ -1,0 +1,70 @@
+name: ReconcileLAB dependency remediation experiment 20261221
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['.github/workflows/reconcilelab-dependency-remediation-20261221.yml']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 99544f75f5f33186ddeb20d37ca0f7575b8a8789
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve a conservative dependency candidate in disposable directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 99544f75f5f33186ddeb20d37ca0f7575b8a8789
+          test "$(git hash-object package-lock.json)" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
+          out="$RUNNER_TEMP/mwd-dependency-proposal"
+          mkdir "$out"
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          cp package.json package-lock.json "$stage/"
+          mkdir "$stage/home"
+          cd "$stage"
+          clean=(env -i "PATH=$PATH" "HOME=$stage/home" CI=1 LC_ALL=C)
+          printf '%s\n' 'UNREVIEWED EXPERIMENT: not approved for APK build or installation' > "$out/status.txt"
+          "${clean[@]}" npm view cross-spawn@7.1.1 version engines --json --registry=https://registry.npmjs.org > "$out/cross-spawn-metadata.json"
+          "${clean[@]}" npm view minimatch@11.0.10 version engines --json --registry=https://registry.npmjs.org > "$out/minimatch-metadata.json"
+          "${clean[@]}" npm view glob@14.0.6 version engines --json --registry=https://registry.npmjs.org > "$out/glob-metadata.json"
+          node <<'NODE'
+          const fs=require('node:fs');
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+          if(p.overrides['cross-spawn']!=='7.1.0')throw Error('Unexpected cross-spawn override');
+          p.overrides['cross-spawn']='7.1.1';
+          let count=0;
+          function visit(o){for(const [k,v] of Object.entries(o)){if(k==='minimatch'&&v==='11.0.9'){o[k]='11.0.10';count++;}else if(v&&typeof v==='object')visit(v);}}
+          visit(p.overrides);
+          if(!count)throw Error('No reviewed minimatch override');
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
+          NODE
+          "${clean[@]}" npm install --package-lock-only --ignore-scripts --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org
+          cp package.json package-lock.json "$out/"
+          rc=0
+          "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$out/audit.json" || rc=$?
+          printf '%s\n' "$rc" > "$out/audit-exit-code.txt"
+          node - "$out/audit.json" "$out/status.txt" "$rc" <<'NODE'
+          const fs=require('node:fs');const r=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const findings=Object.entries(r.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,nodes:v.nodes,via:(v.via||[]).map(x=>typeof x==='string'?x:{title:x.title,range:x.range,url:x.url})}));
+          console.log(JSON.stringify({error:r.error||null,counts:r.metadata?.vulnerabilities,findings},null,2));
+          const ok=process.argv[4]==='0'&&!r.error&&r.metadata?.vulnerabilities?.total===0&&findings.length===0;
+          fs.writeFileSync(process.argv[3],ok?'AUDIT_CLEAR_EXPERIMENT: compatibility review still required\n':'BLOCKED: remaining findings or audit failure; not approved for build\n');
+          if(!ok)process.exitCode=1;
+          NODE
+      - name: Retain unapproved dependency proposal and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-dependency-proposal-NOT-APPROVED
+          path: ${{ runner.temp }}/mwd-dependency-proposal/
+          if-no-files-found: warn
+          retention-days: 7
