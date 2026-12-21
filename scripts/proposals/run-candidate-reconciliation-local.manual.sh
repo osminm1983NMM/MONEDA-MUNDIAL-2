@@ -24,6 +24,7 @@ done <<'MANIFEST'
 c700402611b8a0d69a50e5eafc110cbbb3eb6767 fixture.sql
 e12e08575a3d1902d08d658956e6f5ed2fa651c6 reconcile.sql
 596ebe8286c70978b7be01d2df015028e9e68211 replay.sql
+f88f41b329d9a314cfbb1060af9e32c1bd258fdf duplicate.sql
 MANIFEST
 docker run --rm --pull=never --network none --read-only \
   --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 1 \
@@ -49,6 +50,9 @@ docker run --rm --pull=never --network none --read-only \
     psql -X -v ON_ERROR_STOP=1 -f /fixture/replay.sql > /tmp/replay-baseline.log
     cat /tmp/replay-baseline.log
     grep -Fq "Synthetic transfer accounting replay passed." /tmp/replay-baseline.log
+    psql -X -v ON_ERROR_STOP=1 -f /fixture/duplicate.sql > /tmp/duplicate.log
+    cat /tmp/duplicate.log
+    grep -Fq "Synthetic duplicate-key constraints rejected both insertions;" /tmp/duplicate.log
     # Negative control: change ONLY synthetic reserved cents within this disposable cluster.
     test "$(psql -X -Atq -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=2499 WHERE user_id=\$\$00000000-0000-4000-8000-000000000001\$\$ AND reserved_cents=2500 RETURNING user_id")" = "00000000-0000-4000-8000-000000000001"
     set +e
