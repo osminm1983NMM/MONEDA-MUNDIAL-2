@@ -120,9 +120,33 @@ WITH expected_rpc(name, args) AS (VALUES
            AND NOT has_any_column_privilege('anon',c.oid,'SELECT,INSERT,UPDATE'),false) AS passed
     FROM expected_table e LEFT JOIN pg_namespace ns ON ns.nspname='public'
     LEFT JOIN pg_class c ON c.relnamespace=ns.oid AND c.relname=e.name
+), expected_unique(schema_name,table_name,key_columns) AS (VALUES
+  ('public','mwd_wallets',ARRAY['user_id']::text[]),
+  ('public','mwd_operations',ARRAY['actor_id','request_id']::text[]),
+  ('mwd_pickup_private','demo_mwd_reservations',ARRAY['user_id','request_id']::text[])
+), unique_checks AS (
+  SELECT 'UNIQUE '||e.schema_name||'.'||e.table_name||' ('||array_to_string(e.key_columns,',')||')' AS item,
+    EXISTS (
+      SELECT 1 FROM pg_index i
+      WHERE i.indrelid=c.oid AND i.indisunique AND i.indisvalid AND i.indisready
+        AND i.indislive AND i.indimmediate AND i.indpred IS NULL AND i.indexprs IS NULL
+        AND i.indnkeyatts=cardinality(e.key_columns)
+        AND (
+          SELECT count(*)=cardinality(e.key_columns)
+             AND coalesce(bool_and(a.attnotnull AND a.attname::text=ANY(e.key_columns)),false)
+             AND count(DISTINCT a.attname)=cardinality(e.key_columns)
+          FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum,position)
+          JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=k.attnum AND NOT a.attisdropped
+          WHERE k.position<=i.indnkeyatts
+        )
+    ) AS passed
+  FROM expected_unique e
+  LEFT JOIN pg_namespace n ON n.nspname=e.schema_name
+  LEFT JOIN pg_class c ON c.relnamespace=n.oid AND c.relname=e.table_name AND c.relkind IN ('r','p')
 ), checks AS (
   SELECT * FROM rpc_checks UNION ALL SELECT * FROM column_checks UNION ALL SELECT * FROM table_checks
   UNION ALL SELECT * FROM accounting_column_checks UNION ALL SELECT * FROM private_reservation_check
+  UNION ALL SELECT * FROM unique_checks
   UNION ALL SELECT 'ROLE anon/authenticated no superuser or BYPASSRLS',
     count(*)=2 AND bool_and(NOT rolsuper AND NOT rolbypassrls)
     FROM pg_roles WHERE rolname IN ('anon','authenticated')
