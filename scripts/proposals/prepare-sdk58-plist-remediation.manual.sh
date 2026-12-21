@@ -57,13 +57,31 @@ NODE
 "${clean[@]}" node <<'NODE'
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{createRequire}=require('node:module');
 const lock=require('./package-lock.json');
+let unscopedPlistCount=0;
 for(const [name,p] of Object.entries(lock.packages)) {
- if(name.endsWith('/plist')) assert.equal(p.version,'5.0.1',name);
+ // @expo/plist is a different package and must not be forced to plist's version.
+ if(name==='node_modules/plist'||name.endsWith('/node_modules/plist')) {
+   assert.equal(p.version,'5.0.1',name);
+   unscopedPlistCount++;
+ }
  if(name) assert.ok(p.integrity && p.resolved?.startsWith('https://registry.npmjs.org/'),name);
 }
+assert.ok(unscopedPlistCount>0,'Missing resolved unscoped plist');
+assert.equal(lock.packages['node_modules/@expo/plist']?.version,'0.10.2','Unrelated Expo plist changed');
 const xcodeRequire=createRequire(require.resolve('xcode'));
 const simplePath=xcodeRequire.resolve('simple-plist');
 const simpleRequire=createRequire(simplePath);
+const resolvedPlist=simpleRequire.resolve('plist');
+let root=path.dirname(resolvedPlist), metadata;
+while(root!==path.dirname(root)) {
+ const candidate=path.join(root,'package.json');
+ if(fs.existsSync(candidate)) {
+  const p=JSON.parse(fs.readFileSync(candidate,'utf8'));
+  if(p.name==='plist'){metadata=p;break;}
+ }
+ root=path.dirname(root);
+}
+assert.equal(metadata?.version,'5.0.1','Effective plist resolved by simple-plist');
 const plist=simpleRequire('plist');
 const simple=xcodeRequire('simple-plist');
 const fixture={Name:'MWD LAB',Enabled:true,Count:3,Values:['one','two']};
