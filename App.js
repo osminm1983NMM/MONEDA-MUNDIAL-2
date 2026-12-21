@@ -222,7 +222,7 @@ function ConnectedDemo() {
     setSyncing(true);
     setSyncNotice('Actualizando...');
     try {
-      const [w, h, a] = await readAccountWithDeadline(async signal => {
+      const [w, h, a, auth] = await readAccountWithDeadline(async signal => {
         // Keep the group's slot until all underlying reads settle.
         const results = await Promise.allSettled([
         supabase.from('mwd_wallets')
@@ -236,15 +236,17 @@ function ConnectedDemo() {
           .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(50).abortSignal(signal),
         supabase.from('mwd_admin_roles').select('user_id,role').eq('user_id', id).abortSignal(signal).maybeSingle(),
         ]);
-        return results.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
+        const values = results.map(item => { if (item.status === 'rejected') throw item.reason; return item.value; });
+        for (const value of values) {
+          if (!value || value.error) throw value?.error || new Error('Respuesta no verificada.');
+        }
+        if (signal.aborted || !current()) throw new Error('READ_TIMEOUT');
+        // getSession cannot be aborted; keep the read slot until it actually settles.
+        const auth = await supabase.auth.getSession();
+        return [...values, auth];
       });
       if (!current()) return false;
-      if (w.error) throw w.error;
-      if (h.error) throw h.error;
-      if (a.error) throw a.error;
-      const auth = await supabase.auth.getSession();
-      if (!current()) return false;
-      if (auth.error || auth.data.session?.user?.id !== id) {
+      if (auth?.error || auth?.data?.session?.user?.id !== id) {
         throw new Error('No se pudo verificar la sesión de tu cuenta.');
       }
       if (w.data?.user_id !== id ||
