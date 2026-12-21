@@ -1,0 +1,92 @@
+name: ReconcileLAB offline emulator gate diagnostic (no APK)
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['.github/workflows/reconcilelab-offline-emulator-diagnostic-20261221.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-offline-emulator-gate
+  cancel-in-progress: false
+jobs:
+  isolate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d17ff52da6414435fe1c0d86090d3017ed3dd635
+          persist-credentials: false
+      - name: Verify existing isolated build authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/validation/reconcilelab-android-20261221
+          test "$(git rev-parse HEAD)" = d17ff52da6414435fe1c0d86090d3017ed3dd635
+          cmp docs/authorizations/sdk58-integrated-build-v3-20261221.txt <(printf '%s\n' MWD_ISOLATED_ANDROID_BUILD_V3_AUTHORIZED 7a29c3010a771a3f9cd117305dc450489b82ebd1)
+      - name: Boot fresh emulator and isolate data-disable gate without installing APK
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/mwd-gate-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n reconcilelab-gate -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd reconcilelab-gate -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/mwd-gate-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 480 adb -s emulator-5554 wait-for-device
+          timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          (
+            set -Eeuo pipefail
+            a=(adb -s emulator-5554)
+            read_adb() { "${a[@]}" shell "$@" | tr -d '\r'; }
+            test "$(read_adb getprop ro.kernel.qemu)" = 1
+            packages="$(read_adb pm list packages)"
+            if grep -Fxq 'package:com.monedamundial.app.reconcilelab' <<< "$packages"; then
+              echo 'REJECT: candidate already installed'; exit 1
+            fi
+            # Request data disable while the radio is still active, then wait
+            # for actual settings convergence. Do not write settings to fake success.
+            echo "INITIAL mobile_data=$(read_adb settings get global mobile_data)"
+            "${a[@]}" shell svc data disable
+            for i in {1..30}; do
+              data="$(read_adb settings get global mobile_data)"
+              echo "BEFORE_AIRPLANE poll=$i mobile_data=$data"
+              [[ "$data" = 0 ]] && break
+              sleep 2
+            done
+            "${a[@]}" shell cmd connectivity airplane-mode enable
+            "${a[@]}" shell svc wifi disable
+            "${a[@]}" shell svc data disable
+            stable=0
+            for i in {1..30}; do
+              air="$(read_adb settings get global airplane_mode_on)"
+              wifi="$(read_adb settings get global wifi_on)"
+              data="$(read_adb settings get global mobile_data)"
+              echo "OFFLINE poll=$i airplane=$air wifi=$wifi mobile_data=$data"
+              if [[ "$air" = 1 && "$wifi" = 0 && "$data" = 0 ]]; then
+                stable=$((stable+1))
+                [[ "$stable" = 3 ]] && break
+              else
+                stable=0
+              fi
+              sleep 2
+            done
+            read_adb settings list global | grep -E '^mobile_data[0-9]*=' || true
+            test "$stable" = 3 || { echo 'REJECT: offline settings did not converge'; exit 1; }
+            echo 'PASS: three consecutive offline settings checks; no APK installed'
+          ) 2>&1 | tee "$RUNNER_TEMP/mwd-gate-checks.txt"
+      - name: Retain diagnostic evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-offline-gate-diagnostics
+          path: |
+            ${{ runner.temp }}/mwd-gate-checks.txt
+            ${{ runner.temp }}/mwd-gate-emulator.log
+          if-no-files-found: warn
+          retention-days: 7
