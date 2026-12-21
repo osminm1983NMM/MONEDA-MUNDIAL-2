@@ -338,8 +338,11 @@ function ConnectedDemo() {
           setScreen('Inicio');
           setAmount('');
           setRecipientCode('');
-          message('Operación anterior confirmada', 'La solicitud ya estaba registrada. No se enviará una operación nueva.');
-          await refreshAccount(actor);
+          const synchronized = await refreshAccount(actor);
+          if (!active()) return;
+          message('Operación anterior confirmada', synchronized
+            ? 'La solicitud ya estaba registrada. No se enviará una operación nueva.'
+            : 'La solicitud ya estaba registrada, pero el saldo e historial aún no están verificados. Actualiza antes de continuar.');
           return;
         }
         if (recovery === 'review') {
@@ -408,11 +411,18 @@ function ConnectedDemo() {
       setAmount('');
       setRecipientCode('');
       setScreen('Inicio');
-      message('Operación ficticia confirmada', 'La solicitud quedó registrada. No se enviará de nuevo.');
-      await refreshAccount(actor);
+      const synchronized = await refreshAccount(actor);
+      if (!active()) return;
+      message('Operación ficticia confirmada', synchronized
+        ? 'La solicitud quedó registrada. No se enviará de nuevo.'
+        : 'La solicitud quedó registrada, pero el saldo e historial aún no están verificados. Actualiza antes de continuar.');
     } catch (error) {
       if (active()) {
-        transferConfirmationRef.current.invalidate();
+        // A failed recovery is not evidence that the previous balance is current.
+        accountReadVersionRef.current += 1;
+        clearAccountSnapshot();
+        setSyncing(false);
+        setSyncNotice('Saldo e historial no verificados. Revisa la operación pendiente.');
         if (pending) retryRef.current = pending;
         setScreen('Inicio');
         message('Operación no verificada', journalReady
