@@ -49,6 +49,8 @@ WITH expected_rpc(name, args) AS (VALUES
 ), rpc_checks AS (
   SELECT 'RPC '||e.name AS item,
          count(m.oid)=1
+         AND (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+              WHERE n.nspname='public' AND p.proname=e.name AND p.prokind='f')=1
          AND coalesce(bool_and(has_function_privilege('authenticated',m.oid,'EXECUTE')
                            AND NOT has_function_privilege('anon',m.oid,'EXECUTE')
                            AND (NOT m.prosecdef OR EXISTS (
@@ -122,6 +124,7 @@ WITH expected_rpc(name, args) AS (VALUES
     LEFT JOIN pg_class c ON c.relnamespace=ns.oid AND c.relname=e.name
 ), expected_unique(schema_name,table_name,key_columns) AS (VALUES
   ('public','mwd_wallets',ARRAY['user_id']::text[]),
+  ('public','mwd_wallets',ARRAY['account_code']::text[]),
   ('public','mwd_operations',ARRAY['actor_id','request_id']::text[]),
   ('mwd_pickup_private','demo_mwd_reservations',ARRAY['user_id','request_id']::text[])
 ), unique_checks AS (
@@ -151,9 +154,9 @@ WITH expected_rpc(name, args) AS (VALUES
     count(*)=2 AND bool_and(NOT rolsuper AND NOT rolbypassrls)
     FROM pg_roles WHERE rolname IN ('anon','authenticated')
 )
-SELECT bool_and(passed) AS contract_ok,
-       count(*) FILTER (WHERE NOT passed) AS failed_count,
-       coalesce(string_agg(item, '; ' ORDER BY item) FILTER (WHERE NOT passed),'none') AS failed_items
+SELECT coalesce(bool_and(passed IS TRUE),false) AS contract_ok,
+       count(*) FILTER (WHERE passed IS NOT TRUE) AS failed_count,
+       coalesce(string_agg(item, '; ' ORDER BY item) FILTER (WHERE passed IS NOT TRUE),'none') AS failed_items
   FROM checks
 \gset
 \echo 'Catalog preflight failures:' :failed_count :failed_items
