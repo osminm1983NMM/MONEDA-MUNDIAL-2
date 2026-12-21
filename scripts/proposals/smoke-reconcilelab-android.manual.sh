@@ -19,8 +19,16 @@ bash "$here/verify-reconcilelab-apk.manual.sh" MWD_ANDROID_BINARY_REVIEW_AUTHORI
 a=(adb -s "$serial")
 test "$("${a[@]}" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test "$("${a[@]}" shell getprop sys.boot_completed | tr -d '\r')" = 1
-# Refuse to overwrite any installed candidate.
-test -z "$("${a[@]}" shell pm path "$pkg" | tr -d '\r')"
+# Refuse to overwrite any installed candidate; an ADB failure is not absence.
+# Inspect all packages known to the current user, including uninstalled records.
+current_user="$("${a[@]}" shell am get-current-user | tr -d '\r')"
+test "$current_user" = 0
+packages="$("${a[@]}" shell pm list packages -u --user 0 | tr -d '\r')"
+grep -Fxq 'package:android' <<< "$packages"
+if grep -Fxq "package:$pkg" <<< "$packages"; then
+  echo 'REJECT: candidate package already known to emulator' >&2
+  exit 1
+fi
 "${a[@]}" shell cmd connectivity airplane-mode enable
 "${a[@]}" shell svc wifi disable
 "${a[@]}" shell svc data disable
@@ -34,21 +42,26 @@ found=0
 for attempt in {1..12}; do
   if "${a[@]}" shell uiautomator dump /data/local/tmp/mwd-candidate-smoke.xml >/dev/null &&
      "${a[@]}" pull /data/local/tmp/mwd-candidate-smoke.xml "$stage/ui.xml" >/dev/null; then
-    if python3 - "$stage/ui.xml" "$pkg" <<'PY'
+    if python3 -I - "$stage/ui.xml" "$pkg" <<'PY'
 import sys,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 nodes=[n for n in root.iter('node') if n.get('package')==sys.argv[2]]
 texts={n.get('text','') for n in nodes}
-assert 'MONEDA MUNDIAL' in texts
-assert 'CONEXIÓN DESACTIVADA' in texts
-assert any('No se ejecutarán operaciones financieras.' in t for t in texts)
+required = ('MONEDA MUNDIAL', 'CONEXIÓN DESACTIVADA')
+if not all(t in texts for t in required) or not any('No se ejecutarán operaciones financieras.' in t for t in texts):
+    raise SystemExit('REJECT: expected offline safety screen not found')
 PY
     then found=1; break; fi
   fi
   sleep 2
 done
 test "$found" = 1
-test -n "$("${a[@]}" shell pidof "$pkg" | tr -d '\r')"
+pid="$("${a[@]}" shell pidof "$pkg" | tr -d '\r')"
+test -n "$pid"
+# Recheck offline settings after startup; a changed setting fails acceptance.
+test "$("${a[@]}" shell settings get global airplane_mode_on | tr -d '\r')" = 1
+test "$("${a[@]}" shell settings get global wifi_on | tr -d '\r')" = 0
+test "$("${a[@]}" shell settings get global mobile_data | tr -d '\r')" = 0
 "${a[@]}" shell am force-stop "$pkg"
 "${a[@]}" shell rm -f /data/local/tmp/mwd-candidate-smoke.xml
 printf 'PASS: offline launch and blocked-connection screen for APK SHA-256 %s\n' "$digest"
