@@ -1,0 +1,72 @@
+name: ReconcileLAB isolated signer diagnostic authorization gate
+# This workflow is prepared but not triggered by adding it.
+# Execute only after explicit owner authorization for the synthetic fixture.
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['docs/authorizations/sdk58-signer-fixture-20261221.txt']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-signer-fixture
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify authorization and exact diagnostic script
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/validation/reconcilelab-android-20261221
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s\n' MWD_SYNTHETIC_SIGNER_DIAGNOSTIC_AUTHORIZED ef769ec2ef9ab21edf49b9eb9ffc7f1eb6958429 | cmp - docs/authorizations/sdk58-signer-fixture-20261221.txt
+          test "$(git hash-object scripts/proposals/diagnose-reconcilelab-signer-fixture.manual.sh)" = d77f6c12a137ab9337271fb9ee6341437d037991
+          bash -n scripts/proposals/diagnose-reconcilelab-signer-fixture.manual.sh
+      - name: Run synthetic signing diagnostic only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          # Match the previous candidate workflow's SDK tool selection.
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -n "$tools" && test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$tools/aapt" && test -x "$tools/apksigner" && test -x "$tools/zipalign"
+          env -i PATH="$PATH" HOME="$HOME" JAVA_HOME="$JAVA_HOME" CI=1 LC_ALL=C bash scripts/proposals/diagnose-reconcilelab-signer-fixture.manual.sh MWD_SYNTHETIC_SIGNER_DIAGNOSTIC_AUTHORIZED "$tools" "$ANDROID_HOME/platforms/android-35/android.jar" "$RUNNER_TEMP/signer-public-evidence"
+          grep -Fxq 'SYNTHETIC SIGNER DIAGNOSTIC PASS: candidate APK still not validated' "$RUNNER_TEMP/signer-public-evidence/status.txt"
+      - name: Record tool and source provenance
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/signer-public-evidence"
+          printf 'source=%s\nscript_blob=%s\nrun=%s\n' "$GITHUB_SHA" d77f6c12a137ab9337271fb9ee6341437d037991 "$GITHUB_RUN_ID" > "$RUNNER_TEMP/signer-public-evidence/provenance.txt"
+          java -version 2> "$RUNNER_TEMP/signer-public-evidence/java-version.txt"
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          printf '%s\n' "$(basename "$tools")" > "$RUNNER_TEMP/signer-public-evidence/build-tools-version.txt"
+      - name: Retain only public diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-synthetic-signer-diagnostics-NOT-APK-APPROVED
+          path: |
+            ${{ runner.temp }}/signer-public-evidence/status.txt
+            ${{ runner.temp }}/signer-public-evidence/provenance.txt
+            ${{ runner.temp }}/signer-public-evidence/java-version.txt
+            ${{ runner.temp }}/signer-public-evidence/build-tools-version.txt
+            ${{ runner.temp }}/signer-public-evidence/apksigner-version.txt
+            ${{ runner.temp }}/signer-public-evidence/first-signature.txt
+            ${{ runner.temp }}/signer-public-evidence/resigned-signature.txt
+            ${{ runner.temp }}/signer-public-evidence/expected-cert.sha256
+            ${{ runner.temp }}/signer-public-evidence/expected-resigned-cert.sha256
+          if-no-files-found: warn
+          retention-days: 7
