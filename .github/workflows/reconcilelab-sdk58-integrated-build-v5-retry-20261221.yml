@@ -1,0 +1,173 @@
+name: ReconcileLAB SDK58 integrated build v5 (corrective emulator retry)
+# Corrective retry of the owner-authorized isolated build, same application and dependency inputs.
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['.github/workflows/reconcilelab-sdk58-integrated-build-v5-retry-20261221.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: reconcilelab-integrated-build-v5-retry
+  cancel-in-progress: false
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: eb98d26343ecf0586bc8a746c1e0af19a6f3142e
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify authorization, exact source and both reviewed evidence archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REF" = refs/heads/validation/reconcilelab-android-20261221
+          test "$(git rev-parse HEAD)" = eb98d26343ecf0586bc8a746c1e0af19a6f3142e
+          git show "$GITHUB_SHA:docs/authorizations/sdk58-integrated-build-v3-20261221.txt" | cmp - <(printf '%s\n' MWD_ISOLATED_ANDROID_BUILD_V3_AUTHORIZED 7a29c3010a771a3f9cd117305dc450489b82ebd1)
+          test "$(git rev-parse 99544f75f5f33186ddeb20d37ca0f7575b8a8789:package-lock.json)" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
+          test "$(git hash-object scripts/proposals/review-reconcilelab-security-evidence-v2.manual.py)" = 3da459f8d42e7dc2d265ee15a35b9c552274971d
+          test "$(git hash-object scripts/proposals/smoke-reconcilelab-android-v4.manual.sh)" = e48c78ed7ca30efd1838e3d3f51a729d57327dba
+          test "$(git hash-object scripts/proposals/verify-reconcilelab-apk-v2.manual.sh)" = 2174687d945734b05ea5ce957ff38155353fce9f
+          test "$(git hash-object scripts/proposals/verify-reconcilelab-signer-output-v2.py)" = f63d329545cb75d9b1c713eb00868e8597bb5014
+          bash -n scripts/proposals/smoke-reconcilelab-android-v4.manual.sh
+          mkdir "$RUNNER_TEMP/mwd-proposal" "$RUNNER_TEMP/mwd-audit-diagnostic"
+          for spec in '17485519145 dependency 98fe726d8826d1ab2b782201fb011f5f89d4645a0764b880d9dd5f969ebfecb8' '17488520390 signer 6ec3ff7c2d729249505d9a1633ee767dcac1cff9f1ec0219212b6b85641de668'; do
+            read -r id name sha <<< "$spec"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/artifacts/$id/zip" -o "$RUNNER_TEMP/$name.zip"
+            echo "$sha  $RUNNER_TEMP/$name.zip" | sha256sum -c -
+          done
+          python3 scripts/proposals/review-reconcilelab-security-evidence-v2.manual.py --dependency-zip "$RUNNER_TEMP/dependency.zip" --dependency-sha256 98fe726d8826d1ab2b782201fb011f5f89d4645a0764b880d9dd5f969ebfecb8 --dependency-source bca5ce5a02642d3e2983a971aa9ff2f0ed89d26a --dependency-run 50913823916 --signer-zip "$RUNNER_TEMP/signer.zip" --signer-sha256 6ec3ff7c2d729249505d9a1633ee767dcac1cff9f1ec0219212b6b85641de668 --signer-source b4d191d8b7c08cdc39f16c403d843c18af183993 --signer-run 50915637806 | tee "$RUNNER_TEMP/mwd-audit-diagnostic/security-preflight.json"
+          python3 - "$RUNNER_TEMP/dependency.zip" "$RUNNER_TEMP/mwd-proposal" <<'PY'
+          import sys,zipfile
+          from pathlib import Path
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for name in ('package.json','package-lock.json','dependency-lock.sha256'):
+                  (Path(sys.argv[2])/name).write_bytes(z.read(name))
+          PY
+      - name: Re-audit, check Expo compatibility and compile in disposable source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          mkdir "$stage/source" "$stage/home"
+          git archive 99544f75f5f33186ddeb20d37ca0f7575b8a8789 App.js PartnerRegistryScreen.js auth-storage.js candidate-financial-guards.js candidate-receipt-reader.js app.json | tar -xf - -C "$stage/source"
+          cp "$RUNNER_TEMP/mwd-proposal/"{package.json,package-lock.json} "$stage/source/"
+          cd "$stage/source"
+          for gate in 'const DEMO_NETWORK_APPROVED = false;' 'const DEMO_RECEIPT_HISTORY_ENABLED = false;' 'const supabase = null;'; do grep -Fxq "$gate" App.js; done
+          test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "$(cat "$RUNNER_TEMP/mwd-proposal/dependency-lock.sha256")"
+          lock_before="$(sha256sum package-lock.json | cut -d ' ' -f 1)"
+          clean=(env -i "PATH=$PATH" "HOME=$stage/home" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" "JAVA_HOME=$JAVA_HOME" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
+          "${clean[@]}" java -version 2>"$stage/java-version"
+          "${clean[@]}" npm ci --no-audit --no-fund --engine-strict
+          rc=0
+          "${clean[@]}" npm audit --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" || rc=$?
+          node - "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" "$rc" <<'NODE'
+          const r=require(process.argv[2]);console.log(JSON.stringify({error:r.error||null,counts:r.metadata?.vulnerabilities},null,2));
+          if(process.argv[3]!=='0'||r.error||r.metadata?.vulnerabilities?.total!==0||Object.keys(r.vulnerabilities||{}).length)process.exit(1);
+          NODE
+          "${clean[@]}" ./node_modules/.bin/expo install --check
+          "${clean[@]}" ./node_modules/.bin/expo export --platform android --output-dir "$stage/bundle"
+          "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
+          (cd android && "${clean[@]}" ./gradlew :app:assembleRelease --no-daemon)
+          test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "$lock_before"
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          mkdir "$RUNNER_TEMP/mwd-build"
+          cp "$apk" "$RUNNER_TEMP/mwd-build/candidate-INTERNAL-NOT-VALIDATED.apk"
+          cp "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" "$stage/java-version" "$RUNNER_TEMP/mwd-build/"
+          cp package.json package-lock.json "$RUNNER_TEMP/mwd-build/"
+          printf '%s\n' 99544f75f5f33186ddeb20d37ca0f7575b8a8789 > "$RUNNER_TEMP/mwd-build/revision.txt"
+          printf '%s\n' "$lock_before" > "$RUNNER_TEMP/mwd-build/dependency-lock.sha256"
+      - name: Sign with disposable laboratory key and inspect APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -x "$tools/apksigner"
+          test -x "$tools/zipalign"
+          test "$(basename "$tools")" = 37.0.0
+          keydir="$(mktemp -d)"
+          trap 'rm -rf -- "$keydir"' EXIT
+          export MWD_LAB_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -storetype PKCS12 -keystore "$keydir/lab.p12" -alias reconcilelab -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Moneda Mundial Disposable LAB' -storepass:env MWD_LAB_PASS -keypass:env MWD_LAB_PASS
+          keytool -exportcert -keystore "$keydir/lab.p12" -alias reconcilelab -storepass:env MWD_LAB_PASS > "$keydir/lab.der"
+          cert="$(sha256sum "$keydir/lab.der" | cut -d ' ' -f 1)"
+          diag="$RUNNER_TEMP/mwd-audit-diagnostic/signing-public-metadata.txt"
+          # Public certificate metadata only; never retain the keystore or password.
+          printf 'expected_certificate_sha256=%s\n' "$cert" > "$diag"
+          openssl x509 -inform DER -in "$keydir/lab.der" -noout -fingerprint -sha256 >> "$diag"
+          "$tools/apksigner" version >> "$diag"
+          "$tools/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/mwd-build/candidate-INTERNAL-NOT-VALIDATED.apk" >> "$diag" 2>&1 || true
+          mkdir "$RUNNER_TEMP/mwd-validated"
+          apk="$RUNNER_TEMP/mwd-validated/MonedaMundial-ReconcileLAB.apk"
+          "$tools/zipalign" -c -P 16 4 "$RUNNER_TEMP/mwd-build/candidate-INTERNAL-NOT-VALIDATED.apk"
+          "$tools/apksigner" sign --ks "$keydir/lab.p12" --ks-key-alias reconcilelab --ks-pass env:MWD_LAB_PASS --key-pass env:MWD_LAB_PASS --out "$apk" "$RUNNER_TEMP/mwd-build/candidate-INTERNAL-NOT-VALIDATED.apk"
+          printf '\nPost-sign verification:\n' >> "$diag"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" >> "$diag" 2>&1 || { cat "$diag"; exit 1; }
+          cat "$diag"
+          digest="$(sha256sum "$apk" | cut -d ' ' -f 1)"
+          test "$(git hash-object scripts/proposals/verify-reconcilelab-apk-v2.manual.sh)" = 2174687d945734b05ea5ce957ff38155353fce9f
+          bash scripts/proposals/verify-reconcilelab-apk-v2.manual.sh MWD_ANDROID_BINARY_REVIEW_AUTHORIZED "$apk" "$digest" "$cert" "$tools" | tee "$RUNNER_TEMP/mwd-validated/binary-validation.txt"
+          printf '%s\n' "$cert" > "$RUNNER_TEMP/mwd-validated/certificate.sha256"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/mwd-validated/apk.sha256"
+          cp "$RUNNER_TEMP/mwd-build/"{revision.txt,dependency-lock.sha256,audit.json,java-version,package.json,package-lock.json} "$RUNNER_TEMP/mwd-validated/"
+          printf '%s\n' "$tools" > "$RUNNER_TEMP/mwd-tools"
+      - name: Boot disposable Android emulator and verify offline screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/mwd-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n reconcilelab -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd reconcilelab -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/mwd-emulator.log" 2>&1 &
+          trap 'adb -s emulator-5554 emu kill || true' EXIT
+          timeout 480 adb -s emulator-5554 wait-for-device
+          timeout 600 bash -c 'until adb -s emulator-5554 shell getprop sys.boot_completed | tr -d "\r" | grep -qx 1; do sleep 3; done'
+          test "$(git hash-object scripts/proposals/smoke-reconcilelab-android-v4.manual.sh)" = e48c78ed7ca30efd1838e3d3f51a729d57327dba
+          dir="$RUNNER_TEMP/mwd-validated"
+          bash scripts/proposals/smoke-reconcilelab-android-v4.manual.sh MWD_ANDROID_EMULATOR_AUTHORIZED emulator-5554 "$dir/MonedaMundial-ReconcileLAB.apk" "$(cat "$dir/apk.sha256")" "$(cat "$dir/certificate.sha256")" "$(cat "$RUNNER_TEMP/mwd-tools")" 2>&1 | tee "$dir/emulator-validation.txt"
+          grep -Fq 'PASS: offline launch and blocked-connection screen' "$dir/emulator-validation.txt"
+          test "$(grep -Fxc 'PASS: three consecutive offline settings and no active default network checks' "$dir/emulator-validation.txt")" = 2
+          printf 'workflow_run=%s\nattempt=%s\nsource=%s\nscope=offline_lab_only\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "99544f75f5f33186ddeb20d37ca0f7575b8a8789" > "$dir/provenance.txt"
+          printf 'helper_revision=%s\nworkflow_revision=%s\n' eb98d26343ecf0586bc8a746c1e0af19a6f3142e "$GITHUB_SHA" >> "$dir/provenance.txt"
+          cp "$RUNNER_TEMP/mwd-audit-diagnostic/security-preflight.json" "$dir/"
+          (cd "$dir" && sha256sum MonedaMundial-ReconcileLAB.apk > SHA256SUMS)
+      - name: Retain emulator-checked laboratory APK only after success
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonedaMundial-ReconcileLAB-v5-offline-emulator-checked-NOT-DELIVERY-APPROVED
+          path: ${{ runner.temp }}/mwd-validated/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain diagnostic log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-diagnostics
+          path: |
+            ${{ runner.temp }}/mwd-validated/emulator-validation.txt
+            ${{ runner.temp }}/mwd-emulator.log
+            ${{ runner.temp }}/mwd-audit-diagnostic/
+          if-no-files-found: ignore
+          retention-days: 7
