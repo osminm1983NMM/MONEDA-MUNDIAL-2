@@ -22,6 +22,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Diagnose dependency audit without relaxing acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/mwd-audit-diagnostic"
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          cp package.json package-lock.json "$stage/"
+          mkdir "$stage/home"
+          cd "$stage"
+          rc=0
+          env -i PATH="$PATH" HOME="$stage/home" CI=1 LC_ALL=C npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" || rc=$?
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/mwd-audit-diagnostic/exit-code.txt"
+          node - "$RUNNER_TEMP/mwd-audit-diagnostic/audit.json" "$rc" <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          console.log(JSON.stringify({
+            error: report.error ? {code:report.error.code, summary:report.error.summary} : null,
+            counts:report.metadata?.vulnerabilities,
+            findings:Object.entries(report.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:(v.via||[]).map(x=>typeof x==='string'?x:{source:x.source,title:x.title,url:x.url,range:x.range,severity:x.severity})}))
+          },null,2));
+          if(process.argv[3]!=='0'||report.error||report.metadata?.vulnerabilities?.total!==0||Object.keys(report.vulnerabilities||{}).length!==0)process.exitCode=1;
+          NODE
       - name: Build exact candidate using reviewed manual procedure
         shell: bash
         run: |
@@ -88,6 +111,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: reconcilelab-diagnostics
-          path: ${{ runner.temp }}/mwd-emulator.log
+          path: |
+            ${{ runner.temp }}/mwd-emulator.log
+            ${{ runner.temp }}/mwd-audit-diagnostic/
           if-no-files-found: ignore
           retention-days: 7
