@@ -8,6 +8,7 @@ BEGIN
  IF current_database() <> 'mwd_candidate_contract_fixture'
  OR current_setting('mwd.disposable_fixture',true) IS DISTINCT FROM 'candidate-contract-20261220'
  OR current_setting('server_version_num')::int/10000 <> 17
+ OR inet_server_addr() IS NOT NULL
  THEN RAISE EXCEPTION 'DISPOSABLE_FIXTURE_REQUIRED'; END IF;
  IF to_regclass('public.mwd_wallets') IS NULL
  OR to_regclass('mwd_pickup_private.demo_mwd_reservations') IS NULL
