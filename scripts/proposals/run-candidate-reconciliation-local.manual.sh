@@ -25,18 +25,20 @@ c700402611b8a0d69a50e5eafc110cbbb3eb6767 fixture.sql
 e12e08575a3d1902d08d658956e6f5ed2fa651c6 reconcile.sql
 MANIFEST
 docker run --rm --pull=never --network none --read-only \
-  --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
+  --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m --cpus 1 \
   --user postgres --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 \
+  --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,noexec,size=16m,mode=0700 \
   --mount "type=bind,source=$stage,target=/fixture,readonly" \
   --entrypoint /bin/sh "$image" -ec '
     unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGPASSFILE PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS
     export LC_ALL=C HOME=/tmp PGHOST=/tmp PGPORT=5432 PGUSER=postgres
     export PGDATABASE=mwd_candidate_contract_fixture
-    export PGOPTIONS="-c mwd.disposable_fixture=candidate-contract-20261220"
+    export PGCONNECT_TIMEOUT=5
+    export PGOPTIONS="-c mwd.disposable_fixture=candidate-contract-20261220 -c statement_timeout=15000 -c lock_timeout=3000"
     pg_ctl --version | grep -E "PostgreSQL\) 17([.]|$)"
     initdb -D /tmp/mwd-data -U postgres -A trust --no-locale >/tmp/init.log
-    pg_ctl -D /tmp/mwd-data -l /tmp/server.log -o "-c listen_addresses= -c unix_socket_directories=/tmp -c shared_buffers=32MB" -w start
-    trap "pg_ctl -D /tmp/mwd-data -m immediate -w stop >/dev/null 2>&1 || true" EXIT
+    pg_ctl -t 30 -D /tmp/mwd-data -l /tmp/server.log -o "-c listen_addresses= -c unix_socket_directories=/tmp -c shared_buffers=32MB" -w start
+    trap "pg_ctl -t 30 -D /tmp/mwd-data -m immediate -w stop >/dev/null 2>&1 || true" EXIT
     createdb "$PGDATABASE"
     psql -X -v ON_ERROR_STOP=1 -f /fixture/fixture.sql
     psql -X -v ON_ERROR_STOP=1 -f /fixture/reconcile.sql > /tmp/baseline.log
