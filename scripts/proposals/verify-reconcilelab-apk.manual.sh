@@ -12,6 +12,11 @@ test -x "$tools/aapt" && test -x "$tools/apksigner"
 export LC_ALL=C
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
+source_apk="$apk"
+# Inspect a private snapshot rather than repeatedly reopening a mutable input path.
+cp -- "$source_apk" "$stage/candidate.apk"
+chmod 400 "$stage/candidate.apk"
+apk="$stage/candidate.apk"
 actual="$(sha256sum -- "$apk" | cut -d ' ' -f 1)"
 test "$actual" = "$digest"
 "$tools/apksigner" verify --verbose --print-certs "$apk" > "$stage/signature"
@@ -46,5 +51,6 @@ require("'arm64-v8a'" in badging and "'x86_64'" in badging,'required native arch
 print('PASS: package, expected signer, backup restriction, debug restriction, selected permissions and architectures')
 PY
 test "$(sha256sum -- "$apk" | cut -d ' ' -f 1)" = "$digest"
+test "$(sha256sum -- "$source_apk" | cut -d ' ' -f 1)" = "$digest"
 printf 'APK SHA-256: %s\nExpected signing certificate SHA-256: %s\n' "$digest" "$cert"
 printf '%s\n' 'Binary inspection only. Build provenance, offline startup and emulator/physical acceptance still required.'
