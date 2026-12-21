@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Manual only. Prepare an isolated PostgreSQL 17 reconciliation rehearsal.
+# Never run without explicit authorization for this rehearsal.
+set -euo pipefail
+if [[ $# != 2 || "$1" != MWD_RECONCILIATION_REHEARSAL_AUTHORIZED || ! "$2" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo 'Explicit authorization and the ID of a trusted local official PostgreSQL 17 image are required.' >&2
+  exit 64
+fi
+image="$(docker image inspect --format '{{.Id}}' "$2")"
+test "$image" = "$2"
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+export GIT_NO_LAZY_FETCH=1
+stage="$(mktemp -d)"
+trap 'rm -rf -- "$stage"' EXIT
+chmod 755 "$stage"
+# Materialize only reviewed synthetic SQL blobs; no project configuration or credentials.
+while read -r sha name; do
+  git cat-file blob "$sha" > "$stage/$name"
+  test "$(git hash-object "$stage/$name")" = "$sha"
+  chmod 444 "$stage/$name"
+done <<'MANIFEST'
+c700402611b8a0d69a50e5eafc110cbbb3eb6767 fixture.sql
+e12e08575a3d1902d08d658956e6f5ed2fa651c6 reconcile.sql
+MANIFEST
+docker run --rm --pull=never --network none --read-only \
+  --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 512m \
+  --user postgres --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 \
+  --mount "type=bind,source=$stage,target=/fixture,readonly" \
+  --entrypoint /bin/sh "$image" -ec '
+    unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGPASSFILE PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS
+    export LC_ALL=C HOME=/tmp PGHOST=/tmp PGPORT=5432 PGUSER=postgres
+    export PGDATABASE=mwd_candidate_contract_fixture
+    export PGOPTIONS="-c mwd.disposable_fixture=candidate-contract-20261220"
+    pg_ctl --version | grep -E "PostgreSQL\) 17([.]|$)"
+    initdb -D /tmp/mwd-data -U postgres -A trust --no-locale >/tmp/init.log
+    pg_ctl -D /tmp/mwd-data -l /tmp/server.log -o "-c listen_addresses= -c unix_socket_directories=/tmp -c shared_buffers=32MB" -w start
+    trap "pg_ctl -D /tmp/mwd-data -m immediate -w stop >/dev/null 2>&1 || true" EXIT
+    createdb "$PGDATABASE"
+    psql -X -v ON_ERROR_STOP=1 -f /fixture/fixture.sql
+    psql -X -v ON_ERROR_STOP=1 -f /fixture/reconcile.sql > /tmp/baseline.log
+    cat /tmp/baseline.log
+    grep -Fq "Synthetic row invariants passed." /tmp/baseline.log
+    # Negative control: change ONLY synthetic reserved cents within this disposable cluster.
+    psql -X -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=2499 WHERE user_id=\$\$00000000-0000-4000-8000-000000000001\$\$"
+    set +e
+    psql -X -v ON_ERROR_STOP=1 -f /fixture/reconcile.sql >/tmp/negative.log 2>&1
+    rc=$?
+    set -e
+    cat /tmp/negative.log
+    test "$rc" = 3
+    grep -Fq "RESERVATION_RECONCILIATION_NOT_READY" /tmp/negative.log
+    grep -Fq "REVIEW_REQUIRED" /tmp/negative.log
+    psql -X -v ON_ERROR_STOP=1 -c "UPDATE public.mwd_wallets SET reserved_cents=2500 WHERE reserved_cents=2499"
+    psql -X -v ON_ERROR_STOP=1 -f /fixture/reconcile.sql >/tmp/restored.log
+    cat /tmp/restored.log
+    grep -Fq "Synthetic row invariants passed." /tmp/restored.log
+    printf "%s\n" "Rehearsal: baseline, mismatch rejection and restoration completed. No real server or RPC tested."
+  '
