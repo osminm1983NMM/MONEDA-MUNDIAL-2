@@ -1,0 +1,59 @@
+name: ReconcileLAB isolated plist remediation authorization gate
+# No execution on addition of this workflow. A separate explicit authorization
+# marker must be committed on this isolated branch after the owner requests tests.
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['docs/authorizations/sdk58-plist-remediation-20261221.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: reconcilelab-plist-isolated
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm exact authorized experiment and script
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/validation/reconcilelab-android-20261221
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          marker=docs/authorizations/sdk58-plist-remediation-20261221.txt
+          printf '%s\n' MWD_ISOLATED_DEPENDENCY_REMEDIATION_AUTHORIZED 5f3e05850e8ae965ca909daa65adb07cf5cdee01 | cmp - "$marker"
+          test "$(git hash-object scripts/proposals/prepare-sdk58-plist-remediation.manual.sh)" = c3c819f55fae3d2169abbc1ef5a4a94a9e6c94ce
+          bash -n scripts/proposals/prepare-sdk58-plist-remediation.manual.sh
+      - name: Retrieve exact original dependency proposal
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/artifacts/17465882968/zip' -o "$RUNNER_TEMP/plist-original.zip"
+          echo "68d32567d155c4d87a82112921af2894b3516b009e510f14728516de182c4bea  $RUNNER_TEMP/plist-original.zip" | sha256sum -c -
+      - name: Resolve and validate disposable dependency tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          env -i PATH="$PATH" HOME="$HOME" RUNNER_TEMP="$RUNNER_TEMP" CI=1 LC_ALL=C bash scripts/proposals/prepare-sdk58-plist-remediation.manual.sh MWD_ISOLATED_DEPENDENCY_REMEDIATION_AUTHORIZED "$RUNNER_TEMP/plist-original.zip" "$RUNNER_TEMP/plist-evidence"
+          grep -Fxq 'EXPERIMENT PASS: audit and basic compatibility only; full source/native build and APK validation still required' "$RUNNER_TEMP/plist-evidence/status.txt"
+          printf 'source=%s\nscript_blob=%s\nrun=%s\n' "$GITHUB_SHA" c3c819f55fae3d2169abbc1ef5a4a94a9e6c94ce "$GITHUB_RUN_ID" > "$RUNNER_TEMP/plist-evidence/provenance.txt"
+      - name: Retain experiment evidence regardless of outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-plist-experiment-NOT-APK-APPROVED
+          path: ${{ runner.temp }}/plist-evidence/
+          if-no-files-found: warn
+          retention-days: 7
