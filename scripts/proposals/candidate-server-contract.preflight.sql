@@ -9,7 +9,8 @@ BEGIN
   IF current_setting('server_version_num')::int/10000 <> 17
      OR current_database() <> 'mwd_candidate_contract_fixture'
      OR current_setting('mwd.disposable_fixture', true)
-        IS DISTINCT FROM 'candidate-contract-20261220' THEN
+        IS DISTINCT FROM 'candidate-contract-20261220'
+     OR inet_server_addr() IS NOT NULL THEN
     RAISE EXCEPTION 'DISPOSABLE_FIXTURE_REQUIRED';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated')
