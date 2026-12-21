@@ -42,10 +42,18 @@ output="$(realpath -m -- "$4")"
 case "$output/" in "$root/"*) echo 'Evidence must be outside repository' >&2; exit 64;; esac
 test ! -e "$output" && test ! -L "$output"
 mkdir -- "$output"
+# A missing or failed result must never be interpreted as acceptance.
+printf '%s\n' 'INCOMPLETE: synthetic gate has not passed.' > "$output/result.txt"
+trap 'rc=$?; if (( rc != 0 )); then printf "FAILED: synthetic gate exited %s\\n" "$rc" > "$output/result.txt"; fi' EXIT
 printf 'checkout=%s\njavascript_source=54e8bfe4953022024da5f2345dfd8714b3200aa4\nnode_image=%s\npostgres_image=%s\n' "$head" "$node_image" "$pg_image" > "$output/scope.txt"
 # Pipefail keeps a failed runner from being masked by tee; preserve diagnostics.
 bash scripts/proposals/run-candidate-60-isolated-manual.sh MWD_60_ISOLATED_TESTS_AUTHORIZED "$node_image" 2>&1 | tee "$output/javascript.log"
 grep -Fxq '# pass 60' "$output/javascript.log"
+grep -Fxq '# tests 60' "$output/javascript.log"
+grep -Fxq '# fail 0' "$output/javascript.log"
+grep -Fxq '# skipped 0' "$output/javascript.log"
+grep -Fxq '# cancelled 0' "$output/javascript.log"
+grep -Fxq '# todo 0' "$output/javascript.log"
 bash scripts/proposals/run-candidate-reconciliation-local.manual.sh MWD_RECONCILIATION_REHEARSAL_AUTHORIZED "$pg_image" 2>&1 | tee "$output/accounting.log"
 grep -Fxq 'Rehearsal: baseline, mismatch rejection, restoration and transfer replay completed. No real server or RPC tested.' "$output/accounting.log"
 test "$(git rev-parse HEAD)" = "$head"
