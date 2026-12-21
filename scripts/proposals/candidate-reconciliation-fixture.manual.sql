@@ -78,6 +78,6 @@ INSERT INTO mwd_pickup_private.demo_mwd_reservations VALUES
  transaction_timestamp()-interval '26 hours',transaction_timestamp()-interval '2 hours',transaction_timestamp()-interval '1 hour');
 COMMIT;
 -- Run the read-only candidate-reservation-reconciliation.manual.sql separately,
--- only after explicit authorization. Expected: all nine controls PASS.
+-- only after explicit authorization. Expected: all twelve controls PASS.
 -- This tests the query against illustrative rows, not transfer/reserve execution,
 -- ledger conservation, RLS across accounts, commissions, or server behavior.
