@@ -1,0 +1,40 @@
+name: Authorized candidate integrated 60 and accounting 20261221
+on:
+  push:
+    branches: [validation/candidate-integrated-60-accounting-20261221]
+    paths: ['.github/workflows/candidate-integrated-60-accounting-20261221.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3a03038e695189315ac5bd06d2b8015d41bb7048
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare official images before isolated execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull node:22-bookworm-slim
+          docker pull postgres:17-bookworm
+          docker image inspect --format '{{.Id}}' node:22-bookworm-slim > "$RUNNER_TEMP/node-image"
+          docker image inspect --format '{{.Id}}' postgres:17-bookworm > "$RUNNER_TEMP/postgres-image"
+      - name: Execute authorized integrated synthetic gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 3a03038e695189315ac5bd06d2b8015d41bb7048
+          test "$(git hash-object scripts/proposals/run-candidate-integrated-synthetic.manual.sh)" = dcba1f012465da9a9d90581a12045bf2c703225d
+          bash scripts/proposals/run-candidate-integrated-synthetic.manual.sh MWD_INTEGRATED_SYNTHETIC_VALIDATION_AUTHORIZED "$(cat "$RUNNER_TEMP/node-image")" "$(cat "$RUNNER_TEMP/postgres-image")" "$RUNNER_TEMP/mwd-integrated-evidence"
+      - name: Retain synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-integrated-synthetic-evidence
+          path: ${{ runner.temp }}/mwd-integrated-evidence/
+          if-no-files-found: warn
+          retention-days: 14
