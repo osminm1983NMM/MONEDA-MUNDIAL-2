@@ -1,0 +1,38 @@
+name: Candidate 56 isolated synthetic regressions 20261221
+on:
+  push:
+    branches: [validation/candidate-56-isolated-20261221]
+    paths: ['.github/workflows/candidate-56-isolated-20261221.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 87abb080f5f6f49adff1f91e3a6b68e3bc512b2c
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Prepare Node 22 image (before isolated execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull node:22-bookworm-slim
+          docker image inspect --format '{{.Id}}' node:22-bookworm-slim > "$RUNNER_TEMP/node-image-id"
+      - name: Verify source and run authorized 56 tests without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 87abb080f5f6f49adff1f91e3a6b68e3bc512b2c
+          test -z "$(git status --porcelain --untracked-files=all)"
+          bash scripts/proposals/run-candidate-56-isolated-manual.sh MWD_56_ISOLATED_TESTS_AUTHORIZED "$(cat "$RUNNER_TEMP/node-image-id")" | tee "$RUNNER_TEMP/mwd-56.tap"
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-56-synthetic-tap
+          path: ${{ runner.temp }}/mwd-56.tap
+          if-no-files-found: warn
+          retention-days: 14
