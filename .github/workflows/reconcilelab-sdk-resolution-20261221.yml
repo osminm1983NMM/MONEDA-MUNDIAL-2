@@ -1,0 +1,98 @@
+name: ReconcileLAB SDK compatibility resolution experiment 20261221
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['.github/workflows/reconcilelab-sdk-resolution-20261221.yml']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [sdk54-clean, sdk58-compatible]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 99544f75f5f33186ddeb20d37ca0f7575b8a8789
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve dependency proposal without executing package scripts
+        shell: bash
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 99544f75f5f33186ddeb20d37ca0f7575b8a8789
+          test "$(git hash-object package-lock.json)" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
+          out="$RUNNER_TEMP/proposal"
+          mkdir "$out"
+          printf '%s\n' 'UNAPPROVED: dependency resolution only; no APK or application changes' > "$out/status.txt"
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          cp package.json "$stage/"
+          cp package-lock.json "$stage/original-lock.json"
+          mkdir "$stage/home"
+          cd "$stage"
+          clean=(env -i "PATH=$PATH" "HOME=$stage/home" CI=1 LC_ALL=C)
+          if [[ "$CANDIDATE" == sdk58-compatible ]]; then
+            "${clean[@]}" npm pack expo@58.1.4 --ignore-scripts --registry=https://registry.npmjs.org --pack-destination "$stage" > "$out/expo-pack.txt"
+            tar -xOf expo-58.1.4.tgz package/bundledNativeModules.json > "$out/expo-compatible-versions.json"
+          fi
+          node - "$CANDIDATE" "$out" <<'NODE'
+          const fs=require('node:fs');
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+          const original=JSON.parse(fs.readFileSync('original-lock.json','utf8'));
+          const variant=process.argv[2],out=process.argv[3];
+          // Pin existing direct dependencies rather than introducing unrelated upgrades.
+          for(const k of Object.keys(p.dependencies)){
+            const v=original.packages['node_modules/'+k]?.version;
+            if(!v)throw Error('Missing original version '+k);
+            p.dependencies[k]=v;
+          }
+          if(variant==='sdk54-clean'){
+            p.overrides['cross-spawn']='7.1.1';
+            function update(o){for(const [k,v] of Object.entries(o)){if(k==='minimatch'&&v==='11.0.9')o[k]='11.0.10';else if(v&&typeof v==='object')update(v);}}
+            update(p.overrides);
+            // Do not replace legacy glob APIs with an incompatible major version.
+          }else if(variant==='sdk58-compatible'){
+            const supported=JSON.parse(fs.readFileSync(out+'/expo-compatible-versions.json','utf8'));
+            p.dependencies.expo='58.1.4';
+            for(const k of Object.keys(p.dependencies)){
+              if(k!=='expo'&&k!=='@supabase/supabase-js'&&typeof supported[k]==='string')p.dependencies[k]=supported[k];
+            }
+            for(const k of ['react','react-native','expo-secure-store','@react-native-async-storage/async-storage','react-native-safe-area-context']){
+              if(typeof supported[k]!=='string')throw Error('Missing Expo compatibility metadata: '+k);
+            }
+            // Old SDK-specific overrides must not be blindly carried into a new SDK.
+            p.overrides={'cross-spawn':'7.1.1'};
+          }else throw Error('Unknown candidate');
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
+          console.log(JSON.stringify(p,null,2));
+          NODE
+          cp package.json "$out/"
+          "${clean[@]}" npm install --package-lock-only --ignore-scripts --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org
+          cp package-lock.json "$out/"
+          rc=0
+          "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$out/audit.json" || rc=$?
+          node - "$out/audit.json" "$out/status.txt" "$rc" <<'NODE'
+          const fs=require('node:fs'),r=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const findings=Object.entries(r.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,nodes:v.nodes,via:(v.via||[]).map(x=>typeof x==='string'?x:{title:x.title,range:x.range,url:x.url})}));
+          console.log(JSON.stringify({error:r.error||null,counts:r.metadata?.vulnerabilities,findings},null,2));
+          const ok=process.argv[4]==='0'&&!r.error&&r.metadata?.vulnerabilities?.total===0&&findings.length===0;
+          fs.writeFileSync(process.argv[3],ok?'AUDIT CLEAR EXPERIMENT: native compatibility and build not validated\n':'BLOCKED: audit findings or failure\n');
+          if(!ok)process.exitCode=1;
+          NODE
+      - name: Retain proposal only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-${{ matrix.candidate }}-NOT-APPROVED
+          path: ${{ runner.temp }}/proposal/
+          if-no-files-found: warn
+          retention-days: 7
