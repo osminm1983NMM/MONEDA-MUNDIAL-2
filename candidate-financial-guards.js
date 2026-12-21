@@ -115,14 +115,14 @@ function validatePickupOrders(data) {
   const orders = [];
   for (const order of data) {
     if (!order || !validPickupId(order.orderId) || seen.has(order.orderId) ||
-        order.destinationCountry !== 'HN' || !Number.isSafeInteger(order.amountCents) ||
+        order.destinationCountry !== 'HN' || order.currency !== 'MWD' || !Number.isSafeInteger(order.amountCents) ||
         order.amountCents < 100 || order.amountCents > 100000 ||
         !['pending','cancelled','expired','simulated_collected'].includes(order.status) ||
         typeof order.createdAt !== 'string' || !Number.isFinite(Date.parse(order.createdAt)) ||
         typeof order.expiresAt !== 'string' || !Number.isFinite(Date.parse(order.expiresAt))) return null;
     seen.add(order.orderId);
     orders.push(Object.freeze({orderId:order.orderId,destinationCountry:order.destinationCountry,
-      amountCents:order.amountCents,status:order.status,createdAt:order.createdAt,expiresAt:order.expiresAt}));
+      amountCents:order.amountCents,currency:order.currency,status:order.status,createdAt:order.createdAt,expiresAt:order.expiresAt}));
   }
   return orders;
 }
