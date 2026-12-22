@@ -86,10 +86,10 @@ test('18 reject malformed fees, amount, asset, timestamp or ID', () => {
     assert.equal(g.validSwapQuote(q),false);
 });
 test('19 recover same conversion reference even if historical', () => {
-  assert.deepEqual(g.readPendingSwap(json({userId:actor,quote}),actor),quote);
+  assert.deepEqual(g.readPendingSwap(json({userId:actor,quote:boundQuote}),actor),boundQuote);
 });
 test('20 conversion recovery rejects cross-account or corrupt record', () => {
-  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote}),other));
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:boundQuote}),other));
   assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:null}),actor));
 });
 test('21 Honduras recovery retains exact original ID and cents', () => {
@@ -204,4 +204,79 @@ test('pickup list rejects missing currency', () => {
 });
 test('pickup list rejects incompatible or unverified currency', () => {
   for(const currency of ['USD','HNL','mwd',null,'']) assert.equal(g.validatePickupOrders([{...order,currency}]),null);
+});
+
+test('journal supports legacy and timestamped records without generating a new ID',()=>{
+  for(const value of [pending,{...pending,createdAt:now}])
+    assert.deepEqual(g.readPending(json(value),actor),value);
+});
+test('journal rejects unknown fields and malformed timestamps',()=>{
+  for(const value of [{...pending,extra:true},{...pending,createdAt:'invalid'},{...pending,createdAt:null}])
+    assert.throws(()=>g.readPending(json(value),actor));
+});
+test('journal rejects oversized input and missing account identity',()=>{
+  assert.throws(()=>g.readPending(json(pending)+' '.repeat(4097),actor));
+  assert.throws(()=>g.readPending(json({...pending,userId:''}),''));
+});
+test('zero UUID cannot authorize a journal replay or prove a processed transfer',()=>{
+  const zero='00000000-0000-0000-0000-000000000000';
+  assert.throws(()=>g.readPending(json({...pending,id:zero}),actor));
+  const result={mode:'sandbox_only',realPaymentsEnabled:false,requestId:pending.id,
+    status:'processed',amountCents:pending.cents,kind:pending.type,
+    recipientCode:pending.code,operationId:zero};
+  assert.equal(g.classifyOperationRecovery(pending,result,null),'invalid');
+});
+test('recovery classifier independently rejects invalid pending journals',()=>{
+  const result={mode:'sandbox_only',realPaymentsEnabled:false,requestId:pending.id,status:'unconfirmed'};
+  for(const value of [{...pending,cents:0},{...pending,userId:''},{...pending,extra:true}]){
+    const intent={requestId:value.id,type:value.type,cents:value.cents,code:value.code};
+    assert.equal(g.classifyOperationRecovery(value,result,intent),'invalid');
+  }
+});
+
+test('pickup journal accepts legacy and timestamped records with original ID', () => {
+  for (const value of [pickup,{...pickup,createdAt:now}])
+    assert.deepEqual(g.readPendingPickup(json(value),actor),value);
+});
+test('pickup journal rejects unknown fields and invalid optional timestamps', () => {
+  for (const value of [{...pickup,extra:true},{...pickup,createdAt:'invalid'},
+    {...pickup,createdAt:null},{...pickup,createdAt:123}])
+    assert.throws(()=>g.readPendingPickup(json(value),actor));
+});
+test('pickup journal rejects oversized input, missing identity and zero reference', () => {
+  assert.throws(()=>g.readPendingPickup(json(pickup)+' '.repeat(4097),actor));
+  assert.throws(()=>g.readPendingPickup(json({...pickup,userId:''}),''));
+  assert.throws(()=>g.readPendingPickup(json({...pickup,id:'00000000-0000-0000-0000-000000000000'}),actor));
+  assert.throws(()=>g.readPendingPickup({},actor));
+});
+ 
+test('conversion journal rejects incomplete quotes and unexpected fields', () => {
+  for (const value of [{userId:actor,quote},{userId:actor,quote:boundQuote,extra:true},
+    {userId:actor,quote:{...boundQuote,extra:true}}])
+    assert.throws(()=>g.readPendingSwap(json(value),actor));
+});
+test('conversion journal rejects invalid direction and input amount', () => {
+  for (const patch of [{fromAsset:'STABLE'},{fromAsset:'USD'},{amountInMicro:999999},
+    {amountInMicro:10000000001},{amountInMicro:'2000000'},{amountInMicro:1.5}])
+    assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:{...boundQuote,...patch}}),actor));
+});
+test('conversion journal rejects oversized input and empty actor', () => {
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:boundQuote})+' '.repeat(4097),actor));
+  assert.throws(()=>g.readPendingSwap(json({userId:'',quote:boundQuote}),''));
+  assert.throws(()=>g.readPendingSwap({},actor));
+});
+test('zero quote ID is not a valid conversion reference', () => {
+  const zeroQuote={...boundQuote,quoteId:'00000000-0000-0000-0000-000000000000'};
+  assert.equal(g.validSwapQuote(zeroQuote),false);
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:zeroQuote}),actor));
+  assert.equal(g.classifyConversionRecovery(zeroQuote,{...reconciliation,quoteId:zeroQuote.quoteId}),'invalid');
+});
+
+test('history cannot be attributed to an absent or blank account identity', () => {
+  for (const missing of [undefined,null,'','   ',0]) {
+    assert.equal(g.validAccountHistory([],missing),false);
+    assert.equal(g.validAccountHistory([{...op,source_user_id:missing}],missing),false);
+    assert.equal(g.validAccountHistory([{...op,destination_user_id:missing}],missing),false);
+  }
+  assert.equal(g.validAccountHistory([],actor),true);
 });
