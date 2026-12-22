@@ -94,8 +94,7 @@ function validSwapWallet(data) {
 }
 
 function validSwapQuote(q) {
-  return !!q && typeof q.quoteId === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q.quoteId) &&
+  return !!q && validPickupId(q.quoteId) &&
     ['COIN', 'STABLE'].includes(q.toAsset) &&
     Number.isSafeInteger(q.amountOutMicro) && q.amountOutMicro > 0 &&
     Number.isSafeInteger(q.feeOutMicro) && q.feeOutMicro >= 0 &&
@@ -105,8 +104,19 @@ function validSwapQuote(q) {
 
 function readPendingSwap(raw, actor) {
   if (raw === null) return null;
+  if (typeof raw !== 'string' || raw.length > 4096 ||
+      typeof actor !== 'string' || !actor) throw new Error('Referencia inválida.');
   const p = JSON.parse(raw);
-  if (!p || p.userId !== actor || !validSwapQuote(p.quote)) throw new Error('Referencia inválida.');
+  const exactKeys = (value, keys) => !!value && typeof value === 'object' &&
+    !Array.isArray(value) && Object.keys(value).length === keys.length &&
+    keys.every(k => Object.prototype.hasOwnProperty.call(value,k));
+  const quoteKeys = ['quoteId','fromAsset','toAsset','amountInMicro','amountOutMicro','feeOutMicro','expiresAt'];
+  if (!exactKeys(p,['userId','quote']) || p.userId !== actor ||
+      !exactKeys(p.quote,quoteKeys) || !validSwapQuote(p.quote) ||
+      !['COIN','STABLE'].includes(p.quote.fromAsset) || p.quote.fromAsset === p.quote.toAsset ||
+      !Number.isSafeInteger(p.quote.amountInMicro) || p.quote.amountInMicro < 1000000 ||
+      p.quote.amountInMicro > 10000000000) throw new Error('Referencia inválida.');
+  // Even an expired quote must be reconciled with the server; never discard it here.
   return p.quote;
 }
 
