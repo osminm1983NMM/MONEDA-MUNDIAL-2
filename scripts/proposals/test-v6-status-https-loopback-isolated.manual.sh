@@ -47,6 +47,7 @@ node <<'NODE'
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const https=require('node:https');
+const {checkServerIdentity}=require('node:tls');
 const {randomBytes}=require('node:crypto');
 const {createOrderStatusService}=require('./financial-sandbox/order-status-service.cjs');
 const {createOrderStatusClient}=require('./financial-sandbox/order-status-client.cjs');
@@ -85,7 +86,8 @@ let base;
 function wire(url,opts={},ca=cert){
  assert.equal(url,base+route,'Only the ephemeral loopback endpoint is permitted');
  return new Promise((resolve,reject)=>{
-  const req=https.request(url,{method:opts.method||'POST',headers:opts.headers,ca,rejectUnauthorized:true,minVersion:'TLSv1.2',signal:opts.signal,agent:false,timeout:3000},res=>{
+  // Verify the certificate against the fixed URL IP, not the intentionally malformed HTTP Host header.
+  const req=https.request(url,{method:opts.method||'POST',headers:opts.headers,ca,rejectUnauthorized:true,checkServerIdentity:(_name,peer)=>checkServerIdentity(new URL(url).hostname,peer),minVersion:'TLSv1.2',signal:opts.signal,agent:false,timeout:3000},res=>{
    const chunks=[];let size=0;
    res.on('data',c=>{size+=c.length;if(size>8192){res.destroy(Error('RESPONSE_TOO_LARGE'));return;}chunks.push(c);});
    res.on('error',reject);
