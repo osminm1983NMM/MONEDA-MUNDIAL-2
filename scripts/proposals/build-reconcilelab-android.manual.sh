@@ -4,8 +4,8 @@
 # Does not publish, install, or invoke EAS; dependency downloads require network.
 set -euo pipefail
 umask 077
-if [[ $# != 3 || "$1" != MWD_ANDROID_BUILD_AUTHORIZED ]]; then
-  echo 'Usage: script MWD_ANDROID_BUILD_AUTHORIZED reviewed_revision new_output_directory' >&2
+if [[ $# != 5 || "$1" != MWD_ANDROID_BUILD_AUTHORIZED ]]; then
+  echo 'Usage: script MWD_ANDROID_BUILD_AUTHORIZED reviewed_revision new_output_directory evidence_directory independently_approved_manifest_sha256' >&2
   exit 64
 fi
 revision="$2"
@@ -29,7 +29,60 @@ case "$output/" in "$root/"*) echo 'Output must be outside repository' >&2; exit
 test ! -e "$output" && test ! -L "$output"
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
-mkdir "$stage/source" "$stage/home"
+mkdir "$stage/source" "$stage/home" "$stage/evidence"
+# The manifest digest must come from an independently reviewed, trusted validation
+# run. A locally computed digest alone is not approval or authentication.
+evidence="$(realpath -e -- "$4")"
+approved_manifest="$5"
+[[ "$approved_manifest" =~ ^[0-9a-f]{64}$ ]]
+case "$evidence/" in "$root/"*) echo 'Evidence must be outside repository' >&2; exit 64;; esac
+test -d "$evidence"
+# Read a private snapshot of only the fixed evidence files, not arbitrary manifest paths.
+python3 -I - "$evidence" "$stage/evidence" "$approved_manifest" "$revision" <<'PY'
+import hashlib, os, re, stat, sys
+from pathlib import Path
+source, target = map(Path, sys.argv[1:3])
+approved, revision = sys.argv[3:5]
+def require(ok, why):
+    if not ok:
+        raise SystemExit('REJECT EVIDENCE: '+why)
+names = ('scope.txt', 'javascript.log', 'accounting.log', 'result.txt')
+def snapshot(name, limit):
+    fd = os.open(source/name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as f:
+        require(stat.S_ISREG(os.fstat(f.fileno()).st_mode), 'not a regular file: '+name)
+        data = f.read(limit+1)
+    require(len(data)<=limit, 'oversized '+name)
+    (target/name).write_bytes(data)
+    return data
+manifest = snapshot('SHA256SUMS', 4096)
+require(hashlib.sha256(manifest).hexdigest()==approved, 'manifest differs from independently approved digest')
+entries = {}
+for line in manifest.decode('ascii').splitlines():
+    m = re.fullmatch(r'([0-9a-f]{64})  ([a-zA-Z.]+)', line)
+    require(m is not None, 'invalid manifest entry')
+    digest, name = m.groups()
+    require(name in names and name not in entries, 'unexpected or repeated manifest entry')
+    entries[name] = digest
+require(set(entries)==set(names), 'manifest missing required files')
+contents = {}
+for name in names:
+    data = snapshot(name, 16*1024*1024)
+    require(hashlib.sha256(data).hexdigest()==entries[name], 'hash mismatch: '+name)
+    contents[name] = data.decode('utf-8')
+scope = contents['scope.txt'].splitlines()
+require(len(scope)==4 and scope[0]=='checkout='+revision, 'evidence is not for exact build revision')
+require(scope[1]=='javascript_source=54e8bfe4953022024da5f2345dfd8714b3200aa4', 'unexpected reviewed JavaScript source')
+require(re.fullmatch(r'node_image=sha256:[0-9a-f]{64}', scope[2]) is not None, 'missing Node image identity')
+require(re.fullmatch(r'postgres_image=sha256:[0-9a-f]{64}', scope[3]) is not None, 'missing PostgreSQL image identity')
+require(scope[2].split('=',1)[1]!=scope[3].split('=',1)[1], 'identical image IDs')
+require(contents['result.txt'].splitlines()==['PASS: combined synthetic gate only. Hosted functionality, APK build and emulator acceptance remain unverified.'], 'integrated gate did not pass')
+js = contents['javascript.log'].splitlines()
+for marker in ('# tests 60', '# pass 60', '# fail 0', '# skipped 0', '# cancelled 0', '# todo 0'):
+    require(js.count(marker)==1, 'missing or ambiguous summary: '+marker)
+require('Rehearsal: baseline, mismatch rejection, restoration and transfer replay completed. No real server or RPC tested.' in contents['accounting.log'].splitlines(), 'missing accounting completion')
+print('PASS: reviewed evidence integrity and exact revision binding; not hosted or APK acceptance.')
+PY
 # Only reviewed build inputs; no git metadata, CI files, project credentials or SQL.
 git archive "$revision" App.js PartnerRegistryScreen.js auth-storage.js candidate-financial-guards.js candidate-receipt-reader.js app.json package.json package-lock.json | tar -xf - -C "$stage/source"
 cd "$stage/source"
@@ -57,6 +110,8 @@ test -f "$apk" && test -s "$apk" && test ! -L "$apk"
 mkdir -- "$output"
 cp -- "$apk" "$output/candidate-INTERNAL-NOT-VALIDATED.apk"
 cp -- "$stage/audit.json" "$stage/java-version" "$output/"
+cp -R -- "$stage/evidence" "$output/synthetic-evidence"
+printf '%s\n' "$approved_manifest" > "$output/approved-evidence-manifest.sha256"
 printf '%s\n' "$revision" > "$output/revision.txt"
 printf '%s\n' "$lock_before" > "$output/dependency-lock.sha256"
 (cd "$output" && sha256sum candidate-INTERNAL-NOT-VALIDATED.apk > SHA256SUMS)
