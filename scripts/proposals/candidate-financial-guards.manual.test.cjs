@@ -86,10 +86,10 @@ test('18 reject malformed fees, amount, asset, timestamp or ID', () => {
     assert.equal(g.validSwapQuote(q),false);
 });
 test('19 recover same conversion reference even if historical', () => {
-  assert.deepEqual(g.readPendingSwap(json({userId:actor,quote}),actor),quote);
+  assert.deepEqual(g.readPendingSwap(json({userId:actor,quote:boundQuote}),actor),boundQuote);
 });
 test('20 conversion recovery rejects cross-account or corrupt record', () => {
-  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote}),other));
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:boundQuote}),other));
   assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:null}),actor));
 });
 test('21 Honduras recovery retains exact original ID and cents', () => {
@@ -248,4 +248,26 @@ test('pickup journal rejects oversized input, missing identity and zero referenc
   assert.throws(()=>g.readPendingPickup(json({...pickup,userId:''}),''));
   assert.throws(()=>g.readPendingPickup(json({...pickup,id:'00000000-0000-0000-0000-000000000000'}),actor));
   assert.throws(()=>g.readPendingPickup({},actor));
+});
+ 
+test('conversion journal rejects incomplete quotes and unexpected fields', () => {
+  for (const value of [{userId:actor,quote},{userId:actor,quote:boundQuote,extra:true},
+    {userId:actor,quote:{...boundQuote,extra:true}}])
+    assert.throws(()=>g.readPendingSwap(json(value),actor));
+});
+test('conversion journal rejects invalid direction and input amount', () => {
+  for (const patch of [{fromAsset:'STABLE'},{fromAsset:'USD'},{amountInMicro:999999},
+    {amountInMicro:10000000001},{amountInMicro:'2000000'},{amountInMicro:1.5}])
+    assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:{...boundQuote,...patch}}),actor));
+});
+test('conversion journal rejects oversized input and empty actor', () => {
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:boundQuote})+' '.repeat(4097),actor));
+  assert.throws(()=>g.readPendingSwap(json({userId:'',quote:boundQuote}),''));
+  assert.throws(()=>g.readPendingSwap({},actor));
+});
+test('zero quote ID is not a valid conversion reference', () => {
+  const zeroQuote={...boundQuote,quoteId:'00000000-0000-0000-0000-000000000000'};
+  assert.equal(g.validSwapQuote(zeroQuote),false);
+  assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:zeroQuote}),actor));
+  assert.equal(g.classifyConversionRecovery(zeroQuote,{...reconciliation,quoteId:zeroQuote.quoteId}),'invalid');
 });
