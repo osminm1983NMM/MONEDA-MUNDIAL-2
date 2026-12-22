@@ -5,6 +5,14 @@
 const {isIP}=require('node:net');
 const {maxRequestBytes,maxResponseBytes,decodeRequest,decodeResponse}=require('../../financial-sandbox/identity-financial-wire-contract.draft.cjs');
 const route='/v1/sandbox/identity/financial/read';
+// This draft deliberately supports only canonical RFC1918 IPv4 endpoints.
+// IP checks complement, but cannot replace, VM/network isolation and TLS.
+function privateLabIPv4(value){
+  if(typeof value!=='string'||isIP(value)!==4)return false;
+  const [a,b,c,d]=value.split('.').map(Number);
+  if([a,b,c,d].join('.')!==value)return false;
+  return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168);
+}
 function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
   localAddress,allowedPeers,wireServer,resolveFixtureToken,isOpen,bodyTimeoutMs=3000,maxActive=4}={}){
   let host;
@@ -17,9 +25,10 @@ function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
       host=u.hostname;
   }catch{}
   if(environment!=='synthetic'||enabled!==true||!host||
-    isIP(localAddress)===0||['0.0.0.0','::'].includes(localAddress)||
+    !privateLabIPv4(localAddress)||
     !Array.isArray(allowedPeers)||allowedPeers.length<1||allowedPeers.length>8||
-    !allowedPeers.every(p=>typeof p==='string'&&isIP(p)!==0&&!['0.0.0.0','::'].includes(p))||
+    !allowedPeers.every(p=>privateLabIPv4(p)&&p!==localAddress)||
+    new Set(allowedPeers).size!==allowedPeers.length||
     typeof wireServer?.dispatch!=='function'||typeof resolveFixtureToken!=='function'||typeof isOpen!=='function'||
     !Number.isSafeInteger(bodyTimeoutMs)||bodyTimeoutMs<1||bodyTimeoutMs>5000||
     !Number.isSafeInteger(maxActive)||maxActive<1||maxActive>8)throw Error('LAB_GATEWAY_DISABLED');
@@ -35,6 +44,7 @@ function createRestrictedLabGateway({environment,enabled=false,approvedOrigin,
   }
   function handler(req,res){
     if(!open()){reply(res,503);return;}
+    if(req.aborted||req.destroyed||res.destroyed||res.writableEnded)return;
     // Never trust a forwarding header as the network identity.
     const socket=req.socket;
     if(socket?.encrypted!==true||!['TLSv1.2','TLSv1.3'].includes(socket.getProtocol?.())||
