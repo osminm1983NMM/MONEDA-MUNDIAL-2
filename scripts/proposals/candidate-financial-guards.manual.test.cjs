@@ -205,3 +205,31 @@ test('pickup list rejects missing currency', () => {
 test('pickup list rejects incompatible or unverified currency', () => {
   for(const currency of ['USD','HNL','mwd',null,'']) assert.equal(g.validatePickupOrders([{...order,currency}]),null);
 });
+
+test('journal supports legacy and timestamped records without generating a new ID',()=>{
+  for(const value of [pending,{...pending,createdAt:now}])
+    assert.deepEqual(g.readPending(json(value),actor),value);
+});
+test('journal rejects unknown fields and malformed timestamps',()=>{
+  for(const value of [{...pending,extra:true},{...pending,createdAt:'invalid'},{...pending,createdAt:null}])
+    assert.throws(()=>g.readPending(json(value),actor));
+});
+test('journal rejects oversized input and missing account identity',()=>{
+  assert.throws(()=>g.readPending(json(pending)+' '.repeat(4097),actor));
+  assert.throws(()=>g.readPending(json({...pending,userId:''}),''));
+});
+test('zero UUID cannot authorize a journal replay or prove a processed transfer',()=>{
+  const zero='00000000-0000-0000-0000-000000000000';
+  assert.throws(()=>g.readPending(json({...pending,id:zero}),actor));
+  const result={mode:'sandbox_only',realPaymentsEnabled:false,requestId:pending.id,
+    status:'processed',amountCents:pending.cents,kind:pending.type,
+    recipientCode:pending.code,operationId:zero};
+  assert.equal(g.classifyOperationRecovery(pending,result,null),'invalid');
+});
+test('recovery classifier independently rejects invalid pending journals',()=>{
+  const result={mode:'sandbox_only',realPaymentsEnabled:false,requestId:pending.id,status:'unconfirmed'};
+  for(const value of [{...pending,cents:0},{...pending,userId:''},{...pending,extra:true}]){
+    const intent={requestId:value.id,type:value.type,cents:value.cents,code:value.code};
+    assert.equal(g.classifyOperationRecovery(value,result,intent),'invalid');
+  }
+});
