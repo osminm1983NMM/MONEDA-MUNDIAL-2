@@ -35,7 +35,8 @@ function availableWalletCents(wallet) {
   return wallet.balance_cents - wallet.reserved_cents;
 }
 function validAccountHistory(rows, actor) {
-  if (!Array.isArray(rows) || rows.length > 50) return false;
+  // An absent identity must never match an absent participant in a ledger row.
+  if (typeof actor !== 'string' || !actor.trim() || !Array.isArray(rows) || rows.length > 50) return false;
   const seen = new Set();
   for (const op of rows) {
     if (!op || typeof op.id !== 'string' || !op.id || seen.has(op.id) ||
