@@ -32,10 +32,10 @@ while read -r sha file; do
   git cat-file blob "$sha" > "$stage/source/$file"
   test "$(git hash-object "$stage/source/$file")" = "$sha"
 done <<'MANIFEST'
-dba93c44cb47ba7b07fe8f5aeb368580e34fa51d scripts/proposals/android-evidence-gate.manual.test.py
+19f68389e207aae3a5387615d873446ebcc5ebde scripts/proposals/android-evidence-gate.manual.test.py
 3c48459c6d62a15c75d879f86c7ec24f567f462d scripts/tests/test-reconcilelab-delivery-integrity.py
 5b1fa753dd90f0e95d2e0002242c84eee346589c scripts/proposals/offline-ui-review.manual.test.py
-12ddd38b58179afb56926e406c40d5c4f48c9c99 scripts/proposals/build-reconcilelab-android.manual.sh
+edb19f46db96bfb454a6e50cf350a97128239589 scripts/proposals/build-reconcilelab-android.manual.sh
 de6df84cd5459a626b3961a6e3d20cdcf5a78f58 scripts/proposals/verify-reconcilelab-delivery.py
 800a956390d8e8a370a770e4b7bdee49f8744d80 scripts/proposals/review-reconcilelab-offline-ui.py
 MANIFEST
