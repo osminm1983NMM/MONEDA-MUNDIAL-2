@@ -13,14 +13,14 @@ La candidata independiente tiene App.js blob d812dbf5cda15534be034ce7501f1e4eab0
 7. Registrar resultado y pendientes. No publicar APK ni afirmar aceptación de funcionalidades financieras.
 
 ## Entrega de evidencia entre bloques (revisión estática)
-La puerta nueva `scripts/proposals/build-from-full-evidence.manual.sh` enlaza la prevalidación completa (53 métodos Python, 60 pruebas JavaScript y ensayo contable aislado) con la compilación interna existente. Estos números describen la cobertura prevista, no resultados ejecutados.
+La puerta nueva `scripts/proposals/build-from-full-evidence.manual.sh` enlaza la prevalidación completa (53 métodos Python, 73 pruebas JavaScript y ensayo contable aislado) con la compilación interna existente. Estos números describen la cobertura prevista, no resultados ejecutados.
 
 - Congelar el SHA final antes de generar evidencia; cualquier commit posterior exige revisar y generar evidencia para la nueva revisión exacta. No reutilizar aprobaciones de otro SHA.
 - Con autorización específica, ejecutar `run-full-synthetic-preflight.manual.sh` con imágenes locales confiables y conservar el directorio completo fuera del repositorio. Aprobar independientemente el SHA-256 del manifiesto superior `SHA256SUMS`; no confundir un digest calculado localmente con evidencia de procedencia.
 - Con autorización de compilación, invocar `build-from-full-evidence.manual.sh MWD_FULL_EVIDENCE_ANDROID_BUILD_AUTHORIZED <revision> <salida-nueva> <evidencia-completa> <digest-superior-aprobado>`. El puente verifica ambos submanifiestos y entrega al compilador una copia privada del bloque financiero.
 - El paquete interno conserva el submanifiesto financiero, no toda la evidencia Android. Retener por separado el directorio completo aprobado, el registro de compilación, ambos digests y la revisión. El verificador de entrega recibe el digest **financiero**, no el digest superior.
 - La integridad interna del paquete no autentica por sí sola el binario. Antes de inspección y emulador, obtener por un canal independiente los digests del APK y del certificado del firmante, junto con la procedencia de la compilación y la lista de permisos revisada. No aprobar a partir de los valores contenidos únicamente en el propio paquete.
-- La rama de recuperación de operaciones puede revisarse en paralelo, pero no debe fusionarse automáticamente: requiere evaluar compatibilidad y actualizar los blobs fijados de las puertas antes de congelar una revisión que la incluya.
+- Los dos archivos de recuperación se integraron en la candidata y se sincronizaron los controles de evidencia para 73 pruebas JavaScript y 53 métodos Python. La revisión de código no constituye ejecución de pruebas. Antes de congelar el SHA final, verificar todas las referencias fijadas y obtener autorización específica.
 
 ## Matriz de aceptación futura conectada (no ejecutable con la candidata actual)
 ID | Escenario sintético | Resultado esperado
