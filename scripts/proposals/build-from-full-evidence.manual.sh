@@ -19,8 +19,8 @@ test -z "$(git status --porcelain --untracked-files=all)"
 git merge-base --is-ancestor aaa529cc63f7b90bb031eaa2d7b2f9346e4b8b7a "$revision"
 builder=scripts/proposals/build-reconcilelab-android.manual.sh
 test ! -L "$builder" && test -f "$builder"
-test "$(git hash-object "$builder")" = 12ddd38b58179afb56926e406c40d5c4f48c9c99
-test "$(git rev-parse "$revision:$builder")" = 12ddd38b58179afb56926e406c40d5c4f48c9c99
+test "$(git hash-object "$builder")" = edb19f46db96bfb454a6e50cf350a97128239589
+test "$(git rev-parse "$revision:$builder")" = edb19f46db96bfb454a6e50cf350a97128239589
 evidence="$(realpath -e -- "$4")"
 output="$(realpath -m -- "$3")"
 case "$evidence/" in "$root/"*) exit 64;; esac
@@ -102,8 +102,8 @@ for value,key in zip(scope[1:3],('node_image','postgres_image')):
     require(re.fullmatch(key+r'=sha256:[0-9a-f]{64}',value) is not None,'invalid image identity')
 require(scope[1].split('=',1)[1]!=scope[2].split('=',1)[1],'identical images')
 require(lines('android/scope.txt')==['checkout='+revision,'scope=synthetic_android_parsers_only'],'wrong Android scope')
-require(lines('financial/scope.txt')==['checkout='+revision,'javascript_source=54e8bfe4953022024da5f2345dfd8714b3200aa4',*scope[1:3]],'wrong financial scope')
-require(lines('result.txt')==['PASS: combined synthetic preflight only (53 Python methods, 60 JavaScript tests and isolated accounting rehearsal). No APK, connected server or real-money acceptance.'],'full gate did not pass')
+require(lines('financial/scope.txt')==['checkout='+revision,'javascript_source=79e82a34b0b1a446bf05af1e57e39f2933674f4a',*scope[1:3]],'wrong financial scope')
+require(lines('result.txt')==['PASS: combined synthetic preflight only (53 Python methods, 73 JavaScript tests and isolated accounting rehearsal). No APK, connected server or real-money acceptance.'],'full gate did not pass')
 require(lines('android/result.txt')==['PASS: 53 synthetic parser regression methods only. No APK, build, emulator, financial service or hosted validation.'],'Android gate did not pass')
 require(lines('financial/result.txt')==['PASS: combined synthetic gate only. Hosted functionality, APK build and emulator acceptance remain unverified.'],'financial gate did not pass')
 for name,count in (('evidence-parser.log',18),('package-parser.log',23),('offline-ui-parser.log',12)):
