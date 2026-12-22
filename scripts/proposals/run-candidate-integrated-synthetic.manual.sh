@@ -23,9 +23,9 @@ while read -r sha file; do
   test "$(git hash-object "$file")" = "$sha"
 done <<'MANIFEST'
 d812dbf5cda15534be034ce7501f1e4eab0fdc52 App.js
-9a5b5a28f08989aeafb282665f8d41d452c4e858 candidate-financial-guards.js
+fc311951064c2335a117a5c86e985296f3e3568b candidate-financial-guards.js
 a687d02f8bf83ffc47d50645d31b8f0db3c6084b candidate-receipt-reader.js
-ba75e0bc5affad1a88ae6946bd23cf1ae126c4ac scripts/proposals/candidate-financial-guards.manual.test.cjs
+32ab25433b8c9b505653a4bfb840eab8e4384a1c scripts/proposals/candidate-financial-guards.manual.test.cjs
 874d469370a3408ef6b6d743af81c12fb2efdfff scripts/proposals/candidate-receipt-reader.manual.test.cjs
 688508f163bc8bd4b7f69f351996ea5fe5da62c9 scripts/proposals/candidate-account-refresh.manual.test.cjs
 f7b3237424a13eeb115d8def780a73d4a338bc19 scripts/proposals/candidate-operation-recovery.manual.test.cjs
@@ -33,7 +33,7 @@ c700402611b8a0d69a50e5eafc110cbbb3eb6767 scripts/proposals/candidate-reconciliat
 e12e08575a3d1902d08d658956e6f5ed2fa651c6 scripts/proposals/candidate-reservation-reconciliation.manual.sql
 596ebe8286c70978b7be01d2df015028e9e68211 scripts/proposals/candidate-transfer-recovery-replay.manual.sql
 f88f41b329d9a314cfbb1060af9e32c1bd258fdf scripts/proposals/candidate-duplicate-request.manual.sql
-95eecbfab93866e52a651d1e698a935f942d559f scripts/proposals/run-candidate-60-isolated-manual.sh
+15b3249bb1a8e19534de1762b8869376010e8924 scripts/proposals/run-candidate-73-isolated-manual.sh
 7828a8cf814ef343ebd1b6a3a5aaca1872d81b28 scripts/proposals/run-candidate-reconciliation-local.manual.sh
 MANIFEST
 test "$(docker image inspect --format '{{.Id}}' "$node_image")" = "$node_image"
@@ -45,11 +45,11 @@ mkdir -- "$output"
 # A missing or failed result must never be interpreted as acceptance.
 printf '%s\n' 'INCOMPLETE: synthetic gate has not passed.' > "$output/result.txt"
 trap 'rc=$?; if (( rc != 0 )); then printf "FAILED: synthetic gate exited %s\\n" "$rc" > "$output/result.txt"; fi' EXIT
-printf 'checkout=%s\njavascript_source=54e8bfe4953022024da5f2345dfd8714b3200aa4\nnode_image=%s\npostgres_image=%s\n' "$head" "$node_image" "$pg_image" > "$output/scope.txt"
+printf 'checkout=%s\njavascript_source=79e82a34b0b1a446bf05af1e57e39f2933674f4a\nnode_image=%s\npostgres_image=%s\n' "$head" "$node_image" "$pg_image" > "$output/scope.txt"
 # Pipefail keeps a failed runner from being masked by tee; preserve diagnostics.
-bash scripts/proposals/run-candidate-60-isolated-manual.sh MWD_60_ISOLATED_TESTS_AUTHORIZED "$node_image" 2>&1 | tee "$output/javascript.log"
-grep -Fxq '# pass 60' "$output/javascript.log"
-grep -Fxq '# tests 60' "$output/javascript.log"
+bash scripts/proposals/run-candidate-73-isolated-manual.sh MWD_73_CANDIDATE_ISOLATED_TESTS_AUTHORIZED "$node_image" 2>&1 | tee "$output/javascript.log"
+grep -Fxq '# pass 73' "$output/javascript.log"
+grep -Fxq '# tests 73' "$output/javascript.log"
 grep -Fxq '# fail 0' "$output/javascript.log"
 grep -Fxq '# skipped 0' "$output/javascript.log"
 grep -Fxq '# cancelled 0' "$output/javascript.log"
