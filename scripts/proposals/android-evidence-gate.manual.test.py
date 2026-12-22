@@ -122,6 +122,18 @@ class EvidenceGate(unittest.TestCase):
         self.replace('javascript.log', SUMMARY+'# pass 60\n')
         self.check(reason='missing or ambiguous summary')
 
+    def test_contradictory_failure_counter(self):
+        self.replace('javascript.log', SUMMARY+'# fail 1\n')
+        self.check(reason='missing or ambiguous summary')
+
+    def test_contradictory_pass_counter(self):
+        self.replace('javascript.log', SUMMARY+'# pass 59\n')
+        self.check(reason='missing or ambiguous summary')
+
+    def test_malformed_counter(self):
+        self.replace('javascript.log', SUMMARY+'  #  skipped unknown\n')
+        self.check(reason='missing or ambiguous summary')
+
     def test_missing_accounting_completion(self):
         self.replace('accounting.log', 'incomplete\n')
         self.check(reason='missing accounting completion')
