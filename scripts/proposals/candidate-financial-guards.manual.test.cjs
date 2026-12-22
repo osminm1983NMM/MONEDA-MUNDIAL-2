@@ -233,3 +233,19 @@ test('recovery classifier independently rejects invalid pending journals',()=>{
     assert.equal(g.classifyOperationRecovery(value,result,intent),'invalid');
   }
 });
+
+test('pickup journal accepts legacy and timestamped records with original ID', () => {
+  for (const value of [pickup,{...pickup,createdAt:now}])
+    assert.deepEqual(g.readPendingPickup(json(value),actor),value);
+});
+test('pickup journal rejects unknown fields and invalid optional timestamps', () => {
+  for (const value of [{...pickup,extra:true},{...pickup,createdAt:'invalid'},
+    {...pickup,createdAt:null},{...pickup,createdAt:123}])
+    assert.throws(()=>g.readPendingPickup(json(value),actor));
+});
+test('pickup journal rejects oversized input, missing identity and zero reference', () => {
+  assert.throws(()=>g.readPendingPickup(json(pickup)+' '.repeat(4097),actor));
+  assert.throws(()=>g.readPendingPickup(json({...pickup,userId:''}),''));
+  assert.throws(()=>g.readPendingPickup(json({...pickup,id:'00000000-0000-0000-0000-000000000000'}),actor));
+  assert.throws(()=>g.readPendingPickup({},actor));
+});
