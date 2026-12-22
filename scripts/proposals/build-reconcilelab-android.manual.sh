@@ -78,8 +78,11 @@ require(re.fullmatch(r'postgres_image=sha256:[0-9a-f]{64}', scope[3]) is not Non
 require(scope[2].split('=',1)[1]!=scope[3].split('=',1)[1], 'identical image IDs')
 require(contents['result.txt'].splitlines()==['PASS: combined synthetic gate only. Hosted functionality, APK build and emulator acceptance remain unverified.'], 'integrated gate did not pass')
 js = contents['javascript.log'].splitlines()
-for marker in ('# tests 60', '# pass 60', '# fail 0', '# skipped 0', '# cancelled 0', '# todo 0'):
-    require(js.count(marker)==1, 'missing or ambiguous summary: '+marker)
+for label, expected in (('tests', 60), ('pass', 60), ('fail', 0), ('skipped', 0), ('cancelled', 0), ('todo', 0)):
+    marker = f'# {label} {expected}'
+    # Reject contradictory or malformed counters as well as repeated exact lines.
+    candidates = [line for line in js if re.match(r'^\s*#\s*'+label+r'\b', line)]
+    require(candidates == [marker], 'missing or ambiguous summary: '+marker)
 require('Rehearsal: baseline, mismatch rejection, restoration and transfer replay completed. No real server or RPC tested.' in contents['accounting.log'].splitlines(), 'missing accounting completion')
 print('PASS: reviewed evidence integrity and exact revision binding; not hosted or APK acceptance.')
 PY
