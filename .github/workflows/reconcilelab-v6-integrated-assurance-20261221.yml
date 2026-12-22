@@ -1,0 +1,85 @@
+name: ReconcileLAB V6 integrated financial, accounting and catalogue assurance
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['docs/authorizations/v6-integrated-assurance-20261221.txt']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-v6-integrated-assurance
+  cancel-in-progress: false
+jobs:
+  synthetic-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3a03038e695189315ac5bd06d2b8015d41bb7048
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify explicit authorization and source equivalence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/validation/reconcilelab-android-20261221
+          git show "$GITHUB_SHA:docs/authorizations/v6-integrated-assurance-20261221.txt" | cmp - <(printf '%s\n' MWD_V6_INTEGRATED_ASSURANCE_AUTHORIZED 99544f75f5f33186ddeb20d37ca0f7575b8a8789 ed962cdc14e60f58dfbab63256cd42a6394243580737a73921cd6421f9708358 16e7acfaaa31d46f974f311cb6432ba2084a8cf4)
+          test "$(git rev-parse HEAD)" = 3a03038e695189315ac5bd06d2b8015d41bb7048
+          test "$(git hash-object scripts/proposals/run-candidate-integrated-synthetic.manual.sh)" = dcba1f012465da9a9d90581a12045bf2c703225d
+          while read -r expected file; do
+            test "$(git rev-parse 99544f75f5f33186ddeb20d37ca0f7575b8a8789:"$file")" = "$expected"
+            test "$(git rev-parse 54e8bfe4953022024da5f2345dfd8714b3200aa4:"$file")" = "$expected"
+            test "$(git hash-object "$file")" = "$expected"
+            printf 'MATCH %s %s\n' "$expected" "$file"
+          done <<'MANIFEST'
+          d812dbf5cda15534be034ce7501f1e4eab0fdc52 App.js
+          9a5b5a28f08989aeafb282665f8d41d452c4e858 candidate-financial-guards.js
+          a687d02f8bf83ffc47d50645d31b8f0db3c6084b candidate-receipt-reader.js
+          ba75e0bc5affad1a88ae6946bd23cf1ae126c4ac scripts/proposals/candidate-financial-guards.manual.test.cjs
+          874d469370a3408ef6b6d743af81c12fb2efdfff scripts/proposals/candidate-receipt-reader.manual.test.cjs
+          688508f163bc8bd4b7f69f351996ea5fe5da62c9 scripts/proposals/candidate-account-refresh.manual.test.cjs
+          f7b3237424a13eeb115d8def780a73d4a338bc19 scripts/proposals/candidate-operation-recovery.manual.test.cjs
+          MANIFEST
+      - name: Prepare official images before offline execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull node:22-bookworm-slim
+          docker pull postgres:17-bookworm
+          docker image inspect --format '{{.Id}}' node:22-bookworm-slim > "$RUNNER_TEMP/node-image"
+          docker image inspect --format '{{.Id}}' postgres:17-bookworm > "$RUNNER_TEMP/postgres-image"
+      - name: Execute 60 JavaScript tests and disposable PostgreSQL controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/proposals/run-candidate-integrated-synthetic.manual.sh MWD_INTEGRATED_SYNTHETIC_VALIDATION_AUTHORIZED "$(cat "$RUNNER_TEMP/node-image")" "$(cat "$RUNNER_TEMP/postgres-image")" "$RUNNER_TEMP/mwd-v6-regression"
+          dir="$RUNNER_TEMP/mwd-v6-regression"
+          for expected in '# tests 60' '# pass 60' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0'; do
+            grep -Fxq "$expected" "$dir/javascript.log"
+          done
+          (cd "$dir" && sha256sum -c SHA256SUMS)
+          printf 'apk_source=%s\napk_sha256=%s\nscope=synthetic_source_equivalence_not_apk_execution\nworkflow_run=%s\n' 99544f75f5f33186ddeb20d37ca0f7575b8a8789 ed962cdc14e60f58dfbab63256cd42a6394243580737a73921cd6421f9708358 "$GITHUB_RUN_ID" > "$dir/v6-linkage.txt"
+          (cd "$dir" && sha256sum v6-linkage.txt >> SHA256SUMS)
+      - name: Execute 18 catalogue assertions against a separate disposable cluster
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mwd-v6-regression"
+          helper="$RUNNER_TEMP/test-v6-catalogue-isolated.manual.sh"
+          git show 16e7acfaaa31d46f974f311cb6432ba2084a8cf4:scripts/proposals/test-v6-catalogue-isolated.manual.sh > "$helper"
+          test "$(git hash-object "$helper")" = 6541dc6ca937c1bd5cae4bb289f65bd4be857449
+          test "$(git rev-parse 0016d1ede6e8d4c77d30709160864376527637a1:scripts/proposals/v6-connected-catalogue-readonly.manual.sql)" = 5dd8261a9a0325aebf5a371813b93a73666984b3
+          bash -n "$helper"
+          bash "$helper" MWD_V6_CATALOGUE_FIXTURE_AUTHORIZED "$(cat "$RUNNER_TEMP/postgres-image")" 2>&1 | tee "$dir/catalogue.log"
+          test "$(grep -c '^PASS:' "$dir/catalogue.log")" = 19
+          grep -Fxq 'PASS: 18 synthetic catalogue assertions. No financial RPC invoked; no hosted server checked.' "$dir/catalogue.log"
+          printf '%s\n' 'PASS: integrated synthetic assurance only; 60 JavaScript tests, historical accounting control set rerun, 18 catalogue assertions; no connected backend or APK execution.' > "$dir/integrated-result.txt"
+          (cd "$dir" && sha256sum catalogue.log integrated-result.txt >> SHA256SUMS && sha256sum -c SHA256SUMS)
+      - name: Retain synthetic evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-v6-integrated-assurance-evidence
+          path: ${{ runner.temp }}/mwd-v6-regression/
+          if-no-files-found: warn
+          retention-days: 14
