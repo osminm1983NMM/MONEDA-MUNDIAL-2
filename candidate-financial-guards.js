@@ -35,7 +35,8 @@ function availableWalletCents(wallet) {
   return wallet.balance_cents - wallet.reserved_cents;
 }
 function validAccountHistory(rows, actor) {
-  if (!Array.isArray(rows) || rows.length > 50) return false;
+  // An absent identity must never match an absent participant in a ledger row.
+  if (typeof actor !== 'string' || !actor.trim() || !Array.isArray(rows) || rows.length > 50) return false;
   const seen = new Set();
   for (const op of rows) {
     if (!op || typeof op.id !== 'string' || !op.id || seen.has(op.id) ||
@@ -59,16 +60,32 @@ function amountToCents(value) {
 }
 
 
+// Only a bounded, account-bound journal may authorize recovery.
+// Older journals without createdAt remain compatible; no new request ID is created.
+function validPendingOperation(p, actor) {
+  if (typeof actor !== 'string' || !actor || !p || typeof p !== 'object' ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(p))) return false;
+  const required = ['userId','id','type','cents','code'];
+  const allowed = new Set([...required,'createdAt']);
+  const keys = Reflect.ownKeys(p);
+  if (keys.some(k => !allowed.has(k)) || !required.every(k => Object.hasOwn(p,k))) return false;
+  for (const k of keys) {
+    const d = Object.getOwnPropertyDescriptor(p,k);
+    if (!d || !d.enumerable || !Object.hasOwn(d,'value')) return false;
+  }
+  return p.userId === actor && validPickupId(p.id) &&
+    ['transfer','contribution'].includes(p.type) &&
+    Number.isSafeInteger(p.cents) && p.cents >= 1 && p.cents <= LIMIT_CENTS &&
+    (p.type === 'transfer' ? typeof p.code === 'string' && /^MWD-[A-F0-9]{16}$/.test(p.code) : p.code === '') &&
+    (!Object.hasOwn(p,'createdAt') ||
+      (typeof p.createdAt === 'string' && Number.isFinite(Date.parse(p.createdAt))));
+}
+
 function readPending(raw, actor) {
   if (raw === null) return null;
+  if (typeof raw !== 'string' || raw.length > 4096) throw new Error('Referencia local no válida.');
   const p = JSON.parse(raw);
-  if (!p || p.userId !== actor || typeof p.id !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id) ||
-      !['transfer', 'contribution'].includes(p.type) ||
-      !Number.isSafeInteger(p.cents) || p.cents < 1 || p.cents > LIMIT_CENTS ||
-      (p.type === 'transfer' ? typeof p.code !== 'string' || !/^MWD-[A-F0-9]{16}$/.test(p.code) : p.code !== '')) {
-    throw new Error('Referencia local no válida.');
-  }
+  if (!validPendingOperation(p, actor)) throw new Error('Referencia local no válida.');
   return p;
 }
 
@@ -78,8 +95,7 @@ function validSwapWallet(data) {
 }
 
 function validSwapQuote(q) {
-  return !!q && typeof q.quoteId === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q.quoteId) &&
+  return !!q && validPickupId(q.quoteId) &&
     ['COIN', 'STABLE'].includes(q.toAsset) &&
     Number.isSafeInteger(q.amountOutMicro) && q.amountOutMicro > 0 &&
     Number.isSafeInteger(q.feeOutMicro) && q.feeOutMicro >= 0 &&
@@ -89,22 +105,43 @@ function validSwapQuote(q) {
 
 function readPendingSwap(raw, actor) {
   if (raw === null) return null;
+  if (typeof raw !== 'string' || raw.length > 4096 ||
+      typeof actor !== 'string' || !actor) throw new Error('Referencia inválida.');
   const p = JSON.parse(raw);
-  if (!p || p.userId !== actor || !validSwapQuote(p.quote)) throw new Error('Referencia inválida.');
+  const exactKeys = (value, keys) => !!value && typeof value === 'object' &&
+    !Array.isArray(value) && Object.keys(value).length === keys.length &&
+    keys.every(k => Object.prototype.hasOwnProperty.call(value,k));
+  const quoteKeys = ['quoteId','fromAsset','toAsset','amountInMicro','amountOutMicro','feeOutMicro','expiresAt'];
+  if (!exactKeys(p,['userId','quote']) || p.userId !== actor ||
+      !exactKeys(p.quote,quoteKeys) || !validSwapQuote(p.quote) ||
+      !['COIN','STABLE'].includes(p.quote.fromAsset) || p.quote.fromAsset === p.quote.toAsset ||
+      !Number.isSafeInteger(p.quote.amountInMicro) || p.quote.amountInMicro < 1000000 ||
+      p.quote.amountInMicro > 10000000000) throw new Error('Referencia inválida.');
+  // Even an expired quote must be reconciled with the server; never discard it here.
   return p.quote;
 }
 
 
 function validPickupId(v) {
-  return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  return typeof v === 'string' && v !== '00000000-0000-0000-0000-000000000000' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
 function readPendingPickup(raw, actor) {
   if (raw === null) return null;
+  if (typeof raw !== 'string' || raw.length > 4096 ||
+      typeof actor !== 'string' || !actor) throw new Error('Referencia inválida.');
   const p = JSON.parse(raw);
-  if (!p || p.userId !== actor || p.destinationCountry !== 'HN' ||
+  const required = ['userId','id','cents','destinationCountry'];
+  const allowed = new Set([...required,'createdAt']);
+  if (!p || typeof p !== 'object' || Array.isArray(p) ||
+      Object.keys(p).some(k => !allowed.has(k)) ||
+      !required.every(k => Object.prototype.hasOwnProperty.call(p,k)) ||
+      p.userId !== actor || p.destinationCountry !== 'HN' ||
       !validPickupId(p.id) || !Number.isSafeInteger(p.cents) ||
-      p.cents < 100 || p.cents > 100000) throw new Error('Referencia inválida.');
+      p.cents < 100 || p.cents > 100000 ||
+      (Object.prototype.hasOwnProperty.call(p,'createdAt') &&
+        (typeof p.createdAt !== 'string' || !Number.isFinite(Date.parse(p.createdAt)))))
+    throw new Error('Referencia inválida.');
   return p;
 }
 
@@ -131,7 +168,7 @@ function validatePickupOrders(data) {
 
 /* A status response is not proof of a different operation with similar data. */
 function classifyOperationRecovery(pending, result, intent) {
-  if (!pending || !result || result.mode !== 'sandbox_only' || result.realPaymentsEnabled !== false || result.requestId !== pending.id) return 'invalid';
+  if (!pending || !validPendingOperation(pending, pending.userId) || !result || result.mode !== 'sandbox_only' || result.realPaymentsEnabled !== false || result.requestId !== pending.id) return 'invalid';
   if (result.status === 'processed') {
     const cents = result.amountCents;
     const matchingAmount = Number.isSafeInteger(cents) ? cents === pending.cents :
