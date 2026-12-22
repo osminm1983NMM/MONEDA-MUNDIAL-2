@@ -27,8 +27,8 @@ while read -r sha file; do
   test "$(git rev-parse "$revision:$file")" = "$sha"
   test "$(git hash-object "$file")" = "$sha"
 done <<'MANIFEST'
-b68901061b40d8491de91a1606cf2ac38a2e07b7 scripts/proposals/run-android-53-synthetic.manual.sh
-c05add66ef600f8d82376a0cdb97d5abf1db5c9a scripts/proposals/run-candidate-integrated-synthetic.manual.sh
+83b700e7c467120d23be46b1aa77381928c08eee scripts/proposals/run-android-53-synthetic.manual.sh
+edd03a9f246e6cac67d49fabd85fd29d16bdf46b scripts/proposals/run-candidate-integrated-synthetic.manual.sh
 MANIFEST
 output="$(realpath -m -- "$5")"
 case "$output/" in "$root/"*) echo 'Evidence must be outside repository' >&2; exit 64;; esac
@@ -56,7 +56,7 @@ test "$(head -n 1 "$output/android/scope.txt")" = "checkout=$revision"
 test "$(head -n 1 "$output/financial/scope.txt")" = "checkout=$revision"
 test "$(cat "$output/android/result.txt")" = 'PASS: 53 synthetic parser regression methods only. No APK, build, emulator, financial service or hosted validation.'
 test "$(cat "$output/financial/result.txt")" = 'PASS: combined synthetic gate only. Hosted functionality, APK build and emulator acceptance remain unverified.'
-printf '%s\n' 'PASS: combined synthetic preflight only (53 Python methods, 60 JavaScript tests and isolated accounting rehearsal). No APK, connected server or real-money acceptance.' > "$output/result.txt"
+printf '%s\n' 'PASS: combined synthetic preflight only (53 Python methods, 73 JavaScript tests and isolated accounting rehearsal). No APK, connected server or real-money acceptance.' > "$output/result.txt"
 (cd "$output" && sha256sum scope.txt android/SHA256SUMS financial/SHA256SUMS result.txt > SHA256SUMS)
 cat "$output/result.txt"
 echo 'Independent evidence review required. The existing build gate accepts the financial subdirectory manifest, not this top-level manifest.'
