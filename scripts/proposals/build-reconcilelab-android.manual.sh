@@ -28,7 +28,12 @@ output="$(realpath -m -- "$3")"
 case "$output/" in "$root/"*) echo 'Output must be outside repository' >&2; exit 64;; esac
 test ! -e "$output" && test ! -L "$output"
 stage="$(mktemp -d)"
-trap 'rm -rf -- "$stage"' EXIT
+delivery_stage=''
+cleanup() {
+  rm -rf -- "$stage"
+  if [[ -n "$delivery_stage" ]]; then rm -rf -- "$delivery_stage"; fi
+}
+trap cleanup EXIT
 mkdir "$stage/source" "$stage/home" "$stage/evidence"
 # The manifest digest must come from an independently reviewed, trusted validation
 # run. A locally computed digest alone is not approval or authentication.
@@ -123,10 +128,12 @@ check_reviewed_inputs
 "${clean[@]}" java -version 2>"$stage/java-version"
 grep -Eq 'version "17([.]|")' "$stage/java-version"
 "${clean[@]}" npm ci --no-audit --no-fund --engine-strict
+check_reviewed_inputs
 "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --json > "$stage/audit.json"
 node -e 'const a=require(process.argv[1]);if(a.error||a.metadata?.vulnerabilities?.total!==0)process.exit(1)' "$stage/audit.json"
 "${clean[@]}" ./node_modules/.bin/expo install --check
 "${clean[@]}" ./node_modules/.bin/expo export --platform android --output-dir "$stage/bundle"
+check_reviewed_inputs
 "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
 check_reviewed_inputs
 (cd android && "${clean[@]}" ./gradlew :app:assembleRelease --no-daemon)
@@ -134,12 +141,28 @@ check_reviewed_inputs
 test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "$lock_before"
 apk=android/app/build/outputs/apk/release/app-release.apk
 test -f "$apk" && test -s "$apk" && test ! -L "$apk"
-mkdir -- "$output"
-cp -- "$apk" "$output/candidate-INTERNAL-NOT-VALIDATED.apk"
-cp -- "$stage/audit.json" "$stage/java-version" "$stage/javascript-toolchain.txt" "$stage/source-inputs.sha256" "$stage/reviewed-package.json" "$output/"
-cp -R -- "$stage/evidence" "$output/synthetic-evidence"
-printf '%s\n' "$approved_manifest" > "$output/approved-evidence-manifest.sha256"
-printf '%s\n' "$revision" > "$output/revision.txt"
-printf '%s\n' "$lock_before" > "$output/dependency-lock.sha256"
-(cd "$output" && sha256sum candidate-INTERNAL-NOT-VALIDATED.apk > SHA256SUMS)
+# Prepare the complete internal package on the destination filesystem, then
+# rename only after all fixed evidence files and checksums are written.
+# A failed copy must not leave a seemingly complete final output directory.
+delivery_stage="$(mktemp -d -- "${output}.partial.XXXXXXXX")"
+cp -- "$apk" "$delivery_stage/candidate-INTERNAL-NOT-VALIDATED.apk"
+cp -- "$stage/audit.json" "$stage/java-version" "$stage/javascript-toolchain.txt" "$stage/source-inputs.sha256" "$stage/reviewed-package.json" "$delivery_stage/"
+cp -R -- "$stage/evidence" "$delivery_stage/synthetic-evidence"
+printf '%s\n' "$approved_manifest" > "$delivery_stage/approved-evidence-manifest.sha256"
+printf '%s\n' "$revision" > "$delivery_stage/revision.txt"
+printf '%s\n' "$lock_before" > "$delivery_stage/dependency-lock.sha256"
+printf '%s\n' 'INTERNAL ONLY: binary inspection and emulator acceptance pending.' > "$delivery_stage/STATUS.txt"
+(
+  cd "$delivery_stage"
+  sha256sum candidate-INTERNAL-NOT-VALIDATED.apk > SHA256SUMS
+  sha256sum candidate-INTERNAL-NOT-VALIDATED.apk SHA256SUMS audit.json java-version \
+    javascript-toolchain.txt source-inputs.sha256 reviewed-package.json \
+    approved-evidence-manifest.sha256 revision.txt dependency-lock.sha256 STATUS.txt \
+    synthetic-evidence/{SHA256SUMS,scope.txt,javascript.log,accounting.log,result.txt} > PACKAGE-SHA256SUMS
+  sha256sum --check --strict PACKAGE-SHA256SUMS
+)
+# Never overwrite an existing final directory, including one created concurrently.
+mv -T --no-clobber -- "$delivery_stage" "$output"
+test ! -e "$delivery_stage" && test ! -L "$delivery_stage"
+delivery_stage=''
 echo 'Internal build only. Do not distribute: signer, manifest and emulator acceptance are pending.'
