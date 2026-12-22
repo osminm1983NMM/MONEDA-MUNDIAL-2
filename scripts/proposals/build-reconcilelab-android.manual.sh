@@ -22,7 +22,7 @@ test "$(git rev-parse "$revision:package-lock.json")" = 1d56d406edaeeceb1d948d39
 test "$(git rev-parse "$revision:package.json")" = 94970755e6e13ac9e7ed965e7f1543dbc7e17019
 test "$(git rev-parse "$revision:PartnerRegistryScreen.js")" = c5fb5bc30550b835a9fb87bc2afdb3e49342687a
 test "$(git rev-parse "$revision:auth-storage.js")" = 56c08654c79860615322084e3f6e64af11684263
-test "$(git rev-parse "$revision:candidate-financial-guards.js")" = 9a5b5a28f08989aeafb282665f8d41d452c4e858
+test "$(git rev-parse "$revision:candidate-financial-guards.js")" = fc311951064c2335a117a5c86e985296f3e3568b
 test "$(git rev-parse "$revision:candidate-receipt-reader.js")" = a687d02f8bf83ffc47d50645d31b8f0db3c6084b
 output="$(realpath -m -- "$3")"
 case "$output/" in "$root/"*) echo 'Output must be outside repository' >&2; exit 64;; esac
@@ -77,13 +77,13 @@ for name in names:
     contents[name] = data.decode('utf-8')
 scope = contents['scope.txt'].splitlines()
 require(len(scope)==4 and scope[0]=='checkout='+revision, 'evidence is not for exact build revision')
-require(scope[1]=='javascript_source=54e8bfe4953022024da5f2345dfd8714b3200aa4', 'unexpected reviewed JavaScript source')
+require(scope[1]=='javascript_source=79e82a34b0b1a446bf05af1e57e39f2933674f4a', 'unexpected reviewed JavaScript source')
 require(re.fullmatch(r'node_image=sha256:[0-9a-f]{64}', scope[2]) is not None, 'missing Node image identity')
 require(re.fullmatch(r'postgres_image=sha256:[0-9a-f]{64}', scope[3]) is not None, 'missing PostgreSQL image identity')
 require(scope[2].split('=',1)[1]!=scope[3].split('=',1)[1], 'identical image IDs')
 require(contents['result.txt'].splitlines()==['PASS: combined synthetic gate only. Hosted functionality, APK build and emulator acceptance remain unverified.'], 'integrated gate did not pass')
 js = contents['javascript.log'].splitlines()
-for label, expected in (('tests', 60), ('pass', 60), ('fail', 0), ('skipped', 0), ('cancelled', 0), ('todo', 0)):
+for label, expected in (('tests', 73), ('pass', 73), ('fail', 0), ('skipped', 0), ('cancelled', 0), ('todo', 0)):
     marker = f'# {label} {expected}'
     # Reject contradictory or malformed counters as well as repeated exact lines.
     candidates = [line for line in js if re.match(r'^\s*#\s*'+label+r'\b', line)]
