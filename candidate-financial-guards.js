@@ -117,10 +117,20 @@ function validPickupId(v) {
 
 function readPendingPickup(raw, actor) {
   if (raw === null) return null;
+  if (typeof raw !== 'string' || raw.length > 4096 ||
+      typeof actor !== 'string' || !actor) throw new Error('Referencia inválida.');
   const p = JSON.parse(raw);
-  if (!p || p.userId !== actor || p.destinationCountry !== 'HN' ||
+  const required = ['userId','id','cents','destinationCountry'];
+  const allowed = new Set([...required,'createdAt']);
+  if (!p || typeof p !== 'object' || Array.isArray(p) ||
+      Object.keys(p).some(k => !allowed.has(k)) ||
+      !required.every(k => Object.prototype.hasOwnProperty.call(p,k)) ||
+      p.userId !== actor || p.destinationCountry !== 'HN' ||
       !validPickupId(p.id) || !Number.isSafeInteger(p.cents) ||
-      p.cents < 100 || p.cents > 100000) throw new Error('Referencia inválida.');
+      p.cents < 100 || p.cents > 100000 ||
+      (Object.prototype.hasOwnProperty.call(p,'createdAt') &&
+        (typeof p.createdAt !== 'string' || !Number.isFinite(Date.parse(p.createdAt)))))
+    throw new Error('Referencia inválida.');
   return p;
 }
 
