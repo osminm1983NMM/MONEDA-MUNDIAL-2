@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -81,6 +82,38 @@ def snapshot_apk(package, destination, expected):
         destination.chmod(0o400)
     finally:
         os.close(directory)
+
+
+def verify_native_abis(apk):
+    """Require actual 64-bit native libraries for ARM devices and x86 emulators.
+    This checks ZIP paths and ELF identity only, not full runtime compatibility.
+    """
+    required = {"arm64-v8a": 183, "x86_64": 62}
+    found = set()
+    names = set()
+    with zipfile.ZipFile(apk) as archive:
+        for entry in archive.infolist():
+            match = re.fullmatch(r"lib/(arm64-v8a|x86_64)/([^/]+\.so)", entry.filename)
+            if not match:
+                continue
+            abi = match.group(1)
+            require(entry.filename not in names, "duplicate native library path")
+            names.add(entry.filename)
+            require(not entry.is_dir() and entry.file_size >= 64,
+                    "invalid native library size: " + abi)
+            mode = entry.external_attr >> 16
+            require(stat.S_IFMT(mode) in (0, stat.S_IFREG),
+                    "native library is not a regular file")
+            with archive.open(entry) as library:
+                header = library.read(64)
+            require(len(header) == 64 and header[:7] == b"\x7fELF\x02\x01\x01",
+                    "expected ELF64 little-endian library: " + abi)
+            require(int.from_bytes(header[16:18], "little") == 3
+                    and int.from_bytes(header[18:20], "little") == required[abi],
+                    "native library ELF type or machine mismatch: " + abi)
+            found.add(abi)
+    require(found == set(required), "missing required native ABI: " +
+            ", ".join(sorted(set(required) - found)))
 
 
 def verify_signature(output, certificate):
@@ -173,15 +206,17 @@ def main():
                                   "-Werr", str(apk)], env, tmp), certificate)
             verify_manifest(run([analyzer, "manifest", "print", str(apk)], env, tmp),
                             permissions)
+            verify_native_abis(apk)
             with apk.open("rb") as inspected:
                 require(hashlib.file_digest(inspected, "sha256").hexdigest() == apk_hash,
                         "inspection snapshot changed")
         print("PASS: internal APK binary inspection only.")
         print("APK SHA-256:", apk_hash)
         print("Application ID:", PACKAGE)
+        print("Required native ABI headers: arm64-v8a, x86_64")
         print("Signing certificate SHA-256:", certificate)
         print("PENDING: same-binary offline emulator acceptance and separate release approval.")
-    except (OSError, ValueError, ET.ParseError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, ET.ParseError, subprocess.SubprocessError, zipfile.BadZipFile, RuntimeError) as exc:
         parser.exit(1, "REJECT APK: " + str(exc) + "\n")
 
 
