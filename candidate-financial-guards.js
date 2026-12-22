@@ -59,16 +59,32 @@ function amountToCents(value) {
 }
 
 
+// Only a bounded, account-bound journal may authorize recovery.
+// Older journals without createdAt remain compatible; no new request ID is created.
+function validPendingOperation(p, actor) {
+  if (typeof actor !== 'string' || !actor || !p || typeof p !== 'object' ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(p))) return false;
+  const required = ['userId','id','type','cents','code'];
+  const allowed = new Set([...required,'createdAt']);
+  const keys = Reflect.ownKeys(p);
+  if (keys.some(k => !allowed.has(k)) || !required.every(k => Object.hasOwn(p,k))) return false;
+  for (const k of keys) {
+    const d = Object.getOwnPropertyDescriptor(p,k);
+    if (!d || !d.enumerable || !Object.hasOwn(d,'value')) return false;
+  }
+  return p.userId === actor && validPickupId(p.id) &&
+    ['transfer','contribution'].includes(p.type) &&
+    Number.isSafeInteger(p.cents) && p.cents >= 1 && p.cents <= LIMIT_CENTS &&
+    (p.type === 'transfer' ? typeof p.code === 'string' && /^MWD-[A-F0-9]{16}$/.test(p.code) : p.code === '') &&
+    (!Object.hasOwn(p,'createdAt') ||
+      (typeof p.createdAt === 'string' && Number.isFinite(Date.parse(p.createdAt))));
+}
+
 function readPending(raw, actor) {
   if (raw === null) return null;
+  if (typeof raw !== 'string' || raw.length > 4096) throw new Error('Referencia local no válida.');
   const p = JSON.parse(raw);
-  if (!p || p.userId !== actor || typeof p.id !== 'string' ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id) ||
-      !['transfer', 'contribution'].includes(p.type) ||
-      !Number.isSafeInteger(p.cents) || p.cents < 1 || p.cents > LIMIT_CENTS ||
-      (p.type === 'transfer' ? typeof p.code !== 'string' || !/^MWD-[A-F0-9]{16}$/.test(p.code) : p.code !== '')) {
-    throw new Error('Referencia local no válida.');
-  }
+  if (!validPendingOperation(p, actor)) throw new Error('Referencia local no válida.');
   return p;
 }
 
@@ -96,7 +112,7 @@ function readPendingSwap(raw, actor) {
 
 
 function validPickupId(v) {
-  return typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  return typeof v === 'string' && v !== '00000000-0000-0000-0000-000000000000' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 }
 
 function readPendingPickup(raw, actor) {
@@ -131,7 +147,7 @@ function validatePickupOrders(data) {
 
 /* A status response is not proof of a different operation with similar data. */
 function classifyOperationRecovery(pending, result, intent) {
-  if (!pending || !result || result.mode !== 'sandbox_only' || result.realPaymentsEnabled !== false || result.requestId !== pending.id) return 'invalid';
+  if (!pending || !validPendingOperation(pending, pending.userId) || !result || result.mode !== 'sandbox_only' || result.realPaymentsEnabled !== false || result.requestId !== pending.id) return 'invalid';
   if (result.status === 'processed') {
     const cents = result.amountCents;
     const matchingAmount = Number.isSafeInteger(cents) ? cents === pending.cents :
