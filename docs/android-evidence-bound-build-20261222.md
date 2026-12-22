@@ -16,3 +16,10 @@ Cambio de preparación: 1ff747140e636732128f5c3dd4618467a15dea22. No se ejecutar
 - Nueva evidencia integrada de la revisión exacta: la corrida del 21/12 no acredita este commit.
 - Compilación, revisión binaria y emulador no realizados. La evidencia sintética no acredita servidor conectado, permisos RLS, concurrencia real ni pagos.
 - No modificar Supabase, saldos, main ni aplicación física. No habilitar red ni transferencias reales.
+
+## Revisión de entradas durante compilación — 22/12
+- En la revisión 25f0556e4e047e34acbb68be0674dea596ffa67c se añade un manifiesto SHA-256 de los archivos JavaScript revisados, configuración Expo y lock; se comprueba antes de instalar dependencias, después de prebuild y después de Gradle.
+- Se conserva package.json original y se rechazan cambios en identidad, punto de entrada, declaraciones de dependencias y overrides. Los scripts generados por Expo pueden variar.
+- El expediente interno incluye versiones Node/npm/Java, manifiesto de entradas, lock y package.json original, además de la evidencia sintética aprobada.
+- Es una protección contra cambios inesperados durante la construcción, no una frontera de seguridad contra herramientas comprometidas.
+- No se ejecutaron compilación, pruebas ni instalación en esta revisión. Las 18 comprobaciones preparadas en android-evidence-gate.manual.test.py y la evidencia integrada de la revisión definitiva siguen pendientes. No habilitar pagos ni red.
