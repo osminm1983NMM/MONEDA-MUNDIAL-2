@@ -1,0 +1,62 @@
+name: V6 concurrent conversion and post-lock expiry rehearsal (explicit authorization)
+on:
+  push:
+    branches: [validation/reconcilelab-android-20261221]
+    paths: ['docs/authorizations/v6-concurrent-conversion-fixture-20261221.txt']
+permissions:
+  contents: read
+concurrency:
+  group: v6-concurrent-conversion-fixture
+  cancel-in-progress: false
+jobs:
+  rpc-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5ef941391086816472e06019f483cf7af25ad8a8
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and pinned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/validation/reconcilelab-android-20261221
+          git show "$GITHUB_SHA:docs/authorizations/v6-concurrent-conversion-fixture-20261221.txt" | cmp - <(printf '%s\n' MWD_V6_CONVERSION_CONCURRENCY_AUTHORIZED 5ef941391086816472e06019f483cf7af25ad8a8 936851c9de52fc63434ec2e481cd539717e7c49c)
+          test "$(git rev-parse HEAD)" = 5ef941391086816472e06019f483cf7af25ad8a8
+          test "$(git hash-object scripts/proposals/test-v6-concurrent-conversion-isolated.manual.sh)" = 0e46a3ac748298c7fb638c2079346bea093b527a
+          git cat-file -e 936851c9de52fc63434ec2e481cd539717e7c49c^{commit}
+          while read -r sha file; do
+            test "$(git rev-parse "936851c9de52fc63434ec2e481cd539717e7c49c:$file")" = "$sha"
+          done <<'MANIFEST'
+          ff07c195262d816e874252f0035acd131bda0f97 scripts/proposals/demo-reservation-session-guard.sql
+          b64643eb112f209b39f571b217fef374b989c4ee scripts/proposals/demo-financial-live-session-guard.sql
+          12d3e7cb4aef33c6de43d8271dbfe639ba6fdbfb scripts/proposals/demo-conversion-final-expiry-rehearsal.sql
+          MANIFEST
+          bash -n scripts/proposals/test-v6-concurrent-conversion-isolated.manual.sh
+      - name: Prepare PostgreSQL image before network isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/conversion-concurrency-evidence"
+          docker pull postgres:17-bookworm
+          docker image inspect --format '{{.Id}}' postgres:17-bookworm > "$RUNNER_TEMP/conversion-concurrency-evidence/image.txt"
+      - name: Run 10 concurrent conversion assertions in disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/conversion-concurrency-evidence"
+          bash scripts/proposals/test-v6-concurrent-conversion-isolated.manual.sh MWD_V6_CONVERSION_CONCURRENCY_AUTHORIZED "$(cat "$dir/image.txt")" 2>&1 | tee "$dir/rpc.log"
+          test "$(grep -c '^PASS:' "$dir/rpc.log")" = 10
+          grep -Fxq 'SUMMARY: 10 concurrent conversion assertions; synthetic accounts only.' "$dir/rpc.log"
+          printf '%s\n' 'scope=concurrent conversion, replay and post-lock quote expiry in disposable PostgreSQL; synthetic claims; no hosted database' 'source=936851c9de52fc63434ec2e481cd539717e7c49c' 'runner=5ef941391086816472e06019f483cf7af25ad8a8' > "$dir/scope.txt"
+          (cd "$dir" && sha256sum image.txt rpc.log scope.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - name: Retain isolated evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v6-concurrent-conversion-evidence
+          path: ${{ runner.temp }}/conversion-concurrency-evidence/
+          if-no-files-found: warn
+          retention-days: 14
