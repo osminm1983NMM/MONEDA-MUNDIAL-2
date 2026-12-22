@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Manual, offline APK binary acceptance preflight, never a release approval.
 
-Use a disposable VM with independently trusted SDK tools and no credentials.
+Use Python 3.11+ in a disposable offline VM with independently trusted SDK tools
+and no credentials.
 Expected APK and certificate digests must come from a trusted build review;
 copying hashes from the candidate package itself is not approval.
 No signing, installation, emulator, network, SQL, or publishing.
@@ -140,6 +141,7 @@ def main():
     parser.add_argument("--allow-permission", action="append", default=[])
     args = parser.parse_args()
     try:
+        require(sys.version_info >= (3, 11), "Python 3.11 or later required")
         apk_hash = sha(args.approved_apk_sha256)
         certificate = sha(args.approved_certificate_sha256)
         sha(args.approved_evidence_sha256)
@@ -161,8 +163,10 @@ def main():
             env = {"PATH": str(java_home / "bin") + os.pathsep + os.defpath,
                    "JAVA_HOME": str(java_home), "HOME": str(home), "LC_ALL": "C",
                    "ANDROID_USER_HOME": str(home / ".android")}
-            run([sys.executable, "-I", "-B", str(DELIVERY_VERIFIER), str(package),
-                 args.reviewed_revision, args.approved_evidence_sha256], env, tmp)
+            delivery = run([sys.executable, "-I", "-B", str(DELIVERY_VERIFIER), str(package),
+                            args.reviewed_revision, args.approved_evidence_sha256], env, tmp)
+            reported = re.findall(r"^APK SHA-256: ([0-9a-f]{64})$", delivery, re.MULTILINE)
+            require(reported == [apk_hash], "package APK digest differs from approved binary")
             apk = Path(tmp) / "candidate.apk"
             snapshot_apk(package, apk, apk_hash)
             verify_signature(run([signer, "verify", "--verbose", "--print-certs",
