@@ -271,3 +271,12 @@ test('zero quote ID is not a valid conversion reference', () => {
   assert.throws(()=>g.readPendingSwap(json({userId:actor,quote:zeroQuote}),actor));
   assert.equal(g.classifyConversionRecovery(zeroQuote,{...reconciliation,quoteId:zeroQuote.quoteId}),'invalid');
 });
+
+test('history cannot be attributed to an absent or blank account identity', () => {
+  for (const missing of [undefined,null,'','   ',0]) {
+    assert.equal(g.validAccountHistory([],missing),false);
+    assert.equal(g.validAccountHistory([{...op,source_user_id:missing}],missing),false);
+    assert.equal(g.validAccountHistory([{...op,destination_user_id:missing}],missing),false);
+  }
+  assert.equal(g.validAccountHistory([],actor),true);
+});
