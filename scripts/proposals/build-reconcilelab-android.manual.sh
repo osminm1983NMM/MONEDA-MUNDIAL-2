@@ -93,11 +93,33 @@ for gate in 'const DEMO_NETWORK_APPROVED = false;' 'const DEMO_RECEIPT_HISTORY_E
   grep -Fxq "$gate" App.js
 done
 lock_before="$(sha256sum package-lock.json | cut -d ' ' -f 1)"
+# Snapshot the reviewed application/configuration files before running third-party tools.
+sha256sum App.js PartnerRegistryScreen.js auth-storage.js candidate-financial-guards.js candidate-receipt-reader.js app.json package-lock.json > "$stage/source-inputs.sha256"
+cp -- package.json "$stage/reviewed-package.json"
+check_reviewed_inputs() {
+  sha256sum --check --strict "$stage/source-inputs.sha256"
+  # Expo prebuild may add npm scripts; it must not silently change dependency
+  # declarations, overrides, or the JavaScript entry point of the reviewed build.
+  "${clean[@]}" node - "$stage/reviewed-package.json" "$stage/source/package.json" <<'NODE'
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const before = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const after = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+for (const key of ['name', 'version', 'private', 'main', 'dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'overrides', 'resolutions']) {
+  assert.deepStrictEqual(after[key], before[key], 'Reviewed package field changed: '+key);
+}
+NODE
+}
 : "${ANDROID_HOME:?Configure trusted Android SDK in disposable VM}"
 : "${JAVA_HOME:?Configure trusted JDK 17 in disposable VM}"
 # Fresh HOME and a minimal environment; never pass tokens or existing signing keys.
 clean=(env -i "PATH=$PATH" "HOME=$stage/home" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" "JAVA_HOME=$JAVA_HOME" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
 "${clean[@]}" node -e 'if(process.versions.node.split(".")[0]!=="22")process.exit(1)'
+{
+  "${clean[@]}" node --version
+  "${clean[@]}" npm --version
+} > "$stage/javascript-toolchain.txt"
+check_reviewed_inputs
 "${clean[@]}" java -version 2>"$stage/java-version"
 grep -Eq 'version "17([.]|")' "$stage/java-version"
 "${clean[@]}" npm ci --no-audit --no-fund --engine-strict
@@ -106,13 +128,15 @@ node -e 'const a=require(process.argv[1]);if(a.error||a.metadata?.vulnerabilitie
 "${clean[@]}" ./node_modules/.bin/expo install --check
 "${clean[@]}" ./node_modules/.bin/expo export --platform android --output-dir "$stage/bundle"
 "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
+check_reviewed_inputs
 (cd android && "${clean[@]}" ./gradlew :app:assembleRelease --no-daemon)
+check_reviewed_inputs
 test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "$lock_before"
 apk=android/app/build/outputs/apk/release/app-release.apk
 test -f "$apk" && test -s "$apk" && test ! -L "$apk"
 mkdir -- "$output"
 cp -- "$apk" "$output/candidate-INTERNAL-NOT-VALIDATED.apk"
-cp -- "$stage/audit.json" "$stage/java-version" "$output/"
+cp -- "$stage/audit.json" "$stage/java-version" "$stage/javascript-toolchain.txt" "$stage/source-inputs.sha256" "$stage/reviewed-package.json" "$output/"
 cp -R -- "$stage/evidence" "$output/synthetic-evidence"
 printf '%s\n' "$approved_manifest" > "$output/approved-evidence-manifest.sha256"
 printf '%s\n' "$revision" > "$output/revision.txt"
