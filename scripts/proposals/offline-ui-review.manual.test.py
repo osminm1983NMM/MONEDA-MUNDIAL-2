@@ -4,12 +4,13 @@
 Manual only; no ADB, network, app, credentials or database. These fixtures
 exercise parser behavior, not genuine emulator or financial acceptance.
 Run only after explicit authorization:
-    python3 -B scripts/proposals/offline-ui-review.manual.test.py
+    python3 -I -B scripts/proposals/offline-ui-review.manual.test.py MWD_OFFLINE_UI_TESTS_AUTHORIZED
 """
 import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -123,4 +124,6 @@ class OfflineUIReviewTests(unittest.TestCase):
             review.inspect(self.path, hashlib.sha256(data).hexdigest())
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:] != ["MWD_OFFLINE_UI_TESTS_AUTHORIZED"]:
+        raise SystemExit("Manual test authorization required; no test executed.")
+    unittest.main(argv=[sys.argv[0]], verbosity=2)
