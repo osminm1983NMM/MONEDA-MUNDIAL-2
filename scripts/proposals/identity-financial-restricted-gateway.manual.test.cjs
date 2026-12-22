@@ -110,3 +110,22 @@ test('lifecycle failure denies requests before authentication',()=>{
   assert.equal(f.exchange().status,503);
   assert.deepEqual(f.counts(),{reads:0,resolutions:0});
 });
+
+test('public or non-RFC1918 server and peer addresses are rejected',()=>{
+  for(const address of ['8.8.8.8','100.64.1.1','127.0.0.1','169.254.1.1','172.15.1.1','172.32.1.1','::1','::ffff:192.168.200.10','192.168.001.1']){
+    assert.throws(()=>fixture({localAddress:address}),/LAB_GATEWAY_DISABLED/);
+    assert.throws(()=>fixture({allowedPeers:[address]}),/LAB_GATEWAY_DISABLED/);
+  }
+});
+test('duplicate peers or a peer equal to server address are rejected',()=>{
+  assert.throws(()=>fixture({allowedPeers:[peer,peer]}),/LAB_GATEWAY_DISABLED/);
+  assert.throws(()=>fixture({allowedPeers:[local]}),/LAB_GATEWAY_DISABLED/);
+});
+test('canonical private IPv4 endpoints are admitted only in reviewed config',()=>{
+  for(const [localAddress,remoteAddress] of [['10.0.0.1','10.0.0.2'],['172.16.0.1','172.31.0.2'],['192.168.1.1','192.168.1.2']]){
+    const f=fixture({localAddress,allowedPeers:[remoteAddress]});
+    assert.equal(f.exchange({socket:{localAddress,remoteAddress}}).status,200);
+    assert.equal(f.exchange({socket:{localAddress,remoteAddress:'8.8.8.8'}}).status,403);
+    assert.deepEqual(f.counts(),{reads:1,resolutions:1});
+  }
+});
