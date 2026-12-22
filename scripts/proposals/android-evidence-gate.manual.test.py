@@ -15,7 +15,7 @@ REV = '1' * 40
 NAMES = ('scope.txt', 'javascript.log', 'accounting.log', 'result.txt')
 PASS = 'PASS: combined synthetic gate only. Hosted functionality, APK build and emulator acceptance remain unverified.\n'
 MARKER = 'Rehearsal: baseline, mismatch rejection, restoration and transfer replay completed. No real server or RPC tested.\n'
-SUMMARY = '# tests 60\n# pass 60\n# fail 0\n# skipped 0\n# cancelled 0\n# todo 0\n'
+SUMMARY = '# tests 73\n# pass 73\n# fail 0\n# skipped 0\n# cancelled 0\n# todo 0\n'
 BUILD = Path(__file__).resolve().with_name('build-reconcilelab-android.manual.sh')
 
 def digest(data):
@@ -41,7 +41,7 @@ class EvidenceGate(unittest.TestCase):
         self.source.mkdir()
         self.target.mkdir()
         values = {
-            'scope.txt': 'checkout='+REV+'\njavascript_source=54e8bfe4953022024da5f2345dfd8714b3200aa4\nnode_image=sha256:'+'2'*64+'\npostgres_image=sha256:'+'3'*64+'\n',
+            'scope.txt': 'checkout='+REV+'\njavascript_source=79e82a34b0b1a446bf05af1e57e39f2933674f4a\nnode_image=sha256:'+'2'*64+'\npostgres_image=sha256:'+'3'*64+'\n',
             'javascript.log': SUMMARY,
             'accounting.log': MARKER,
             'result.txt': PASS,
@@ -115,11 +115,11 @@ class EvidenceGate(unittest.TestCase):
         self.check(reason='integrated gate did not pass')
 
     def test_missing_test_summary(self):
-        self.replace('javascript.log', SUMMARY.replace('# pass 60\n', ''))
+        self.replace('javascript.log', SUMMARY.replace('# pass 73\n', ''))
         self.check(reason='missing or ambiguous summary')
 
     def test_duplicate_test_summary(self):
-        self.replace('javascript.log', SUMMARY+'# pass 60\n')
+        self.replace('javascript.log', SUMMARY+'# pass 73\n')
         self.check(reason='missing or ambiguous summary')
 
     def test_contradictory_failure_counter(self):
@@ -127,7 +127,7 @@ class EvidenceGate(unittest.TestCase):
         self.check(reason='missing or ambiguous summary')
 
     def test_contradictory_pass_counter(self):
-        self.replace('javascript.log', SUMMARY+'# pass 59\n')
+        self.replace('javascript.log', SUMMARY+'# pass 72\n')
         self.check(reason='missing or ambiguous summary')
 
     def test_malformed_counter(self):
@@ -157,7 +157,7 @@ class EvidenceGate(unittest.TestCase):
 
     def test_wrong_javascript_source(self):
         p = self.source/'scope.txt'
-        self.replace('scope.txt', p.read_text().replace('54e8bfe4953022024da5f2345dfd8714b3200aa4', '5'*40))
+        self.replace('scope.txt', p.read_text().replace('79e82a34b0b1a446bf05af1e57e39f2933674f4a', '5'*40))
         self.check(reason='unexpected reviewed JavaScript source')
 
 if __name__ == '__main__':
