@@ -129,3 +129,57 @@ test('canonical private IPv4 endpoints are admitted only in reviewed config',()=
     assert.deepEqual(f.counts(),{reads:1,resolutions:1});
   }
 });
+
+const {validOrderStatus}=require('../../financial-sandbox/order-status-contract.cjs');
+const {validResponse}=require('../../financial-sandbox/identity-financial-wire-contract.draft.cjs');
+const orderId='10000000-0000-4000-8000-000000000002';
+function orderFixture(){
+  return {mode:'sandbox',orderId,status:'funded',
+    source:{currency:'USD',principalMinor:'100',feeMinor:'5',totalMinor:'105'},
+    destination:{currency:'HNL',amountMinor:'2500'},acceptedAt:'2026-12-22T12:00:00.000Z'};
+}
+test('remittance status accepts exact synthetic account record and integer reconciliation',()=>{
+  assert.equal(validOrderStatus(orderFixture(),orderId),true);
+  const q={...request,query:{action:'READ_OWN_ORDER',orderId}};
+  const r={protocol:request.protocol,requestId:request.requestId,
+    result:{ok:true,mode:'synthetic',kind:'remittance',value:orderFixture()}};
+  assert.equal(validResponse(q,r),true);
+  r.result.value.orderId='10000000-0000-4000-8000-000000000003';
+  assert.equal(validResponse(q,r),false);
+});
+test('remittance rejects getters without executing them',()=>{
+  let accessed=0;
+  const value=orderFixture();
+  Object.defineProperty(value.source,'principalMinor',{enumerable:true,get(){accessed++;return '100';}});
+  assert.equal(validOrderStatus(value,orderId),false);
+  assert.equal(accessed,0);
+});
+test('remittance rejects inherited, hidden and symbol fields',()=>{
+  for(const mutate of [
+    v=>Object.setPrototypeOf(v.source,{extra:true}),
+    v=>Object.defineProperty(v.destination,'hidden',{value:true}),
+    v=>{v.source[Symbol('extra')]=true;},
+    v=>Object.defineProperty(v,'status',{enumerable:false})
+  ]){
+    const value=orderFixture();mutate(value);
+    assert.equal(validOrderStatus(value,orderId),false);
+  }
+});
+test('remittance rejects arithmetic mismatch, overflow and noncanonical values',()=>{
+  for(const mutate of [
+    v=>{v.source.totalMinor='104';},
+    v=>{v.source.principalMinor='9223372036854775808';},
+    v=>{v.destination.amountMinor='02500';},
+    v=>{v.destination.amountMinor='0';},
+    v=>{v.acceptedAt='2026-02-30T12:00:00.000Z';},
+    v=>{v.status='unknown';}
+  ]){
+    const value=orderFixture();mutate(value);
+    assert.equal(validOrderStatus(value,orderId),false);
+  }
+});
+test('remittance rejects malformed records and invalid IDs without throwing',()=>{
+  const revoked=Proxy.revocable({},{});revoked.revoke();
+  for(const value of [null,[],revoked.proxy])assert.equal(validOrderStatus(value,orderId),false);
+  assert.equal(validOrderStatus({...orderFixture(),orderId:''},''),false);
+});
