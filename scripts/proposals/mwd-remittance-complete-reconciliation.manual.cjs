@@ -8,8 +8,16 @@ function snapshot(v,depth=0,budget={remaining:100000}){
   if(typeof v==='string'&&v.length<=1024)return v;
   if(!v||typeof v!=='object')throw new TypeError('fixture data required');
   if(Array.isArray(v)){
-    if(v.length>500||Reflect.ownKeys(v).length!==v.length+1)throw new TypeError('invalid array');
-    return Array.from({length:v.length},(_,i)=>{const d=Object.getOwnPropertyDescriptor(v,String(i));if(!d||!Object.hasOwn(d,'value'))throw new TypeError('data array required');return snapshot(d.value,depth+1,budget);});
+    if(Object.getPrototypeOf(v)!==Array.prototype)throw new TypeError('ordinary fixture array required');
+    const length=Object.getOwnPropertyDescriptor(v,'length').value;
+    if(!Number.isSafeInteger(length)||length<0||length>500||Reflect.ownKeys(v).length!==length+1)throw new TypeError('invalid array');
+    const out=[];
+    for(let i=0;i<length;i++){
+      const d=Object.getOwnPropertyDescriptor(v,String(i));
+      if(!d||!Object.hasOwn(d,'value'))throw new TypeError('data array required');
+      out.push(snapshot(d.value,depth+1,budget));
+    }
+    return out;
   }
   const keys=Reflect.ownKeys(v);
   if(Object.getPrototypeOf(v)!==Object.prototype||keys.length>32)throw new TypeError('invalid record');
