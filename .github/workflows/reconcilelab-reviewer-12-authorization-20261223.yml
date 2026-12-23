@@ -1,0 +1,67 @@
+name: ReconcileLAB offline evidence reviewer 12 regressions (explicit authorization)
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/reconcilelab-reviewer-12-20261223.txt']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-reviewer-12-20261223
+  cancel-in-progress: false
+jobs:
+  reviewer-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8457de1edf470816ca6c808ab315d6f540f909da
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact authorization and reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/reconcilelab-dependency-corrected-20261223
+          git merge-base --is-ancestor 8457de1edf470816ca6c808ab315d6f540f909da "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/reconcilelab-reviewer-12-20261223.txt" | cmp - <(printf '%s\n' MWD_CORRECTED_EVIDENCE_REVIEW_TESTS_AUTHORIZED 8457de1edf470816ca6c808ab315d6f540f909da)
+          test "$(git rev-parse HEAD)" = 8457de1edf470816ca6c808ab315d6f540f909da
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git hash-object scripts/proposals/review-corrected-167-evidence.manual.py)" = e8cd56994282cf7f0314ebecce290de0a9f42637
+          test "$(git hash-object scripts/proposals/review-corrected-167-evidence.manual.test.py)" = 83bdab06261d3c93e81afe300d22be078f066ae0
+      - name: Run only the 12 synthetic ZIP regressions in isolated network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/mwd-reviewer-12"
+          mkdir -m 700 "$dir" "$dir/home"
+          printf '%s\n' 'INCOMPLETE: reviewer regressions not passed.' > "$dir/result.txt"
+          printf '%s\n' 'review_revision=8457de1edf470816ca6c808ab315d6f540f909da' 'candidate_revision=f11b746f67d5b3b33273df59f6752bf381b10ab6' 'reviewer_blob=e8cd56994282cf7f0314ebecce290de0a9f42637' 'suite_blob=83bdab06261d3c93e81afe300d22be078f066ae0' > "$dir/scope.txt"
+          /usr/bin/python3 --version > "$dir/python-version.txt"
+          sudo unshare --net -- sudo -u "$(id -un)" -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$dir/home" LC_ALL=C.UTF-8 bash -c '
+            set -euo pipefail
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show default)"
+            test -z "$(ip -6 route show default)"
+            exec /usr/bin/python3 -I -B scripts/proposals/review-corrected-167-evidence.manual.test.py MWD_CORRECTED_EVIDENCE_REVIEW_TESTS_AUTHORIZED
+          ' > "$dir/regressions.log" 2>&1
+          cat "$dir/regressions.log"
+          test "$(grep -Ec '^Ran [0-9]+ tests? in ' "$dir/regressions.log")" = 1
+          grep -Eq '^Ran 12 tests in [0-9]+([.][0-9]+)?s$' "$dir/regressions.log"
+          test "$(grep -Fxc OK "$dir/regressions.log")" = 1
+          test "$(tail -n 1 "$dir/regressions.log")" = OK
+          test -z "$(git status --porcelain --untracked-files=all)"
+          printf '%s\n' 'PASS: 12 synthetic evidence reviewer regressions only. No candidate execution, hosted service, APK build or distribution approval.' > "$dir/result.txt"
+          (cd "$dir" && sha256sum scope.txt python-version.txt regressions.log result.txt > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
+      - name: Preserve separate reviewer evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-reviewer-12-evidence
+          path: |
+            ${{ runner.temp }}/mwd-reviewer-12/*.txt
+            ${{ runner.temp }}/mwd-reviewer-12/*.log
+            ${{ runner.temp }}/mwd-reviewer-12/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 14
