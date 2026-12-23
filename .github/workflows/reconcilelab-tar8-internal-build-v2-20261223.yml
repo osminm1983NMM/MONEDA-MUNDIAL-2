@@ -1,0 +1,231 @@
+# Explicit owner authorization required. Evidence hashes independently reviewed.
+# Public repository: never upload the APK, signing material or full build directory.
+# The historical HTTPS archive is a separate fixture-only baseline, not a fresh test or APK acceptance.
+# Require separate owner authorization for the corrected candidate before compilation.
+name: ReconcileLAB protected Android build tar8 with exact-byte diagnostics
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/reconcilelab-tar8-internal-build-v2-20261223.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: reconcilelab-tar8-internal-build-v2-20261223
+  cancel-in-progress: false
+jobs:
+  internal-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f11b746f67d5b3b33273df59f6752bf381b10ab6
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check owner authorization and pinned build gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Require reviewed evidence identities before accepting any authorization.
+          [[ '17676016664' =~ ^[0-9]+$ ]]
+          [[ '5973a9932a7366444ea3f071607fa0bb9fd0c21188778d1eeafbf587294f5d6b' =~ ^[0-9a-f]{64}$ ]]
+          [[ 'f4f973ab3db4a7e5db81bbed81ec6cb7cdd10908b58a44ed257e9a77d09a4dd1' =~ ^[0-9a-f]{64}$ ]]
+          [[ '4ae0056ffcc6991da21295e4a14a0a12344d33a89c437596758c4ce6a3dfca13' =~ ^[0-9a-f]{64}$ ]]
+          git merge-base --is-ancestor f11b746f67d5b3b33273df59f6752bf381b10ab6 "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:package.json)" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
+          test "$(git rev-parse HEAD:package-lock.json)" = 4f5077ce746b0f042e7ce88b85d9212f0b81bb9b
+          test "$GITHUB_REF" = refs/heads/draft/reconcilelab-dependency-corrected-20261223
+          git show "$GITHUB_SHA:docs/authorizations/reconcilelab-tar8-internal-build-v2-20261223.txt" | cmp - <(printf '%s\n' MWD_TAR8_INTERNAL_BUILD_AUTHORIZED f11b746f67d5b3b33273df59f6752bf381b10ab6 17676016664 5973a9932a7366444ea3f071607fa0bb9fd0c21188778d1eeafbf587294f5d6b f4f973ab3db4a7e5db81bbed81ec6cb7cdd10908b58a44ed257e9a77d09a4dd1 4ae0056ffcc6991da21295e4a14a0a12344d33a89c437596758c4ce6a3dfca13 9a27f7b57ca7707979a5760f79d3aaa128357d21a14aca5d7a56e95e41f04388 17677165559 623bf9103762129dcaecd244bc1fab0517e6f3b9c895571b1e678038652adf96 17679680812 aecbed3bf25dcddfde906d5f955bd054efba8063ace0eb1dd2983f17d5741a92 5958c79465d0d2162c8338bddb94623abc6adb8a)
+          test "$(git rev-parse HEAD)" = f11b746f67d5b3b33273df59f6752bf381b10ab6
+          test "$(git hash-object scripts/proposals/build-after-151.manual.py)" = 5027e1b4c02c7071ef3d716098031613c7879fd2
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Download and verify the four approved evidence archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/mwd-build-reviewed"
+          mkdir "$dir"
+          for spec in '17676016664 167 5973a9932a7366444ea3f071607fa0bb9fd0c21188778d1eeafbf587294f5d6b' '17671672993 https 825bc506e1302f24b078646da6efc1d07430e5fc8c3b83f027d34f949d8dc90f' '17677165559 reviewer 623bf9103762129dcaecd244bc1fab0517e6f3b9c895571b1e678038652adf96' '17679680812 tar8 aecbed3bf25dcddfde906d5f955bd054efba8063ace0eb1dd2983f17d5741a92'; do
+            read -r id label digest <<< "$spec"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/artifacts/$id/zip" -o "$dir/$label.zip"
+            printf '%s  %s\n' "$digest" "$dir/$label.zip" | sha256sum -c -
+          done
+          python3 -I - "$dir" <<'PY'
+          import hashlib, pathlib, re, stat, sys, zipfile
+          root=pathlib.Path(sys.argv[1])
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def require(ok, reason):
+              if not ok:
+                  raise SystemExit(reason)
+          for label, count, top in (
+              ('167',39,'RUN-SHA256SUMS'),
+              ('https',4,'SHA256SUMS'), ('reviewer',5,'SHA256SUMS'), ('tar8',6,'SHA256SUMS')):
+              with zipfile.ZipFile(root/(label+'.zip')) as z:
+                  entries=z.infolist()
+                  require(len(entries)==count and len({i.filename for i in entries})==count,'unexpected archive inventory')
+                  require(sum(i.file_size for i in entries)<64*1024*1024,'oversized evidence')
+                  files={}
+                  for i in entries:
+                      p=pathlib.PurePosixPath(i.filename)
+                      require(not p.is_absolute() and '..' not in p.parts and '\\' not in i.filename and not i.is_dir() and not stat.S_ISLNK(i.external_attr>>16),'unsafe archive member')
+                      files[i.filename]=z.read(i)
+                  manifests=[n for n in files if n.endswith('SHA256SUMS')]
+                  require(len(manifests)==(8 if label=='167' else 1),'unexpected manifests')
+                  covered={top}
+                  for n in manifests:
+                      seen=set()
+                      for line in files[n].decode('ascii').splitlines():
+                          m=re.fullmatch(r'([0-9a-f]{64})  ([A-Za-z0-9_./-]+)',line)
+                          require(m is not None,'bad manifest')
+                          p=pathlib.PurePosixPath(n).parent / m[2]
+                          key=str(p)
+                          require('..' not in p.parts and key in files and key not in seen and sha(files[key])==m[1],'manifest mismatch')
+                          seen.add(key)
+                          covered.add(key)
+                  require(covered==set(files),'uncovered evidence')
+                  if label=='167':
+                      require(sha(files['preflight/SHA256SUMS'])=='f4f973ab3db4a7e5db81bbed81ec6cb7cdd10908b58a44ed257e9a77d09a4dd1','167 digest')
+                      require(sha(files['preflight/preflight-151/SHA256SUMS'])=='4ae0056ffcc6991da21295e4a14a0a12344d33a89c437596758c4ce6a3dfca13','151 digest')
+                      require(files['revision.txt']==b'f11b746f67d5b3b33273df59f6752bf381b10ab6\n','revision')
+                      require(files['preflight/result.txt'].startswith(b'PASS: 167 synthetic checks '),'167 failed')
+                  elif label=='https':
+                      require(sha(files['SHA256SUMS'])=='9a27f7b57ca7707979a5760f79d3aaa128357d21a14aca5d7a56e95e41f04388','HTTPS digest')
+                      lines=files['rpc.log'].decode().splitlines()
+                      require(sum(s.startswith('PASS:') for s in lines)==8 and 'SUMMARY: 8 isolated HTTPS assertions; synthetic sessions and read-only fixture adapter.' in lines,'HTTPS failed')
+                  elif label=='reviewer':
+                      require(sha(files['SHA256SUMS'])=='51c450a28ca94df97aad1b76194d9c290dedc3d558a60460ce2a6ddf47ced8aa','reviewer digest')
+                      require(files['scope.txt'].decode().splitlines()==['review_revision=8457de1edf470816ca6c808ab315d6f540f909da','candidate_revision=f11b746f67d5b3b33273df59f6752bf381b10ab6','reviewer_blob=e8cd56994282cf7f0314ebecce290de0a9f42637','suite_blob=83bdab06261d3c93e81afe300d22be078f066ae0'],'reviewer scope')
+                      require(files['result.txt'].decode().splitlines()==['PASS: 12 synthetic evidence reviewer regressions only. No candidate execution, hosted service, APK build or distribution approval.'],'reviewer result')
+                      log=files['regressions.log'].decode().splitlines()
+                      summaries=[s for s in log if re.match(r'^Ran [0-9]+ tests? in ',s)]
+                      require(len(summaries)==1 and re.fullmatch(r'Ran 12 tests in [0-9]+(?:\.[0-9]+)?s',summaries[0]) and log[-1:]==['OK'] and log.count('OK')==1,'reviewer regression failure')
+                  else:
+                      import json
+                      require(sha(files['SHA256SUMS'])=='ed9def1973411b8e858d728d62931af5a3813f1800f5e0c737cda88f2d202f2a','tar8 manifest')
+                      require(set(files)=={'SHA256SUMS','adapter.json','audit.json','fixture.log','result.txt','source-inputs.sha256'},'tar8 inventory')
+                      require(json.loads(files['adapter.json'])=={'cli':'54.0.28','tar':'8.0.2','before':'2d2e70e60b45b7a6f5e5ca8b950a7daa40ca2004632bedf77f1f78323d84ebc7','after':'f78ec524734ffd16d35a3addeb98d24108b31afd21b6a210bec8c48103f7905f','changedCalls':1},'tar8 adapter identity')
+                      audit=json.loads(files['audit.json'])
+                      require(not audit.get('error') and audit['metadata']['vulnerabilities']['total']==0 and not audit['vulnerabilities'],'tar8 audit')
+                      require(files['fixture.log'].decode().splitlines()==['PASS: digest and template path rewriting','PASS: file selection','PASS: traversal rejected'],'tar8 fixture')
+                      require(files['result.txt'].decode().splitlines()==['PASS: tar 8.0.2 retained; fixture checks, strict dependency audit, Expo export and Android prebuild passed. No Gradle, APK, hosted service or installation.'],'tar8 result')
+                  for n,data in files.items():
+                      p=root/label/n
+                      p.parent.mkdir(parents=True,exist_ok=True)
+                      p.write_bytes(data)
+          print('PASS: four approved archives and all evidence manifests.')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Protected internal compilation (no install or publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/mwd-build-reviewed"
+          test -n "$ANDROID_HOME"
+          test -n "$JAVA_HOME"
+          git show 10dc55eef277e4cd3444ad2c553f09eb8fae542d:scripts/proposals/adapt-expo54-tar8.manual.cjs > "$dir/adapter.cjs"
+          test "$(git hash-object "$dir/adapter.cjs")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
+          python3 -I -B - "$dir" "$RUNNER_TEMP/mwd-internal-build" <<'PY'
+          import hashlib, os, pathlib, runpy, subprocess, sys
+          d,out=map(pathlib.Path,sys.argv[1:])
+          rev='f11b746f67d5b3b33273df59f6752bf381b10ab6'
+          root=pathlib.Path.cwd()
+          def git(*args):
+              return subprocess.check_output(['git',*args],text=True).strip()
+          def require(ok,message):
+              if not ok: raise SystemExit(message)
+          pins={
+              'scripts/proposals/build-after-151.manual.py':'5027e1b4c02c7071ef3d716098031613c7879fd2',
+              'scripts/proposals/build-after-137.manual.py':'f1cc3615421115764898f9db8b284a6e8aa8e1c5',
+              'scripts/proposals/build-reconcilelab-android.manual.sh':'1cc572c20d96a8ffa45782464fc97cc827e2be26',
+              'scripts/proposals/run-full-151-synthetic-preflight.manual.sh':'9d6f121931923b2a2d841fbb35d64ed2d8255f25',
+              'scripts/proposals/run-android-14-regressions.manual.sh':'2beb498254febb3dec8b48c978e173400c9e2fd1'}
+          def clean():
+              require(git('rev-parse','HEAD')==rev and not git('status','--porcelain','--untracked-files=all'),'dirty or wrong checkout')
+              for p,h in pins.items():
+                  file=pathlib.Path(p)
+                  require(file.is_file() and not file.is_symlink(),'missing or nonregular input '+p)
+                  tree=git('rev-parse',rev+':'+p)
+                  raw=git('hash-object','--no-filters',p)
+                  filtered=git('hash-object',p)
+                  print('PIN',p,'expected='+h,'tree='+tree,'raw='+raw,'filtered='+filtered,flush=True)
+                  require(tree==h,'commit object mismatch '+p)
+                  obj=subprocess.check_output(['git','cat-file','blob',h])
+                  require(raw==h and file.read_bytes()==obj,'checkout bytes mismatch '+p)
+          clean()
+          require(not out.exists() and not out.is_symlink() and root not in out.resolve().parents,'unsafe output')
+          out.mkdir(mode=0o700)
+          full=out/'evidence-151'
+          full.mkdir()
+          gate=runpy.run_path('scripts/proposals/build-after-151.manual.py')
+          legacy=runpy.run_path('scripts/proposals/build-after-137.manual.py')
+          approved='4ae0056ffcc6991da21295e4a14a0a12344d33a89c437596758c4ce6a3dfca13'
+          integrated=gate['snapshot'](d/'167/preflight/preflight-151',full,rev,approved,legacy)
+          stage=out/'build-137'
+          stage.mkdir()
+          nested=stage/'full-synthetic-evidence'
+          nested.mkdir()
+          financial=legacy['snapshot'](full/'integrated',nested,rev,integrated)
+          base=subprocess.check_output(['git','cat-file','blob',pins['scripts/proposals/build-reconcilelab-android.manual.sh']]).decode('utf-8')
+          anchor='"'+chr(36)+'{clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install'
+          require(base.count(anchor)==1,'unexpected original builder layout')
+          addition=r'''
+          test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js | cut -d ' ' -f 1)" = 2d2e70e60b45b7a6f5e5ca8b950a7daa40ca2004632bedf77f1f78323d84ebc7
+          test "$(git hash-object "$MWD_TAR8_ADAPTER")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
+          "__CLEAN__" node "$MWD_TAR8_ADAPTER" "$stage/source" > "$stage/adapter.json"
+          test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js | cut -d ' ' -f 1)" = f78ec524734ffd16d35a3addeb98d24108b31afd21b6a210bec8c48103f7905f
+          cmp "$stage/adapter.json" "$MWD_TAR8_REVIEW_JSON"
+          "__CLEAN__" node --check node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js
+          '''.replace('__CLEAN__',chr(36)+'{clean[@]}')
+          patched=d/'build-with-reviewed-tar8.sh'
+          patched.write_text(base.replace(anchor,addition+anchor))
+          subprocess.run(['bash','-n',str(patched)],check=True)
+          env=dict(os.environ,MWD_TAR8_ADAPTER=str(d/'adapter.cjs'),MWD_TAR8_REVIEW_JSON=str(d/'tar8/adapter.json'))
+          subprocess.run(['bash',str(patched),'MWD_ANDROID_BUILD_AUTHORIZED',rev,str(stage/'package'),str(nested/'financial'),financial],check=True,env=env)
+          clean()
+          import tempfile
+          with tempfile.TemporaryDirectory() as check:
+              require(gate['snapshot'](full,pathlib.Path(check),rev,approved,legacy)==integrated,'151 evidence changed')
+          with tempfile.TemporaryDirectory() as check:
+              require(legacy['snapshot'](nested,pathlib.Path(check),rev,integrated)==financial,'137 evidence changed')
+          (out/'approved-151-manifest.sha256').write_text(approved+'\n')
+          (out/'approved-137-manifest.sha256').write_text(integrated+'\n')
+          PY
+          pkg="$RUNNER_TEMP/mwd-internal-build/build-137/package"
+          test -s "$pkg/candidate-INTERNAL-NOT-VALIDATED.apk"
+          (cd "$pkg" && sha256sum --check --strict PACKAGE-SHA256SUMS)
+          cp "$dir/167.zip" "$dir/https.zip" "$dir/reviewer.zip" "$dir/tar8.zip" "$RUNNER_TEMP/mwd-internal-build/"
+          cd "$RUNNER_TEMP/mwd-internal-build"
+          sha256sum 167.zip https.zip reviewer.zip tar8.zip build-137/package/PACKAGE-SHA256SUMS build-137/package/candidate-INTERNAL-NOT-VALIDATED.apk > INTERNAL-BUILD-SHA256SUMS
+          sha256sum --check --strict INTERNAL-BUILD-SHA256SUMS
+      - name: Retain only non-binary build attestation after success
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mwd-build-reviewed"
+          pkg="$RUNNER_TEMP/mwd-internal-build/build-137/package"
+          mkdir -m 700 "$dir/public-attestation"
+          (cd "$pkg" && sha256sum candidate-INTERNAL-NOT-VALIDATED.apk) > "$dir/public-attestation/APK-SHA256.txt"
+          printf '%s\n' f11b746f67d5b3b33273df59f6752bf381b10ab6 > "$dir/public-attestation/revision.txt"
+          printf '%s\n' 'INTERNAL BUILD ONLY: binary not uploaded, not certified, not installed. Private delivery and emulator validation pending.' > "$dir/public-attestation/STATUS.txt"
+          (cd "$dir/public-attestation" && sha256sum APK-SHA256.txt revision.txt STATUS.txt > SHA256SUMS)
+      - name: Upload only non-binary attestation
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-tar8-internal-build-attestation-no-apk
+          path: ${{ runner.temp }}/mwd-build-reviewed/public-attestation/
+          if-no-files-found: error
+          retention-days: 14
