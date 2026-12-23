@@ -1,0 +1,56 @@
+name: MWD offline DEMO export after 121 synthetic checks
+on:
+  push:
+    branches: [draft/offline-export-validated-121-20261223]
+    paths: ['docs/authorizations/mwd-offline-export-validated-121-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Verify exact authorization and stage disposable offline demo
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:docs/authorizations/mwd-offline-export-validated-121-20261223.txt" | cmp - <(printf '%s\n' MWD_OFFLINE_EXPORT_121_AUTHORIZED 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd 51446312195)
+          test "$(git rev-parse HEAD)" = 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-offline-demo.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+          git remote remove origin
+          bash scripts/proposals/mwd-stage-offline-demo.manual.sh MWD_STAGE_OFFLINE_DEMO_AUTHORIZED
+          echo 'Reviewed source: 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd'
+          echo 'Prior synthetic evidence: run 51446312195'
+          sha256sum package-lock.json package.json App.js app.json
+          mkdir -p "$work/isolated-home" "$work/npm-cache"
+          node_bin="$(command -v node)"
+          npm_bin="$(command -v npm)"
+          clean_path="$(dirname "$node_bin"):/usr/bin:/bin"
+          # Registry access only during dependency acquisition and audit; no lifecycle scripts in this phase.
+          env -i PATH="$clean_path" HOME="$work/isolated-home" npm_config_cache="$work/npm-cache" "$npm_bin" ci --ignore-scripts --no-audit --no-fund
+          env -i PATH="$clean_path" HOME="$work/isolated-home" npm_config_cache="$work/npm-cache" "$npm_bin" audit --package-lock-only --omit=dev --audit-level=low
+          # Lifecycle scripts and Metro run in a separate, unprivileged network namespace.
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH="$clean_path" HOME="$work/isolated-home" npm_config_cache="$work/npm-cache" CI=1 EXPO_NO_TELEMETRY=1 EXPO_OFFLINE=1 /bin/bash -euc '
+            test "$(id -u)" != 0
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            echo "Offline export namespace verified"
+            npm rebuild --offline --no-audit --no-fund
+            ./node_modules/.bin/expo export --platform android --output-dir demo-export
+          '
+          test -n "$(find demo-export -type f -name '*.hbc' -print -quit)"
+          find demo-export -type f -print0 | sort -z | xargs -0 sha256sum
+          echo 'PASS: Android bundle export only. No APK, native build, installation, or runtime acceptance.'
