@@ -1,0 +1,70 @@
+name: MWD isolated financial integration 12 cases
+on:
+  push:
+    branches: [draft/mwd-offlinedemo-support-integration-20261223]
+    paths: ['docs/authorizations/mwd-offline-support-integration-12-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7b8c1dc051639b22fa5a55fe89b3c170b138943e
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Verify authorization and run 12 synthetic cases without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:docs/authorizations/mwd-offline-support-integration-12-20261223.txt" | cmp - <(printf '%s\n' MWD_OFFLINE_SUPPORT_INTEGRATION_12_AUTHORIZED 7b8c1dc051639b22fa5a55fe89b3c170b138943e)
+          test "$(git rev-parse HEAD)" = 7b8c1dc051639b22fa5a55fe89b3c170b138943e
+          test -z "$(git status --porcelain)"
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-integration.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/home"
+          while read -r file blob; do
+            test "$(git rev-parse HEAD:scripts/proposals/$file)" = "$blob"
+            git cat-file blob "$blob" > "$work/$file"
+            test "$(git hash-object "$work/$file")" = "$blob"
+          done <<'PINS'
+          check-mwd-offline-support-integration-12.manual.cjs 448ceafd2ea24a499bbdcc35c079ceefc10a5ae3
+          mwd-offline-support-demo.manual.cjs 076370252160cf29c1839003aa6b5e8c545cc439
+          mwd-offline-financial-demo.manual.cjs 92afd00704d27717fd658c9da4259a160ce5373b
+          mwd-offline-financial-fixture.manual.cjs fa38fce9cf381e0b9013f373db44cb2b6686162f
+          mwd-remittance-fixture-snapshot.manual.cjs cf5b9490b67db9401e8518909ddcc4522c29a7b5
+          mwd-remittance-support-view.manual.cjs 983438b32c480afbba7b2cfe187b39bafc7c5c85
+          mwd-remittance-complete-reconciliation.manual.cjs 1ca10b376c5d758576966552ad91a11994e164dc
+          mwd-stable-redemption-transition.manual.cjs 882c4df4f8a51e9e6c820a2b0750eb4b6f0e8cfc
+          mwd-variable-allocation-transition.manual.cjs f799951a31e9366bd8ddca45b297fb9d129235bf
+          mwd-remittance-order-lifecycle.manual.cjs 7943e0b04b654aede686505315fa79aae28fbb7d
+          mwd-remittance-dual-reconciliation.manual.cjs 2774e7b780ab3e1d7160ce5fc8b1705ffe141b90
+          mwd-remittance-refund-reconciliation.manual.cjs 73aacbdd5130fdc21a02febb6094d36ef7183a97
+          mwd-parallel-financial-boundaries.manual.cjs 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          mwd-remittance-funding-reconciliation.manual.cjs 0052376b7637fa3bfba5b5be75b925bf3bf69034
+          mwd-remittance-payout-reconciliation.manual.cjs 73466ffb8b98d1a1c5de83b637e4163b479fefe3
+          PINS
+          cd "$work"
+          node_bin="$(command -v node)"
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH="$(dirname "$node_bin"):/usr/bin:/bin" HOME="$work/home" LANG=C.UTF-8 /bin/bash -euc '
+            test "$(id -u)" != 0
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            echo "Private network namespace verified"
+            node --version
+            node check-mwd-offline-support-integration-12.manual.cjs MWD_OFFLINE_SUPPORT_INTEGRATION_12_AUTHORIZED > result.log 2>&1 || { cat result.log; exit 1; }
+            cat result.log
+            grep -Fxq "# tests 12" result.log
+            grep -Fxq "# pass 12" result.log
+            grep -Fxq "# fail 0" result.log
+            grep -Fxq "# skipped 0" result.log
+            grep -Fxq "# cancelled 0" result.log
+            grep -Fxq "# todo 0" result.log
+          '
+          echo 'PASS 12 synthetic integration cases only; no APK or real money.'
