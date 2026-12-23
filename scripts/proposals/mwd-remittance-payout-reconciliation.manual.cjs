@@ -2,6 +2,7 @@
 // Offline proposal only. Reconcile historical synthetic HNL payouts against reviewed orders.
 // A matched payout is not proof of a real settlement. Refunds and USD funding need separate review.
 const {simulateOrderHistory}=require('./mwd-remittance-order-lifecycle.manual.cjs');
+const {snapshotFixture}=require('./mwd-remittance-fixture-snapshot.manual.cjs');
 function dataRecord(o,fields){
   if(!o||Object.getPrototypeOf(o)!==Object.prototype||Reflect.ownKeys(o).length!==fields.length||
     !fields.every(k=>Object.hasOwn(o,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(o,k),'value')))
@@ -16,6 +17,7 @@ function minor(v){
   return BigInt(v);
 }
 function reviewSyntheticPayoutBatch(batch){
+  batch=snapshotFixture(batch);
   dataRecord(batch,['mode','orders','payouts']);
   if(batch.mode!=='SYNTHETIC')throw new Error('synthetic mode only');
   if(!Array.isArray(batch.orders)||!Array.isArray(batch.payouts)||
