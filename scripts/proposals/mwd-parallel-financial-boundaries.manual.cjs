@@ -1,0 +1,61 @@
+'use strict';
+// Isolated proposal. Not imported by App.js, not an authorization or a ledger.
+// Separate fiat remittances from both simulated digital-asset lines.
+const MAX_MINOR = 100000000n;
+function minor(value, field, allowZero = false) {
+  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(value)) throw new TypeError(field);
+  const n = BigInt(value);
+  if (n > MAX_MINOR || (!allowZero && n === 0n)) throw new RangeError(field);
+  return n;
+}
+function record(value, fields) {
+  if (!value || Object.getPrototypeOf(value) !== Object.prototype ||
+      Object.keys(value).length !== fields.length ||
+      !fields.every(k => Object.hasOwn(value,k))) throw new TypeError('unexpected record');
+}
+// All values are integer minor units. No floating-point or implied exchange rate.
+function reviewRemittanceQuote(q, nowMs) {
+  record(q, ['mode','sourceCountry','destinationCountry','sourceCurrency','destinationCurrency',
+    'principalMinor','feeMinor','totalMinor','destinationMinor','expiresAtMs']);
+  if (q.mode !== 'SYNTHETIC' || q.sourceCountry !== 'US' || q.destinationCountry !== 'HN' ||
+      q.sourceCurrency !== 'USD' || q.destinationCurrency !== 'HNL') throw new Error('unsupported simulated corridor');
+  const principal = minor(q.principalMinor,'principal');
+  const fee = minor(q.feeMinor,'fee',true);
+  const total = minor(q.totalMinor,'total');
+  minor(q.destinationMinor,'destination');
+  if (principal + fee !== total) throw new Error('total mismatch');
+  if (!Number.isSafeInteger(nowMs) || nowMs < 0 || !Number.isSafeInteger(q.expiresAtMs) ||
+      q.expiresAtMs <= nowMs || q.expiresAtMs-nowMs > 15*60*1000) throw new Error('invalid quote expiry');
+  // Destination amount is a fixture, not a verified FX quote.
+  return Object.freeze({track:'REMITTANCES',mode:'SYNTHETIC',principalMinor:q.principalMinor,
+    feeMinor:q.feeMinor,totalMinor:q.totalMinor,destinationMinor:q.destinationMinor,
+    sourceCurrency:'USD',destinationCurrency:'HNL',expiresAtMs:q.expiresAtMs,
+    settlementAuthorized:false,fxRateVerified:false});
+}
+// Separate arithmetic review for variable-value asset. No minting, price or listing.
+function reviewVariableSupply(s) {
+  record(s,['mode','maxUnits','issuedUnits','reservedUnits']);
+  if (s.mode !== 'SYNTHETIC') throw new Error('synthetic only');
+  const parse = v => {
+    if (typeof v !== 'string' || !/^(0|[1-9][0-9]{0,29})$/.test(v)) throw new TypeError('units');
+    return BigInt(v);
+  };
+  const max=parse(s.maxUnits), issued=parse(s.issuedUnits), reserved=parse(s.reservedUnits);
+  if (max===0n || issued+reserved>max) throw new Error('supply ceiling exceeded');
+  return Object.freeze({track:'VARIABLE_ASSET',mode:'SYNTHETIC',unallocatedUnits:String(max-issued-reserved),
+    issuanceAuthorized:false,marketPriceVerified:false});
+}
+// Separate synthetic USD reserve arithmetic, not a claim of actual collateral.
+function reviewStableReserve(s) {
+  record(s,['mode','outstandingUsdMinor','eligibleReserveUsdMinor','pendingRedemptionUsdMinor']);
+  if (s.mode !== 'SYNTHETIC') throw new Error('synthetic only');
+  const outstanding=minor(s.outstandingUsdMinor,'outstanding',true);
+  const reserve=minor(s.eligibleReserveUsdMinor,'reserve',true);
+  const redemption=minor(s.pendingRedemptionUsdMinor,'redemption',true);
+  // Pending redemptions are a subset of outstanding liabilities until settled.
+  if (redemption>outstanding) throw new Error('redemption exceeds liabilities');
+  return Object.freeze({track:'STABLE_ASSET',mode:'SYNTHETIC',arithmeticCovered:reserve>=outstanding,
+    shortfallUsdMinor:String(reserve>=outstanding?0n:outstanding-reserve),
+    reserveVerified:false,issuanceAuthorized:false,redemptionAuthorized:false});
+}
+module.exports = Object.freeze({reviewRemittanceQuote,reviewVariableSupply,reviewStableReserve});
