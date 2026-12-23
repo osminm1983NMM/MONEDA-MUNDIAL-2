@@ -1,10 +1,12 @@
 'use strict';
 // Historical synthetic USD refund review; policy fixture assumes full original charge.
 const {simulateOrderHistory}=require('./mwd-remittance-order-lifecycle.manual.cjs');
+const {snapshotFixture}=require('./mwd-remittance-fixture-snapshot.manual.cjs');
 function exact(o,keys){if(!o||Object.getPrototypeOf(o)!==Object.prototype||Reflect.ownKeys(o).length!==keys.length||!keys.every(k=>Object.hasOwn(o,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(o,k),'value')))throw new TypeError('invalid record');}
 function ref(v){if(typeof v!=='string'||!/^demo-[a-z0-9]{16,64}$/.test(v))throw new TypeError('synthetic reference required');}
 function amount(v){if(typeof v!=='string'||!/^[1-9][0-9]{0,11}$/.test(v))throw new TypeError('invalid minor amount');return BigInt(v);}
 function reviewSyntheticRefunds(b){
+  b=snapshotFixture(b);
   exact(b,['mode','policy','orders','refunds']);
   if(b.mode!=='SYNTHETIC'||b.policy!=='FIXTURE_FULL_CHARGE'||!Array.isArray(b.orders)||!Array.isArray(b.refunds)||b.orders.length>500||b.refunds.length>500)throw new TypeError('bounded fixture required');
   const orders=new Map(),rows=new Map(),refs=new Set(),exceptions=[];
