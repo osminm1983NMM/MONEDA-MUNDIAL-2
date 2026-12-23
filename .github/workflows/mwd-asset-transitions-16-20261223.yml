@@ -1,0 +1,51 @@
+name: MWD isolated asset transition checks (16)
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-asset-transitions-16-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 44a327b85377f7cf8c5b70802b7cdce583a5ce05
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and exact revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 44a327b85377f7cf8c5b70802b7cdce583a5ce05
+          git merge-base --is-ancestor 44a327b85377f7cf8c5b70802b7cdce583a5ce05 "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-asset-transitions-16-20261223.txt" | cmp - <(printf '%s\n' MWD_ASSET_16_AUTHORIZED 44a327b85377f7cf8c5b70802b7cdce583a5ce05 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b f799951a31e9366bd8ddca45b297fb9d129235bf 882c4df4f8a51e9e6c820a2b0750eb4b6f0e8cfc 0b24eae917a71b375093ee871a3d1933f37b8f00)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs)" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          test "$(git hash-object --no-filters scripts/proposals/mwd-variable-allocation-transition.manual.cjs)" = f799951a31e9366bd8ddca45b297fb9d129235bf
+          test "$(git hash-object --no-filters scripts/proposals/mwd-stable-redemption-transition.manual.cjs)" = 882c4df4f8a51e9e6c820a2b0750eb4b6f0e8cfc
+          test "$(git hash-object --no-filters scripts/proposals/check-mwd-asset-transitions-16.manual.cjs)" = 0b24eae917a71b375093ee871a3d1933f37b8f00
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run isolated synthetic checks
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-assets.XXXXXXXX")"
+          mkdir "$work/home" "$work/evidence"
+          cp scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs scripts/proposals/mwd-variable-allocation-transition.manual.cjs scripts/proposals/mwd-stable-redemption-transition.manual.cjs scripts/proposals/check-mwd-asset-transitions-16.manual.cjs "$work/"
+          env -i PATH="$PATH" HOME="$work/home" LC_ALL=C node --permission --allow-fs-read="$work" "$work/check-mwd-asset-transitions-16.manual.cjs" MWD_ASSET_16_AUTHORIZED | tee "$work/evidence/result.txt"
+          test "$(grep -c '^PASS A[0-9][0-9]$' "$work/evidence/result.txt")" = 16
+          test "$(wc -l < "$work/evidence/result.txt")" = 17
+          grep -Fx 'PASS 16 synthetic asset transition checks only.' "$work/evidence/result.txt"
+          printf '%s\n' 44a327b85377f7cf8c5b70802b7cdce583a5ce05 > "$work/evidence/revision.txt"
+          (cd "$work/evidence" && sha256sum result.txt revision.txt > SHA256SUMS)
+          test -z "$(git status --porcelain)"
+          mv "$work/evidence" "$RUNNER_TEMP/mwd-assets-evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mwd-asset-16-synthetic-evidence
+          path: ${{ runner.temp }}/mwd-assets-evidence/
+          if-no-files-found: error
+          retention-days: 14
