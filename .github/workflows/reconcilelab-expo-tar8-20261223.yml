@@ -1,0 +1,121 @@
+name: ReconcileLAB Expo tar8 isolated compatibility (no APK)
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/reconcilelab-expo-tar8-20261223.txt']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-expo-tar8-20261223
+  cancel-in-progress: false
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 10dc55eef277e4cd3444ad2c553f09eb8fae542d
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact authorization and stage reviewed inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/reconcilelab-dependency-corrected-20261223
+          git show "$GITHUB_SHA:docs/authorizations/reconcilelab-expo-tar8-20261223.txt" | cmp - <(printf '%s\n' MWD_EXPO_TAR8_COMPATIBILITY_AUTHORIZED 10dc55eef277e4cd3444ad2c553f09eb8fae542d f11b746f67d5b3b33273df59f6752bf381b10ab6)
+          test "$(git rev-parse HEAD)" = 10dc55eef277e4cd3444ad2c553f09eb8fae542d
+          test "$(git hash-object scripts/proposals/adapt-expo54-tar8.manual.cjs)" = 5958c79465d0d2162c8338bddb94623abc6adb8a
+          test "$(git rev-parse f11b746f67d5b3b33273df59f6752bf381b10ab6:package-lock.json)" = 4f5077ce746b0f042e7ce88b85d9212f0b81bb9b
+          test "$(git rev-parse f11b746f67d5b3b33273df59f6752bf381b10ab6:package.json)" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
+          umask 077
+          dir="$RUNNER_TEMP/mwd-tar8"
+          mkdir -m 700 "$dir" "$dir/source" "$dir/home" "$dir/evidence"
+          git archive f11b746f67d5b3b33273df59f6752bf381b10ab6 App.js PartnerRegistryScreen.js auth-storage.js candidate-financial-guards.js candidate-receipt-reader.js app.json package.json package-lock.json | tar -xf - -C "$dir/source"
+          cp scripts/proposals/adapt-expo54-tar8.manual.cjs "$dir/adapter.cjs"
+          cd "$dir/source"
+          for gate in 'const DEMO_NETWORK_APPROVED = false;' 'const DEMO_RECEIPT_HISTORY_ENABLED = false;' 'const supabase = null;'; do grep -Fxq "$gate" App.js; done
+          sha256sum App.js PartnerRegistryScreen.js auth-storage.js candidate-financial-guards.js candidate-receipt-reader.js app.json package-lock.json > "$dir/evidence/source-inputs.sha256"
+          cp package.json "$dir/package-before.json"
+          printf '%s\n' 'INCOMPLETE: isolated compatibility not passed.' > "$dir/evidence/result.txt"
+      - name: Install audited dependencies and adapt exact CLI call
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mwd-tar8"
+          cd "$dir/source"
+          clean=(env -i PATH="$PATH" HOME="$dir/home" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
+          "${clean[@]}" npm ci --no-audit --no-fund --engine-strict
+          "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --json > "$dir/evidence/audit.json"
+          "${clean[@]}" node -e 'const r=require(process.argv[1]);if(r.error||r.metadata?.vulnerabilities?.total!==0||Object.keys(r.vulnerabilities||{}).length)process.exit(1)' "$dir/evidence/audit.json"
+          "${clean[@]}" node "$dir/adapter.cjs" "$dir/source" | tee "$dir/evidence/adapter.json"
+          "${clean[@]}" node --check node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js
+          sha256sum --check --strict "$dir/evidence/source-inputs.sha256"
+      - name: Validate extraction checksum, selection, renamed files and traversal
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mwd-tar8"
+          cd "$dir/source"
+          python3 -I - "$dir" <<'PY'
+          import io, pathlib, sys, tarfile
+          root=pathlib.Path(sys.argv[1])
+          for name, members in [('good', [('package/gitignore',b'ignored\n'),('package/android/HelloWorld.txt',b'fixture\n'),('package/skip.txt',b'skip\n')]),('bad',[('package/../../outside.txt',b'forbidden')])]:
+              with tarfile.open(root/(name+'.tgz'),'w:gz') as archive:
+                  for path,data in members:
+                      entry=tarfile.TarInfo(path)
+                      entry.size=len(data)
+                      archive.addfile(entry,io.BytesIO(data))
+          PY
+          env -i PATH="$PATH" HOME="$dir/home" CI=1 LC_ALL=C node - "$dir" <<'NODE' | tee "$dir/evidence/fixture.log"
+          const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict'), crypto=require('node:crypto');
+          const dir=process.argv[2];
+          const {extractLocalNpmTarballAsync:extract}=require(path.resolve('node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js'));
+          (async()=>{
+            const good=path.join(dir,'good.tgz'), out=path.join(dir,'fixture');
+            const digest=await extract(good,{cwd:out,name:'Demo',checksumAlgorithm:'sha256'});
+            assert.equal(digest,crypto.createHash('sha256').update(fs.readFileSync(good)).digest('hex'));
+            assert.equal(fs.readFileSync(path.join(out,'.gitignore'),'utf8'),'ignored\n');
+            assert.equal(fs.readFileSync(path.join(out,'android/demo.txt'),'utf8'),'fixture\n');
+            console.log('PASS: digest and template path rewriting');
+            const selected=path.join(dir,'selected');
+            await extract(good,{cwd:selected,name:'Demo',fileList:['package/gitignore']});
+            assert.equal(fs.readFileSync(path.join(selected,'.gitignore'),'utf8'),'ignored\n');
+            assert.equal(fs.existsSync(path.join(selected,'skip.txt')),false);
+            console.log('PASS: file selection');
+            await assert.rejects(extract(path.join(dir,'bad.tgz'),{cwd:path.join(dir,'bad'),name:'Demo'}));
+            assert.equal(fs.existsSync(path.join(dir,'outside.txt')),false);
+            console.log('PASS: traversal rejected');
+          })().catch(error=>{console.error(error);process.exitCode=1});
+          NODE
+          grep -Fxq 'PASS: traversal rejected' "$dir/evidence/fixture.log"
+      - name: Validate Expo export and native prebuild only
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mwd-tar8"
+          cd "$dir/source"
+          clean=(env -i PATH="$PATH" HOME="$dir/home" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
+          "${clean[@]}" ./node_modules/.bin/expo install --check
+          "${clean[@]}" ./node_modules/.bin/expo export --platform android --output-dir "$dir/bundle"
+          "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
+          test -s android/app/build.gradle
+          test -s android/gradlew
+          sha256sum --check --strict "$dir/evidence/source-inputs.sha256"
+          "${clean[@]}" node - "$dir/package-before.json" <<'NODE'
+          const a=require(process.argv[2]), b=require(process.cwd()+'/package.json'), assert=require('node:assert/strict');
+          for(const k of ['name','version','private','main','dependencies','devDependencies','optionalDependencies','peerDependencies','overrides','resolutions']) assert.deepEqual(b[k],a[k],k);
+          NODE
+          printf '%s\n' 'PASS: tar 8.0.2 retained; fixture checks, strict dependency audit, Expo export and Android prebuild passed. No Gradle, APK, hosted service or installation.' > "$dir/evidence/result.txt"
+          (cd "$dir/evidence" && sha256sum source-inputs.sha256 audit.json adapter.json fixture.log result.txt > SHA256SUMS)
+      - name: Upload only diagnostic evidence, no app source or binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-expo-tar8-compatibility-evidence
+          path: ${{ runner.temp }}/mwd-tar8/evidence/
+          if-no-files-found: warn
+          retention-days: 14
