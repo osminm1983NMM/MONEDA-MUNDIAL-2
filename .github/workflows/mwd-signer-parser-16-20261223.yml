@@ -1,0 +1,57 @@
+name: MWD synthetic signer parser checks (16)
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-signer-parser-16-20261223.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-signer-parser-16-20261223
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 14b58e24a19ed58d4621342edd73bd6faa6e8bf5
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify owner authorization and exact reviewed files
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/reconcilelab-dependency-corrected-20261223
+          test "$(git rev-parse HEAD)" = 14b58e24a19ed58d4621342edd73bd6faa6e8bf5
+          git merge-base --is-ancestor 14b58e24a19ed58d4621342edd73bd6faa6e8bf5 "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-signer-parser-16-20261223.txt" | cmp - <(printf '%s\n' MWD_SIGNER_PARSER_16_AUTHORIZED 14b58e24a19ed58d4621342edd73bd6faa6e8bf5 0ea01da6dc2061c46131ca67f0063b5fc716a79c 13fd6fbef541491fc0650d1c5cac30ada6076e72)
+          test "$(git hash-object --no-filters scripts/proposals/inspect-reconcilelab-apk-v2.manual.py)" = 0ea01da6dc2061c46131ca67f0063b5fc716a79c
+          test "$(git hash-object --no-filters scripts/proposals/check-mwd-signer-parser-16.manual.py)" = 13fd6fbef541491fc0650d1c5cac30ada6076e72
+          test -z "$(git status --porcelain)"
+      - name: Execute exactly 16 synthetic parser fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-signer-16.XXXXXXXX")"
+          mkdir "$work/home" "$work/evidence"
+          cp scripts/proposals/inspect-reconcilelab-apk-v2.manual.py scripts/proposals/check-mwd-signer-parser-16.manual.py "$work/"
+          test "$(git hash-object --no-filters "$work/inspect-reconcilelab-apk-v2.manual.py")" = 0ea01da6dc2061c46131ca67f0063b5fc716a79c
+          test "$(git hash-object --no-filters "$work/check-mwd-signer-parser-16.manual.py")" = 13fd6fbef541491fc0650d1c5cac30ada6076e72
+          env -i PATH="$PATH" HOME="$work/home" LC_ALL=C python3 -I -B "$work/check-mwd-signer-parser-16.manual.py" MWD_SIGNER_PARSER_16_AUTHORIZED 2>&1 | tee "$work/evidence/result.txt"
+          grep -E '^Ran 16 tests in ' "$work/evidence/result.txt"
+          grep -Fx 'OK' "$work/evidence/result.txt"
+          grep -Fx 'PASS 16 synthetic signer-output checks only; no real APK, certificate identity or distribution approval.' "$work/evidence/result.txt"
+          printf '%s\n' 14b58e24a19ed58d4621342edd73bd6faa6e8bf5 > "$work/evidence/revision.txt"
+          printf '%s\n' 'Synthetic parser fixtures only. No real APK, signing, installation or financial access.' > "$work/evidence/SCOPE.txt"
+          (cd "$work/evidence" && sha256sum result.txt revision.txt SCOPE.txt > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
+          test -z "$(git status --porcelain)"
+          mv "$work/evidence" "$RUNNER_TEMP/mwd-signer-16-evidence"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: mwd-signer-parser-16-evidence
+          path: ${{ runner.temp }}/mwd-signer-16-evidence/
+          if-no-files-found: error
+          retention-days: 14
