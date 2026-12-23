@@ -23,16 +23,33 @@ function exactRecord(o, fields) {
     if(!d||!Object.hasOwn(d,'value'))throw new TypeError('data fields only');
   }
 }
+// Snapshot only dense, ordinary arrays containing data properties.
+// Do not invoke custom iterators, inherited indices or accessor properties.
+function snapshotEvents(events) {
+  if(!Array.isArray(events)||Object.getPrototypeOf(events)!==Array.prototype)
+    throw new TypeError('ordinary event array required');
+  const length=Object.getOwnPropertyDescriptor(events,'length').value;
+  if(!Number.isSafeInteger(length)||length<0||length>32||
+      Reflect.ownKeys(events).length!==length+1)
+    throw new TypeError('bounded dense event list required');
+  const out=[];
+  for(let i=0;i<length;i++){
+    const d=Object.getOwnPropertyDescriptor(events,String(i));
+    if(!d||!Object.hasOwn(d,'value'))throw new TypeError('event data required');
+    out.push(d.value);
+  }
+  return out;
+}
 function simulateOrderHistory(input) {
   exactRecord(input,['mode','orderId','beneficiaryRef','quote','createdAtMs','events']);
   if(input.mode!=='SYNTHETIC')throw new Error('synthetic mode required');
   requireId(input.orderId);requireId(input.beneficiaryRef);time(input.createdAtMs);
   if(input.orderId===input.beneficiaryRef)throw new Error('distinct order and beneficiary references');
   const q=reviewRemittanceQuote(input.quote,input.createdAtMs);
-  if(!Array.isArray(input.events)||input.events.length>32)throw new TypeError('bounded event list required');
+  const events=snapshotEvents(input.events);
   let state='QUOTED', last=input.createdAtMs;
   const seen=new Map();
-  for(const e of input.events) {
+  for(const e of events) {
     exactRecord(e,['mode','eventId','orderId','to','atMs']);
     if(e.mode!=='SYNTHETIC'||e.orderId!==input.orderId)throw new Error('event binding mismatch');
     requireId(e.eventId);time(e.atMs);
