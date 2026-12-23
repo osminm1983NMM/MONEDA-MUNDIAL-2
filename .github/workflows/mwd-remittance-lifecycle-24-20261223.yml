@@ -1,0 +1,64 @@
+name: MWD isolated remittance lifecycle checks (24)
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-remittance-lifecycle-24-20261223.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-remittance-lifecycle-24-20261223
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 329730e426297aaf2a68c15722beeb5d18278804
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify explicit authorization and reviewed code
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/reconcilelab-dependency-corrected-20261223
+          test "$(git rev-parse HEAD)" = 329730e426297aaf2a68c15722beeb5d18278804
+          git merge-base --is-ancestor 329730e426297aaf2a68c15722beeb5d18278804 "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-remittance-lifecycle-24-20261223.txt" | cmp - <(printf '%s\n' MWD_REMITTANCE_LIFECYCLE_24_AUTHORIZED 329730e426297aaf2a68c15722beeb5d18278804 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2 8e1b198c6a7c6f30a2da72e8038904085194752f)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs)" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs)" = b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2
+          test "$(git hash-object --no-filters scripts/proposals/check-mwd-remittance-lifecycle-24.manual.cjs)" = 8e1b198c6a7c6f30a2da72e8038904085194752f
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run only 24 synthetic remittance order checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-24.XXXXXXXX")"
+          mkdir "$work/home" "$work/evidence"
+          cp scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs scripts/proposals/check-mwd-remittance-lifecycle-24.manual.cjs "$work/"
+          test "$(git hash-object --no-filters "$work/mwd-parallel-financial-boundaries.manual.cjs")" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          test "$(git hash-object --no-filters "$work/mwd-remittance-order-lifecycle.manual.cjs")" = b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2
+          test "$(git hash-object --no-filters "$work/check-mwd-remittance-lifecycle-24.manual.cjs")" = 8e1b198c6a7c6f30a2da72e8038904085194752f
+          node_bin="$(command -v node)"
+          env -i PATH="$PATH" HOME="$work/home" LC_ALL=C "$node_bin" --permission --allow-fs-read="$work" "$work/check-mwd-remittance-lifecycle-24.manual.cjs" MWD_REMITTANCE_LIFECYCLE_24_AUTHORIZED | tee "$work/evidence/result.txt"
+          test "$(grep -c '^PASS R[0-9][0-9] ' "$work/evidence/result.txt")" = 24
+          test "$(grep '^PASS R[0-9][0-9] ' "$work/evidence/result.txt" | cut -d ' ' -f 2 | sort -u | wc -l)" = 24
+          test "$(wc -l < "$work/evidence/result.txt")" = 25
+          grep -Fx 'PASS 24 synthetic order lifecycle checks only; no payment, refund, network or provider validation.' "$work/evidence/result.txt"
+          printf '%s\n' 329730e426297aaf2a68c15722beeb5d18278804 > "$work/evidence/revision.txt"
+          printf '%s\n' 'Synthetic lifecycle only. No live funds, provider validation, APK or installation.' > "$work/evidence/SCOPE.txt"
+          (cd "$work/evidence" && sha256sum result.txt revision.txt SCOPE.txt > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
+          test -z "$(git status --porcelain)"
+          mv "$work/evidence" "$RUNNER_TEMP/mwd-24-evidence"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: mwd-remittance-lifecycle-24-evidence
+          path: ${{ runner.temp }}/mwd-24-evidence/
+          if-no-files-found: error
+          retention-days: 14
