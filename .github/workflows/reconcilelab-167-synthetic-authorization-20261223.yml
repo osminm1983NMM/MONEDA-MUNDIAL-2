@@ -53,10 +53,13 @@ jobs:
           # Docker remains accessible via its Unix socket; both reviewed
           # financial runners use --network none and --pull=never.
           sudo unshare --net -- sudo -u "$(id -un)" -- env -i \
-            PATH=/usr/bin:/bin HOME="$dir/clean-home" LC_ALL=C.UTF-8 \
+            PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$dir/clean-home" LC_ALL=C.UTF-8 \
             bash -c '
               set -euo pipefail
-              test "$(ls /sys/class/net | paste -sd, -)" = lo
+              test "$(ip -o link show | wc -l)" -eq 1
+              ip -o link show dev lo >/dev/null
+              test -z "$(ip route show default)"
+              test -z "$(ip -6 route show default)"
               exec bash scripts/proposals/run-full-167-synthetic-preflight.manual.sh \
                 MWD_FULL_167_SYNTHETIC_PREFLIGHT_AUTHORIZED "$@"
             ' mwd-167 a3cbd346f1d029d2f4cd71d398ff735c6d615114 \
