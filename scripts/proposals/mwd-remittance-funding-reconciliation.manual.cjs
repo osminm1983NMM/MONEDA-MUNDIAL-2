@@ -1,12 +1,14 @@
 'use strict';
 // Synthetic USD funding reconciliation only; no bank or provider connection.
 const {simulateOrderHistory}=require('./mwd-remittance-order-lifecycle.manual.cjs');
+const {snapshotFixture}=require('./mwd-remittance-fixture-snapshot.manual.cjs');
 function record(o,keys){
   if(!o||Object.getPrototypeOf(o)!==Object.prototype||Reflect.ownKeys(o).length!==keys.length||!keys.every(k=>Object.hasOwn(o,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(o,k),'value')))throw new TypeError('invalid record');
 }
 function ref(v){if(typeof v!=='string'||!/^demo-[a-z0-9]{16,64}$/.test(v))throw new TypeError('synthetic reference required');}
 function amount(v){if(typeof v!=='string'||!/^[1-9][0-9]{0,11}$/.test(v))throw new TypeError('invalid USD minor amount');return BigInt(v);}
 function reviewSyntheticFunding(batch){
+  batch=snapshotFixture(batch);
   record(batch,['mode','orders','funding']);
   if(batch.mode!=='SYNTHETIC'||!Array.isArray(batch.orders)||!Array.isArray(batch.funding)||batch.orders.length>500||batch.funding.length>500)throw new TypeError('bounded synthetic batch required');
   const orders=new Map(),rows=new Map(),refs=new Set(),exceptions=[];
