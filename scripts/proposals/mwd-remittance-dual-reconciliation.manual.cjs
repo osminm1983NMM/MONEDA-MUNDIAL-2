@@ -6,13 +6,23 @@ function reviewDualReconciliation(batch){
   const keys=['mode','orders','funding','payouts'];
   if(!batch||Object.getPrototypeOf(batch)!==Object.prototype||Reflect.ownKeys(batch).length!==keys.length||!keys.every(k=>Object.hasOwn(batch,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(batch,k),'value'))||batch.mode!=='SYNTHETIC')throw new TypeError('synthetic record required');
   // Snapshot JSON-compatible fixture data once, reject non-data properties and sparse arrays.
+  let remaining=100000;
   function copy(v,depth=0){
-    if(depth>12)throw new TypeError('fixture depth');
-    if(v===null||typeof v==='string'||typeof v==='boolean'||Number.isSafeInteger(v))return v;
+    if(--remaining<0||depth>12)throw new TypeError('fixture limit');
+    if(v===null||typeof v==='boolean'||Number.isSafeInteger(v))return v;
+    if(typeof v==='string'&&v.length<=1024)return v;
     if(!v||typeof v!=='object')throw new TypeError('invalid fixture value');
     if(Array.isArray(v)){
-      if(v.length>500||Reflect.ownKeys(v).length!==v.length+1)throw new TypeError('invalid fixture array');
-      return Array.from({length:v.length},(_,i)=>{const d=Object.getOwnPropertyDescriptor(v,String(i));if(!d||!Object.hasOwn(d,'value'))throw new TypeError('data array required');return copy(d.value,depth+1);});
+      if(Object.getPrototypeOf(v)!==Array.prototype)throw new TypeError('ordinary fixture array required');
+      const length=Object.getOwnPropertyDescriptor(v,'length').value;
+      if(!Number.isSafeInteger(length)||length<0||length>500||Reflect.ownKeys(v).length!==length+1)throw new TypeError('invalid fixture array');
+      const out=[];
+      for(let i=0;i<length;i++){
+        const d=Object.getOwnPropertyDescriptor(v,String(i));
+        if(!d||!Object.hasOwn(d,'value'))throw new TypeError('data array required');
+        out.push(copy(d.value,depth+1));
+      }
+      return out;
     }
     if(Object.getPrototypeOf(v)!==Object.prototype||Reflect.ownKeys(v).length>32)throw new TypeError('invalid fixture record');
     return Object.fromEntries(Reflect.ownKeys(v).map(k=>{const d=Object.getOwnPropertyDescriptor(v,k);if(typeof k!=='string'||!Object.hasOwn(d,'value'))throw new TypeError('data fields only');return [k,copy(d.value,depth+1)];}));
