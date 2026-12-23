@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ed39affcb7240c4af90146e7b541995ed94811b4
+          ref: d82d81448d52a1dc95b92ce38a46a3f8de012630
           fetch-depth: 0
           persist-credentials: false
       - name: Verify authorization and pinned source
@@ -23,9 +23,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/validation/reconcilelab-android-20261221
-          git show "$GITHUB_SHA:docs/authorizations/v6-status-https-fixture-20261221.txt" | cmp - <(printf '%s\n' MWD_V6_HTTPS_FIXTURE_AUTHORIZED ed39affcb7240c4af90146e7b541995ed94811b4 936851c9de52fc63434ec2e481cd539717e7c49c)
-          test "$(git rev-parse HEAD)" = ed39affcb7240c4af90146e7b541995ed94811b4
-          test "$(git hash-object scripts/proposals/test-v6-status-https-loopback-isolated.manual.sh)" = f41638e5db323915d2aeeca0db3d288b8acb207e
+          git show "$GITHUB_SHA:docs/authorizations/v6-status-https-fixture-20261221.txt" | cmp - <(printf '%s\n' MWD_V6_HTTPS_FIXTURE_AUTHORIZED d82d81448d52a1dc95b92ce38a46a3f8de012630 936851c9de52fc63434ec2e481cd539717e7c49c)
+          test "$(git rev-parse HEAD)" = d82d81448d52a1dc95b92ce38a46a3f8de012630
+          test "$(git hash-object scripts/proposals/test-v6-status-https-loopback-isolated.manual.sh)" = 07c0fafc2a2151980f351a3cffeffaedc01e0737
           git cat-file -e 936851c9de52fc63434ec2e481cd539717e7c49c^{commit}
           while read -r sha file; do
             test "$(git rev-parse "936851c9de52fc63434ec2e481cd539717e7c49c:$file")" = "$sha"
@@ -54,7 +54,7 @@ jobs:
           bash scripts/proposals/test-v6-status-https-loopback-isolated.manual.sh MWD_V6_HTTPS_FIXTURE_AUTHORIZED "$(cat "$dir/image.txt")" 2>&1 | tee "$dir/rpc.log"
           test "$(grep -c '^PASS:' "$dir/rpc.log")" = 8
           grep -Fxq 'SUMMARY: 8 isolated HTTPS assertions; synthetic sessions and read-only fixture adapter.' "$dir/rpc.log"
-          printf '%s\n' 'scope=actual TLS loopback, existing read-only status client and service, temporary certificate, synthetic sessions and query adapter; no hosted database or actual Auth' 'source=936851c9de52fc63434ec2e481cd539717e7c49c' 'runner=ed39affcb7240c4af90146e7b541995ed94811b4' > "$dir/scope.txt"
+          printf '%s\n' 'scope=actual TLS loopback, existing read-only status client and service, temporary certificate, synthetic sessions and query adapter; no hosted database or actual Auth' 'source=936851c9de52fc63434ec2e481cd539717e7c49c' 'runner=d82d81448d52a1dc95b92ce38a46a3f8de012630' > "$dir/scope.txt"
           (cd "$dir" && sha256sum image.txt rpc.log scope.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Retain isolated evidence
         if: always()
