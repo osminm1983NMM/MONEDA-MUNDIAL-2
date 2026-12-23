@@ -1,13 +1,14 @@
 import React from 'react';
 import {ScrollView,Text,View,StyleSheet} from 'react-native';
-const {buildDemoView}=require('./mwd-offline-financial-demo.manual.cjs');
+const {buildSupportDemoView}=require('./mwd-offline-support-demo.manual.cjs');
 const {createDemoFixture}=require('./mwd-offline-financial-fixture.manual.cjs');
 export default function MwdOfflineFinancialPreview(){
- let data;
- try{data=buildDemoView(createDemoFixture());if(data.mode!=='SYNTHETIC'||data.networkEnabled!==false||data.realMoneyEnabled!==false||data.persistenceEnabled!==false||data.settlementAuthorized!==false||data.issuanceAuthorized!==false||data.redemptionAuthorized!==false)throw Error('unsafe preview');}catch{return <View style={s.page}><Text>DEMO BLOQUEADA — revisión técnica pendiente</Text></View>;}
+ let data,support;
+ try{const integrated=buildSupportDemoView(createDemoFixture());data=integrated.summary;support=integrated.support;if(data.mode!=='SYNTHETIC'||data.networkEnabled!==false||data.realMoneyEnabled!==false||data.persistenceEnabled!==false||data.settlementAuthorized!==false||data.issuanceAuthorized!==false||data.redemptionAuthorized!==false||support.realMoneyEnabled!==false||support.receiptIssued!==false)throw Error('unsafe preview');}catch{return <View style={s.page}><Text>DEMO BLOQUEADA — revisión técnica pendiente</Text></View>;}
  return <ScrollView contentContainerStyle={s.page}>
  <Text style={s.title}>Moneda Mundial 2.0</Text><Text>{data.banner}</Text>
  <View style={s.card}><Text style={s.heading}>Remesas USD–HNL</Text><Text>Conciliación histórica simulada: {data.remittance.historicalRecordsMatched?'Coincide':'Revisar'}</Text><Text>Neto USD (centavos): {data.remittance.usdNetMinor}</Text><Text>Desembolso histórico HNL (centavos): {data.remittance.hnlHistoricalPayoutMinor}</Text></View>
+ <View style={s.card}><Text style={s.heading}>Seguimiento de remesa ficticia</Text><Text>{support.notice}</Text><Text>Estado: {support.state}</Text><Text>Revisión: {support.evidence}</Text><Text>Principal USD (centavos): {support.principalMinor}</Text><Text>Comisión USD (centavos): {support.feeMinor}</Text><Text>Total USD (centavos): {support.totalMinor}</Text><Text>Destino HNL (centavos): {support.destinationMinor}</Text><Text>Incidencias de orden: {support.issueCount}</Text></View>
  <View style={s.card}><Text style={s.heading}>Moneda Mundial Digital</Text><Text>Cobertura aritmética ficticia: {data.stable.arithmeticCovered?'Sí':'No'}</Text><Text>Redención pendiente simulada (centavos USD): {data.stable.pendingRedemptionUsdMinor}</Text></View>
  <View style={s.card}><Text style={s.heading}>Coin Wins — nombre provisional</Text><Text>Unidades emitidas ficticias: {data.variable.issuedUnits}</Text><Text>Unidades reservadas ficticias: {data.variable.reservedUnits}</Text></View>
  <Text>Sin conexión financiera. Sin operaciones reales. Reservas y proveedor no verificados.</Text>
