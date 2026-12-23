@@ -1,0 +1,80 @@
+name: ReconcileLAB protected build dependency diagnostic
+# Diagnostic continuation of the owner-authorized internal build.
+# No application build, deployment, installation or dependency changes.
+on:
+  push:
+    branches: [draft/android-abi-gate-20261222]
+    paths: ['.github/workflows/reconcilelab-internal-build-audit-diagnostic-20261223.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-build-audit-diagnostic
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a3cbd346f1d029d2f4cd71d398ff735c6d615114
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check existing owner authorization and exact dependency inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/android-abi-gate-20261222
+          git show "$GITHUB_SHA:docs/authorizations/reconcilelab-internal-build-20261223.txt" | cmp - <(printf '%s\n' MWD_BUILD_AFTER_151_AUTHORIZED a3cbd346f1d029d2f4cd71d398ff735c6d615114 34764682bc542572fb42a61ce57c4ac58a40f2328e9a20b6b012ef5c74c72c8f 9a27f7b57ca7707979a5760f79d3aaa128357d21a14aca5d7a56e95e41f04388)
+          test "$(git rev-parse HEAD)" = a3cbd346f1d029d2f4cd71d398ff735c6d615114
+          test "$(git hash-object package.json)" = 94970755e6e13ac9e7ed965e7f1543dbc7e17019
+          test "$(git hash-object package-lock.json)" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reproduce and retain exact audit decision
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence="$RUNNER_TEMP/mwd-audit-diagnostic"
+          mkdir "$evidence"
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          mkdir "$stage/source" "$stage/home"
+          git archive HEAD package.json package-lock.json | tar -xf - -C "$stage/source"
+          cd "$stage/source"
+          sha256sum package.json package-lock.json > "$evidence/dependencies.sha256"
+          clean=(env -i "PATH=$PATH" "HOME=$stage/home" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
+          "${clean[@]}" node --version > "$evidence/toolchain.txt"
+          "${clean[@]}" npm --version >> "$evidence/toolchain.txt"
+          rc=0
+          "${clean[@]}" npm ci --no-audit --no-fund --engine-strict --ignore-scripts > "$evidence/install.log" 2>&1 || rc=$?
+          printf '%s\n' "$rc" > "$evidence/install-exit.txt"
+          test "$rc" = 0
+          sha256sum --check --strict "$evidence/dependencies.sha256"
+          rc=0
+          "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --json > "$evidence/audit.json" 2> "$evidence/audit-stderr.txt" || rc=$?
+          printf '%s\n' "$rc" > "$evidence/audit-exit.txt"
+          python3 -I - "$evidence" <<'PY'
+          import json,pathlib,sys
+          root=pathlib.Path(sys.argv[1])
+          try:
+              report=json.loads((root/'audit.json').read_text())
+          except (ValueError,OSError) as exc:
+              report={'error':{'message':str(exc)}}
+          summary={'audit_exit':int((root/'audit-exit.txt').read_text()),'error':report.get('error'),'counts':report.get('metadata',{}).get('vulnerabilities'),'affected':{name:{k:v.get(k) for k in ('severity','isDirect','range','fixAvailable','via','nodes')} for name,v in report.get('vulnerabilities',{}).items()}}
+          (root/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+          print(json.dumps(summary,indent=2))
+          PY
+          sha256sum --check --strict "$evidence/dependencies.sha256"
+          (cd "$evidence" && sha256sum dependencies.sha256 toolchain.txt install.log install-exit.txt audit.json audit-stderr.txt audit-exit.txt summary.json > SHA256SUMS)
+          echo 'Diagnostic complete. A successful diagnostic does not mean the audit passed.'
+      - name: Retain diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-protected-build-audit-diagnostic
+          path: ${{ runner.temp }}/mwd-audit-diagnostic/
+          if-no-files-found: warn
+          retention-days: 14
