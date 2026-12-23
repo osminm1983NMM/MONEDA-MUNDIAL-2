@@ -1,0 +1,39 @@
+name: MWD refund reconciliation 12
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-refund-12-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2ebced1f41230ef3171cf84ad59a3a1c77af5486
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify authorization and source
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:docs/authorizations/mwd-refund-12-20261223.txt" | cmp - <(printf '%s\n' MWD_REFUND_12_AUTHORIZED 2ebced1f41230ef3171cf84ad59a3a1c77af5486 0106fbea9349c84e8544627ae4c56e8de02e965e 922324764a4237c8e68f1d326d60eb97fa67a224 b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b)
+          test "$(git rev-parse HEAD)" = 2ebced1f41230ef3171cf84ad59a3a1c77af5486
+          test "$(git hash-object --no-filters scripts/proposals/check-mwd-refund-12.manual.cjs)" = 0106fbea9349c84e8544627ae4c56e8de02e965e
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs)" = 922324764a4237c8e68f1d326d60eb97fa67a224
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs)" = b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2
+          test "$(git hash-object --no-filters scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs)" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+      - name: Run isolated synthetic cases
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-refund.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          cp scripts/proposals/check-mwd-refund-12.manual.cjs scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs "$work/"
+          cd "$work"
+          env -i PATH="$PATH" HOME="$work" node check-mwd-refund-12.manual.cjs MWD_REFUND_12_AUTHORIZED | tee result.txt
+          test "$(grep -c '^PASS R[0-9][0-9]$' result.txt)" = 12
+          grep -Fx 'PASS 12 synthetic refund checks only.' result.txt
