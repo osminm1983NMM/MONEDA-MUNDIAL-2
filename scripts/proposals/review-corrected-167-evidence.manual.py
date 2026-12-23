@@ -72,6 +72,26 @@ def review(path, expected):
     require(lines(I + "scope.txt") == base + ["scope=synthetic_only"], "wrong integrated scope")
     require(lines(I + "android/scope.txt") == [base[0], "scope=synthetic_android_parsers_only"], "wrong Android scope")
     require(lines(I + "financial/scope.txt") == [base[0], "javascript_source=79e82a34b0b1a446bf05af1e57e39f2933674f4a", *base[1:]], "wrong financial scope")
+    require(lines(P + "build-gate/scope.txt") == [
+        base[0], "scope=16_synthetic_151_gate_regressions_only",
+        "suite_blob=d707cac2707643f58013b346b7f30ebbeae4e808",
+        "builder_blob=5027e1b4c02c7071ef3d716098031613c7879fd2",
+        "legacy_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5",
+    ], "wrong build gate scope")
+    require(lines(P + "preflight-151/additional/scope.txt") == [
+        base[0], "scope=14_synthetic_full_evidence_gate_regressions_only",
+        "builder_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5",
+        "test_blob=af68cfa654b80c092dbf47cd6593e592fc5447d3",
+    ], "wrong additional gate scope")
+    for name, result in (
+        (P + "build-gate/result.txt", "PASS: 16 synthetic build-gate regressions only. No APK build or connected acceptance."),
+        (P + "preflight-151/result.txt", "PASS: 151 synthetic checks (137 integrated plus 14 additional) and isolated accounting rehearsal only. No HTTPS revalidation, APK build, emulator, hosted service or real-money acceptance."),
+        (P + "preflight-151/additional/result.txt", "PASS: 14 additional synthetic evidence-gate regressions only. No build, emulator, hosted service or real-money acceptance."),
+        (I + "result.txt", "PASS: combined synthetic preflight only (64 Python methods, 73 JavaScript tests and isolated accounting rehearsal). No APK, connected server or real-money acceptance."),
+        (I + "android/result.txt", "PASS: 64 synthetic parser regression methods only. No APK, build, emulator, financial service or hosted validation."),
+        (I + "financial/result.txt", "PASS: combined synthetic gate only. Hosted functionality, APK build and emulator acceptance remain unverified."),
+    ):
+        require(lines(name) == [result], "unexpected subgroup result: " + name)
     require(lines(P + "result.txt") == ["PASS: 167 synthetic checks (151 preflight plus 16 build-gate regressions) and isolated accounting rehearsal only. No HTTPS revalidation, APK build, emulator, hosted service or real-money acceptance."], "wrong 167 result")
     for name, count in (
         (P + "build-gate/regressions.log", 16),
@@ -83,7 +103,7 @@ def review(path, expected):
     ):
         log = lines(name)
         summaries = [line for line in log if re.match(r"^Ran [0-9]+ tests? in ", line)]
-        require(len(summaries) == 1 and re.fullmatch(rf"Ran {count} tests in [0-9]+(?:\.[0-9]+)?s", summaries[0]) and log[-1:] == ["OK"], "unexpected regression result: " + name)
+        require(len(summaries) == 1 and re.fullmatch(rf"Ran {count} tests in [0-9]+(?:\.[0-9]+)?s", summaries[0]) and log[-1:] == ["OK"] and log.count("OK") == 1, "unexpected regression result: " + name)
     js = lines(I + "financial/javascript.log")
     for label, count in (("tests",73),("pass",73),("fail",0),("skipped",0),("cancelled",0),("todo",0)):
         require([line for line in js if re.match(r"^\s*#\s*" + label + r"\b", line)] == [f"# {label} {count}"], "wrong JS counter: " + label)
