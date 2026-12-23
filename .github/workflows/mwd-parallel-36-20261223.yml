@@ -1,0 +1,64 @@
+name: MWD isolated three-track financial checks (36)
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-parallel-36-20261223.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-parallel-36-20261223
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 01e56e1879ecba38d47d5149804abebe98cdce67
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify explicit authorization and exact code
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/reconcilelab-dependency-corrected-20261223
+          test "$(git rev-parse HEAD)" = 01e56e1879ecba38d47d5149804abebe98cdce67
+          git merge-base --is-ancestor 01e56e1879ecba38d47d5149804abebe98cdce67 "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-parallel-36-20261223.txt" | cmp - <(printf '%s\n' MWD_PARALLEL_36_SYNTHETIC_AUTHORIZED 01e56e1879ecba38d47d5149804abebe98cdce67 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b ea3373e59f7d275e18521b3ac0faa298655f86dc)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs)" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          test "$(git hash-object --no-filters scripts/proposals/check-mwd-parallel-36.manual.cjs)" = ea3373e59f7d275e18521b3ac0faa298655f86dc
+          test -z "$(git status --porcelain)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Execute exactly 36 synthetic checks without project dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-36.XXXXXXXX")"
+          mkdir "$work/home" "$work/evidence"
+          cp scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs scripts/proposals/check-mwd-parallel-36.manual.cjs "$work/"
+          test "$(git hash-object --no-filters "$work/mwd-parallel-financial-boundaries.manual.cjs")" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          test "$(git hash-object --no-filters "$work/check-mwd-parallel-36.manual.cjs")" = ea3373e59f7d275e18521b3ac0faa298655f86dc
+          # Run without repository credentials, server settings or project dependencies.
+          node_bin="$(command -v node)"
+          env -i PATH="$PATH" HOME="$work/home" LC_ALL=C "$node_bin" --permission --allow-fs-read="$work" "$work/check-mwd-parallel-36.manual.cjs" MWD_PARALLEL_36_SYNTHETIC_AUTHORIZED | tee "$work/evidence/result.txt"
+          test "$(grep -c '^PASS R[0-9][0-9] ' "$work/evidence/result.txt")" = 16
+          test "$(grep -c '^PASS V[0-9][0-9] ' "$work/evidence/result.txt")" = 10
+          test "$(grep -c '^PASS S[0-9][0-9] ' "$work/evidence/result.txt")" = 10
+          test "$(wc -l < "$work/evidence/result.txt")" = 37
+          grep -Fx 'PASS 36 synthetic checks only; no network, funds, reserve verification, real issuance or settlement.' "$work/evidence/result.txt"
+          printf '%s\n' 01e56e1879ecba38d47d5149804abebe98cdce67 > "$work/evidence/revision.txt"
+          printf '%s\n' 'Synthetic arithmetic only; no APK, hosted validation or authorization for real funds.' > "$work/evidence/SCOPE.txt"
+          (cd "$work/evidence" && sha256sum result.txt revision.txt SCOPE.txt > SHA256SUMS && sha256sum --check --strict SHA256SUMS)
+          test -z "$(git status --porcelain)"
+          mv "$work/evidence" "$RUNNER_TEMP/mwd-36-evidence"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: mwd-parallel-36-synthetic-evidence
+          path: ${{ runner.temp }}/mwd-36-evidence/
+          if-no-files-found: error
+          retention-days: 14
