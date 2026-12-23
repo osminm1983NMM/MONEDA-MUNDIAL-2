@@ -1,0 +1,30 @@
+name: MWD emulator runtime dependency batch v2
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-emulator-library-batch-v2-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 61a45349d0d2fa45d9fb52bcc11fd8cc8202f417
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and exact source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 61a45349d0d2fa45d9fb52bcc11fd8cc8202f417
+          git merge-base --is-ancestor 61a45349d0d2fa45d9fb52bcc11fd8cc8202f417 "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-emulator-library-batch-v2-20261223.txt" | cmp - <(printf '%s\n' MWD_EMULATOR_LIBRARY_BATCH_AUTHORIZED 61a45349d0d2fa45d9fb52bcc11fd8cc8202f417 9b00512c61aa3b830c176414038e21442d85aa8b)
+          test "$(git hash-object --no-filters scripts/proposals/reconcilelab-emulator-library-batch-v2.manual.sh)" = 9b00512c61aa3b830c176414038e21442d85aa8b
+          bash -n scripts/proposals/reconcilelab-emulator-library-batch-v2.manual.sh
+      - name: Inspect corrected runtime dependencies without boot
+        run: |
+          set -euo pipefail
+          bash scripts/proposals/reconcilelab-emulator-library-batch-v2.manual.sh MWD_EMULATOR_LIBRARY_BATCH_AUTHORIZED
+          test -z "$(git status --porcelain)"
