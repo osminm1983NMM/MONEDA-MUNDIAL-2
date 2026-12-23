@@ -1,0 +1,69 @@
+name: MWD 121 authorized isolated synthetic checks
+on:
+  push:
+    branches: [test/mwd-isolated-121-20261223]
+    paths: ['docs/authorizations/mwd-isolated-121-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: remittance-97
+            ref: 595deffa05677cbc29cebcb8d090fa4f50ecf0e8
+            script: run-mwd-remittance-hardening-97.manual.cjs
+            token: MWD_REMITTANCE_HARDENING_97_AUTHORIZED
+            engine: node
+          - group: financial-preview-12
+            ref: 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+            script: check-mwd-offline-financial-demo.manual.cjs
+            token: MWD_OFFLINE_DEMO_AUTHORIZED
+            engine: node
+          - group: manifest-12
+            ref: 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+            script: check-mwd-offlinedemo-manifest-12.manual.py
+            token: MWD_OFFLINE_MANIFEST_12_AUTHORIZED
+            engine: python3
+    name: ${{ matrix.group }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify authorization and execute with private network namespace
+        shell: bash
+        env:
+          EXPECTED_REF: ${{ matrix.ref }}
+          SCRIPT: ${{ matrix.script }}
+          ENGINE: ${{ matrix.engine }}
+          AUTH: ${{ matrix.token }}
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:docs/authorizations/mwd-isolated-121-20261223.txt" | cmp - <(printf '%s\n' MWD_ISOLATED_121_AUTHORIZED 595deffa05677cbc29cebcb8d090fa4f50ecf0e8 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd)
+          test "$(git rev-parse HEAD)" = "$EXPECTED_REF"
+          test -z "$(git status --porcelain)"
+          echo "Reviewed revision: $EXPECTED_REF"
+          node --version
+          python3 --version
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-121.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/home" "$work/src"
+          cp -r scripts/proposals/. "$work/src/"
+          engine="$(command -v "$ENGINE")"
+          cd "$work/src"
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$work/home" LANG=C TZ=UTC /bin/bash -euc '
+            test "$(id -u)" != 0
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            echo "Private network namespace verified; no external interface or route."
+            exec "$1" "$2" "$3"
+          ' _ "$engine" "$SCRIPT" "$AUTH"
