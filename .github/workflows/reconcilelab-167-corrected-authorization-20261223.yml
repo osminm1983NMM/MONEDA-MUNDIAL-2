@@ -1,0 +1,87 @@
+name: ReconcileLAB corrected candidate 167 synthetic checks (explicit authorization)
+# Adding this workflow does not start tests. Only the separate owner-authorized
+# marker on this draft branch starts the pinned synthetic validation.
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/reconcilelab-167-corrected-20261223.txt']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-167-corrected-20261223
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f11b746f67d5b3b33273df59f6752bf381b10ab6
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify explicit authorization and reviewed inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/reconcilelab-dependency-corrected-20261223
+          git show "$GITHUB_SHA:docs/authorizations/reconcilelab-167-corrected-20261223.txt" | cmp - <(printf '%s\n' MWD_FULL_167_SYNTHETIC_PREFLIGHT_AUTHORIZED f11b746f67d5b3b33273df59f6752bf381b10ab6)
+          test "$(git rev-parse HEAD)" = f11b746f67d5b3b33273df59f6752bf381b10ab6
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git hash-object scripts/proposals/run-full-167-synthetic-preflight.manual.sh)" = a56e16fd6b17074fb1ede1dd7b1ed3247f889e3f
+          git merge-base --is-ancestor f11b746f67d5b3b33273df59f6752bf381b10ab6 "$GITHUB_SHA"
+          test "$(git rev-parse HEAD:package.json)" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
+          test "$(git rev-parse HEAD:package-lock.json)" = 4f5077ce746b0f042e7ce88b85d9212f0b81bb9b
+          test "$(git rev-parse HEAD:App.js)" = d812dbf5cda15534be034ce7501f1e4eab0fdc52
+          bash -n scripts/proposals/run-full-167-synthetic-preflight.manual.sh
+          /usr/bin/python3 -I -c 'import sys; assert sys.version_info >= (3,11)'
+      - name: Prepare official images before isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mwd-167-evidence"
+          mkdir -m 700 "$dir"
+          docker pull docker.io/library/node:22-bookworm
+          docker pull docker.io/library/postgres:17-bookworm
+          docker image inspect --format '{{.Id}}' docker.io/library/node:22-bookworm > "$dir/node-image.txt"
+          docker image inspect --format '{{.Id}}' docker.io/library/postgres:17-bookworm > "$dir/postgres-image.txt"
+          docker image inspect --format '{{json .RepoDigests}}' docker.io/library/node:22-bookworm > "$dir/node-repo-digests.txt"
+          docker image inspect --format '{{json .RepoDigests}}' docker.io/library/postgres:17-bookworm > "$dir/postgres-repo-digests.txt"
+      - name: Run authorized synthetic checks in isolated network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/mwd-167-evidence"
+          mkdir -m 700 "$dir/clean-home"
+          # Host Python and orchestration use a fresh network namespace.
+          # Docker remains accessible via its Unix socket; both reviewed
+          # financial runners use --network none and --pull=never.
+          sudo unshare --net -- sudo -u "$(id -un)" -- env -i \
+            PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$dir/clean-home" LC_ALL=C.UTF-8 \
+            bash -c '
+              set -euo pipefail
+              test "$(ip -o link show | wc -l)" -eq 1
+              ip -o link show dev lo >/dev/null
+              test -z "$(ip route show default)"
+              test -z "$(ip -6 route show default)"
+              exec bash scripts/proposals/run-full-167-synthetic-preflight.manual.sh \
+                MWD_FULL_167_SYNTHETIC_PREFLIGHT_AUTHORIZED "$@"
+            ' mwd-167 f11b746f67d5b3b33273df59f6752bf381b10ab6 \
+            "$(cat "$dir/node-image.txt")" "$(cat "$dir/postgres-image.txt")" \
+            "$dir/preflight" 2>&1 | tee "$dir/runner.log"
+          grep -Fxq 'PASS: 167 synthetic checks (151 preflight plus 16 build-gate regressions) and isolated accounting rehearsal only. No HTTPS revalidation, APK build, emulator, hosted service or real-money acceptance.' "$dir/preflight/result.txt"
+          (cd "$dir/preflight" && sha256sum --check --strict SHA256SUMS)
+          printf '%s\n' f11b746f67d5b3b33273df59f6752bf381b10ab6 > "$dir/revision.txt"
+          (cd "$dir" && sha256sum node-image.txt postgres-image.txt node-repo-digests.txt postgres-repo-digests.txt runner.log revision.txt preflight/SHA256SUMS > RUN-SHA256SUMS && sha256sum --check --strict RUN-SHA256SUMS)
+      - name: Retain synthetic evidence and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-167-corrected-evidence
+          path: |
+            ${{ runner.temp }}/mwd-167-evidence/*.txt
+            ${{ runner.temp }}/mwd-167-evidence/*.log
+            ${{ runner.temp }}/mwd-167-evidence/RUN-SHA256SUMS
+            ${{ runner.temp }}/mwd-167-evidence/preflight/
+          if-no-files-found: warn
+          retention-days: 14
