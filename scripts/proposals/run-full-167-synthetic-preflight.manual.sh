@@ -26,10 +26,10 @@ while read -r sha file; do
   test "$(git rev-parse "$revision:$file")" = "$sha"
   test "$(git hash-object "$file")" = "$sha"
 done <<'MANIFEST'
-f1d776f7232d8f361c526115f5d00388cd0c9309 scripts/proposals/evidence-151-gate.manual.test.py
-d426534765b708c381ef8e121d9902c5154579bf scripts/proposals/build-after-151.manual.py
-e781fe130fa6df6b32f78ac24bb0932f397544d1 scripts/proposals/build-after-137.manual.py
-ee21f96a7ed85d860add9c4c766ae9da9d2d7247 scripts/proposals/run-full-151-synthetic-preflight.manual.sh
+d707cac2707643f58013b346b7f30ebbeae4e808 scripts/proposals/evidence-151-gate.manual.test.py
+5027e1b4c02c7071ef3d716098031613c7879fd2 scripts/proposals/build-after-151.manual.py
+f1cc3615421115764898f9db8b284a6e8aa8e1c5 scripts/proposals/build-after-137.manual.py
+9d6f121931923b2a2d841fbb35d64ed2d8255f25 scripts/proposals/run-full-151-synthetic-preflight.manual.sh
 MANIFEST
 test ! -e "$5" && test ! -L "$5"
 output="$(realpath -m -- "$5")"
@@ -50,7 +50,7 @@ for file in evidence-151-gate.manual.test.py build-after-151.manual.py build-aft
   test "$(git hash-object "$stage/$file")" = "$(git rev-parse "$revision:scripts/proposals/$file")"
 done
 printf 'checkout=%s\nnode_image=%s\npostgres_image=%s\nscope=167_synthetic_checks_and_accounting_rehearsal_only\n' "$revision" "$node_image" "$pg_image" > "$output/scope.txt"
-printf 'checkout=%s\nscope=16_synthetic_151_gate_regressions_only\nsuite_blob=f1d776f7232d8f361c526115f5d00388cd0c9309\nbuilder_blob=d426534765b708c381ef8e121d9902c5154579bf\nlegacy_blob=e781fe130fa6df6b32f78ac24bb0932f397544d1\n' "$revision" > "$output/build-gate/scope.txt"
+printf 'checkout=%s\nscope=16_synthetic_151_gate_regressions_only\nsuite_blob=d707cac2707643f58013b346b7f30ebbeae4e808\nbuilder_blob=5027e1b4c02c7071ef3d716098031613c7879fd2\nlegacy_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5\n' "$revision" > "$output/build-gate/scope.txt"
 printf '%s\n' 'INCOMPLETE: build-gate regressions not passed.' > "$output/build-gate/result.txt"
 env -i "PATH=$PATH" "HOME=$stage/home" LC_ALL=C python3 -I --version > "$output/build-gate/python-version.txt" 2>&1
 env -i "PATH=$PATH" "HOME=$stage/home" LC_ALL=C python3 -I -B "$stage/evidence-151-gate.manual.test.py" MWD_EVIDENCE_151_REGRESSION_AUTHORIZED > "$output/build-gate/regressions.log" 2>&1
@@ -82,7 +82,7 @@ verify_manifest "$output/preflight-151/integrated/financial" scope.txt javascrip
 verify_manifest "$output/preflight-151/integrated" scope.txt android/SHA256SUMS financial/SHA256SUMS result.txt
 verify_manifest "$output/preflight-151" scope.txt additional/SHA256SUMS integrated/SHA256SUMS result.txt
 test "$(cat "$output/preflight-151/scope.txt")" = "$(printf 'checkout=%s\nnode_image=%s\npostgres_image=%s\nscope=151_synthetic_checks_and_accounting_rehearsal_only\n' "$revision" "$node_image" "$pg_image")"
-test "$(cat "$output/build-gate/scope.txt")" = "$(printf 'checkout=%s\nscope=16_synthetic_151_gate_regressions_only\nsuite_blob=f1d776f7232d8f361c526115f5d00388cd0c9309\nbuilder_blob=d426534765b708c381ef8e121d9902c5154579bf\nlegacy_blob=e781fe130fa6df6b32f78ac24bb0932f397544d1\n' "$revision")"
+test "$(cat "$output/build-gate/scope.txt")" = "$(printf 'checkout=%s\nscope=16_synthetic_151_gate_regressions_only\nsuite_blob=d707cac2707643f58013b346b7f30ebbeae4e808\nbuilder_blob=5027e1b4c02c7071ef3d716098031613c7879fd2\nlegacy_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5\n' "$revision")"
 test "$(cat "$output/build-gate/result.txt")" = 'PASS: 16 synthetic build-gate regressions only. No APK build or connected acceptance.'
 test "$(cat "$output/preflight-151/result.txt")" = 'PASS: 151 synthetic checks (137 integrated plus 14 additional) and isolated accounting rehearsal only. No HTTPS revalidation, APK build, emulator, hosted service or real-money acceptance.'
 printf '%s\n' 'PASS: 167 synthetic checks (151 preflight plus 16 build-gate regressions) and isolated accounting rehearsal only. No HTTPS revalidation, APK build, emulator, hosted service or real-money acceptance.' > "$output/result.txt"

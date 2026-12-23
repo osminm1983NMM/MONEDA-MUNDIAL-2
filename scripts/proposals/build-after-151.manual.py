@@ -15,9 +15,9 @@ import tempfile
 
 BASE = "6928aeb7f591bfa5a11578928a36b6cbc5c84111"
 PINS = {
-    "scripts/proposals/build-after-137.manual.py": "e781fe130fa6df6b32f78ac24bb0932f397544d1",
-    "scripts/proposals/run-full-151-synthetic-preflight.manual.sh": "ee21f96a7ed85d860add9c4c766ae9da9d2d7247",
-    "scripts/proposals/run-android-14-regressions.manual.sh": "3c7b2e2b9986cf3b3d2181f88755d7b90515bd99",
+    "scripts/proposals/build-after-137.manual.py": "f1cc3615421115764898f9db8b284a6e8aa8e1c5",
+    "scripts/proposals/run-full-151-synthetic-preflight.manual.sh": "9d6f121931923b2a2d841fbb35d64ed2d8255f25",
+    "scripts/proposals/run-android-14-regressions.manual.sh": "2beb498254febb3dec8b48c978e173400c9e2fd1",
 }
 ADDITIONAL = ("scope.txt", "python-version.txt", "regressions.log", "result.txt")
 TOP = ("scope.txt", "additional/SHA256SUMS", "integrated/SHA256SUMS", "result.txt")
@@ -97,7 +97,7 @@ def snapshot(source, target, revision, approved, legacy):
             "integrated scope mismatch")
     require(files["additional/scope.txt"].decode().splitlines()==[
             "checkout="+revision,"scope=14_synthetic_full_evidence_gate_regressions_only",
-            "builder_blob=e781fe130fa6df6b32f78ac24bb0932f397544d1",
+            "builder_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5",
             "test_blob=af68cfa654b80c092dbf47cd6593e592fc5447d3"],"additional scope mismatch")
     lines=files["additional/regressions.log"].decode().splitlines()
     summaries=[line for line in lines if re.match(r"^Ran [0-9]+ tests? in ",line)]

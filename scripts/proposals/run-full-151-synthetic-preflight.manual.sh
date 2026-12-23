@@ -26,8 +26,8 @@ while read -r sha file; do
   test "$(git rev-parse "$revision:$file")" = "$sha"
   test "$(git hash-object "$file")" = "$sha"
 done <<'MANIFEST'
-95edcb878d18a76124cd27a59cd0654a1b23b971 scripts/proposals/run-full-137-synthetic-preflight.manual.sh
-3c7b2e2b9986cf3b3d2181f88755d7b90515bd99 scripts/proposals/run-android-14-regressions.manual.sh
+226553a7d0ac0e1e7a959a59fb20cee902ca2480 scripts/proposals/run-full-137-synthetic-preflight.manual.sh
+2beb498254febb3dec8b48c978e173400c9e2fd1 scripts/proposals/run-android-14-regressions.manual.sh
 MANIFEST
 test ! -e "$5" && test ! -L "$5"
 output="$(realpath -m -- "$5")"
@@ -53,7 +53,7 @@ verify_manifest "$output/additional" scope.txt python-version.txt regressions.lo
 verify_manifest "$output/integrated/android" scope.txt python-version.txt evidence-parser.log package-parser.log offline-ui-parser.log abi-parser.log result.txt
 verify_manifest "$output/integrated/financial" scope.txt javascript.log accounting.log result.txt
 verify_manifest "$output/integrated" scope.txt android/SHA256SUMS financial/SHA256SUMS result.txt
-test "$(cat "$output/additional/scope.txt")" = "$(printf 'checkout=%s\nscope=14_synthetic_full_evidence_gate_regressions_only\nbuilder_blob=e781fe130fa6df6b32f78ac24bb0932f397544d1\ntest_blob=af68cfa654b80c092dbf47cd6593e592fc5447d3\n' "$revision")"
+test "$(cat "$output/additional/scope.txt")" = "$(printf 'checkout=%s\nscope=14_synthetic_full_evidence_gate_regressions_only\nbuilder_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5\ntest_blob=af68cfa654b80c092dbf47cd6593e592fc5447d3\n' "$revision")"
 test "$(cat "$output/integrated/scope.txt")" = "$(printf 'checkout=%s\nnode_image=%s\npostgres_image=%s\nscope=synthetic_only\n' "$revision" "$node_image" "$pg_image")"
 test "$(cat "$output/additional/result.txt")" = 'PASS: 14 additional synthetic evidence-gate regressions only. No build, emulator, hosted service or real-money acceptance.'
 test "$(cat "$output/integrated/result.txt")" = 'PASS: combined synthetic preflight only (64 Python methods, 73 JavaScript tests and isolated accounting rehearsal). No APK, connected server or real-money acceptance.'

@@ -20,7 +20,7 @@ check_checkout
 git merge-base --is-ancestor 0919e6cd22eb9cc8765217d574af38f52071d559 "$revision"
 builder=build-after-137.manual.py
 suite=full-evidence-gate.manual.test.py
-builder_blob=e781fe130fa6df6b32f78ac24bb0932f397544d1
+builder_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5
 suite_blob=af68cfa654b80c092dbf47cd6593e592fc5447d3
 for file in "$builder" "$suite"; do
   test -f "scripts/proposals/$file" && test ! -L "scripts/proposals/$file"

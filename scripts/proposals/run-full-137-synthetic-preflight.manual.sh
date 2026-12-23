@@ -27,7 +27,7 @@ while read -r sha file; do
   test "$(git rev-parse "$revision:$file")" = "$sha"
   test "$(git hash-object "$file")" = "$sha"
 done <<'MANIFEST'
-84c5ac0f723458cf4d570628de7602e2d926dbec scripts/proposals/run-android-64-synthetic.manual.sh
+a50de0eace38230dc8de750b0c184f483575e41e scripts/proposals/run-android-64-synthetic.manual.sh
 edd03a9f246e6cac67d49fabd85fd29d16bdf46b scripts/proposals/run-candidate-integrated-synthetic.manual.sh
 MANIFEST
 output="$(realpath -m -- "$5")"

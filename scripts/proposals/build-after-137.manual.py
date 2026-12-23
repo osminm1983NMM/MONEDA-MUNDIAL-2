@@ -107,8 +107,8 @@ def main():
                 "checkout must be clean and exact")
         subprocess.run(["git","merge-base","--is-ancestor","c8de4baafc0a367b3ee3b46f12e71d09c9b8f435",args.revision],check=True)
         for name,expected in (
-            ("scripts/proposals/build-reconcilelab-android.manual.sh","edb19f46db96bfb454a6e50cf350a97128239589"),
-            ("scripts/proposals/run-full-137-synthetic-preflight.manual.sh","95edcb878d18a76124cd27a59cd0654a1b23b971"),
+            ("scripts/proposals/build-reconcilelab-android.manual.sh","1cc572c20d96a8ffa45782464fc97fc827e2be26"),
+            ("scripts/proposals/run-full-137-synthetic-preflight.manual.sh","226553a7d0ac0e1e7a959a59fb20cee902ca2480"),
             ("scripts/proposals/inspect-reconcilelab-apk.py","d0ed2bdd2d1a57391404a2517e14a310444ffec1")):
             require(not Path(name).is_symlink() and git("rev-parse",args.revision+":"+name)==expected
                     and git("hash-object",name)==expected,"unexpected script: "+name)

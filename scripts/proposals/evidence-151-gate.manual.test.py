@@ -28,7 +28,7 @@ class Evidence151Tests(unittest.TestCase):
             (self.source / d).mkdir(parents=True)
         self.put("scope.txt", f"checkout={REV}\n{NODE}\n{PG}\nscope=151_synthetic_checks_and_accounting_rehearsal_only\n")
         self.put("result.txt", G["TOP_PASS"])
-        self.put("additional/scope.txt", f"checkout={REV}\nscope=14_synthetic_full_evidence_gate_regressions_only\nbuilder_blob=e781fe130fa6df6b32f78ac24bb0932f397544d1\ntest_blob=af68cfa654b80c092dbf47cd6593e592fc5447d3\n")
+        self.put("additional/scope.txt", f"checkout={REV}\nscope=14_synthetic_full_evidence_gate_regressions_only\nbuilder_blob=f1cc3615421115764898f9db8b284a6e8aa8e1c5\ntest_blob=af68cfa654b80c092dbf47cd6593e592fc5447d3\n")
         self.put("additional/python-version.txt", "Python 3.11.0\n")
         self.put("additional/regressions.log", "Ran 14 tests in 0.001s\n\nOK\n")
         self.put("additional/result.txt", G["ADDITIONAL_PASS"])

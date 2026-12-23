@@ -15,11 +15,11 @@ cd "$root"
 export GIT_NO_LAZY_FETCH=1
 test -z "$(git status --porcelain --untracked-files=all)"
 test "$(git rev-parse HEAD)" = "$revision"
-git merge-base --is-ancestor 0653a6fa9d6eea7bf1fe98cbf3e8941b1f6cffc8 "$revision"
+git merge-base --is-ancestor 4dd3f1ec38f83f102d89caeb3c9b73964951a068 "$revision"
 test "$(git rev-parse "$revision:App.js")" = d812dbf5cda15534be034ce7501f1e4eab0fdc52
 test "$(git rev-parse "$revision:app.json")" = 6c698661419ff56f55fb4b6f4852766eabf759a0
-test "$(git rev-parse "$revision:package-lock.json")" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
-test "$(git rev-parse "$revision:package.json")" = 94970755e6e13ac9e7ed965e7f1543dbc7e17019
+test "$(git rev-parse "$revision:package-lock.json")" = 4f5077ce746b0f042e7ce88b85d9212f0b81bb9b
+test "$(git rev-parse "$revision:package.json")" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
 test "$(git rev-parse "$revision:PartnerRegistryScreen.js")" = c5fb5bc30550b835a9fb87bc2afdb3e49342687a
 test "$(git rev-parse "$revision:auth-storage.js")" = 56c08654c79860615322084e3f6e64af11684263
 test "$(git rev-parse "$revision:candidate-financial-guards.js")" = fc311951064c2335a117a5c86e985296f3e3568b
@@ -129,8 +129,14 @@ check_reviewed_inputs
 grep -Eq 'version "17([.]|")' "$stage/java-version"
 "${clean[@]}" npm ci --no-audit --no-fund --engine-strict
 check_reviewed_inputs
-"${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --json > "$stage/audit.json"
-node -e 'const a=require(process.argv[1]);if(a.error||a.metadata?.vulnerabilities?.total!==0)process.exit(1)' "$stage/audit.json"
+audit_rc=0
+"${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --json > "$stage/audit.json" || audit_rc=$?
+"${clean[@]}" node - "$stage/audit.json" "$audit_rc" <<'NODE'
+const fs=require('node:fs');
+const report=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+console.log(JSON.stringify({audit_exit:Number(process.argv[3]),error:report.error||null,counts:report.metadata?.vulnerabilities,findings:Object.keys(report.vulnerabilities||{})},null,2));
+if(process.argv[3]!=='0'||report.error||report.metadata?.vulnerabilities?.total!==0||Object.keys(report.vulnerabilities||{}).length)process.exit(1);
+NODE
 "${clean[@]}" ./node_modules/.bin/expo install --check
 "${clean[@]}" ./node_modules/.bin/expo export --platform android --output-dir "$stage/bundle"
 check_reviewed_inputs

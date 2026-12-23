@@ -35,7 +35,7 @@ done <<'MANIFEST'
 19f68389e207aae3a5387615d873446ebcc5ebde scripts/proposals/android-evidence-gate.manual.test.py
 3c48459c6d62a15c75d879f86c7ec24f567f462d scripts/tests/test-reconcilelab-delivery-integrity.py
 5b1fa753dd90f0e95d2e0002242c84eee346589c scripts/proposals/offline-ui-review.manual.test.py
-edb19f46db96bfb454a6e50cf350a97128239589 scripts/proposals/build-reconcilelab-android.manual.sh
+1cc572c20d96a8ffa45782464fc97fc827e2be26 scripts/proposals/build-reconcilelab-android.manual.sh
 de6df84cd5459a626b3961a6e3d20cdcf5a78f58 scripts/proposals/verify-reconcilelab-delivery.py
 800a956390d8e8a370a770e4b7bdee49f8744d80 scripts/proposals/review-reconcilelab-offline-ui.py
 d0ed2bdd2d1a57391404a2517e14a310444ffec1 scripts/proposals/inspect-reconcilelab-apk.py
