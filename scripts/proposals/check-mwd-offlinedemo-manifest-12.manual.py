@@ -47,7 +47,8 @@ class Cases(unittest.TestCase):
         p = "android.permission.INTERNET"
         self.reject(fixture(permissions=[("uses-permission", p)]), {p})
     def test_09_sdk_specific_blocked_permissions(self):
-        for p in ("ACCESS_NETWORK_STATE", "CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION"):
+        for p in ("ACCESS_NETWORK_STATE", "CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION",
+                  "USE_BIOMETRIC", "USE_FINGERPRINT"):
             with self.subTest(permission=p):
                 name = "android.permission."+p
                 self.reject(fixture(permissions=[("uses-permission-sdk-23", name)]), {name})
