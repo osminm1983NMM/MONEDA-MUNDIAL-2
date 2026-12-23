@@ -1,0 +1,6 @@
+# Remittance support projection: verified 16 synthetic checks
+2026-12-23. Run https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/51461713505 ; job 159028453648, completed success.
+Source b89062f549c7df600c6f427e60daf5d1198ffad3; workflow 80e02c4d1612f0c357c79d6261e29c592edd9fac; trigger 0425dbbc0215bd6e131526f4bb01945712574f86.
+Node 22.24.0; private network namespace verified. Logs: 16 tests, 16 pass, zero fail, cancelled, skipped or todo.
+Cases cover refunded and paid histories, exact minor units and separated currencies, confirmed order without settlement, missing or incorrect funding, wrong beneficiary and payout amount, missing refund, independent exceptions for three legs, unrelated batch inconsistency, unknown order, non-synthetic input and extra fields, accessor rejection without invocation, immutable outputs and omitted private references, and disabled financial authorizations.
+Scope: synthetic support projection only. No actual remittance, production integration, APK build or installation. No changes to Supabase, balances, main or installed application. The earlier Android DEMO is unchanged and still requires isolated runtime acceptance. This is not proof of live financial operations or production readiness.
