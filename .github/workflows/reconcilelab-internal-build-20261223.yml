@@ -1,0 +1,132 @@
+name: ReconcileLAB internal protected Android build 20261223
+on:
+  push:
+    branches: [draft/android-abi-gate-20261222]
+    paths: ['docs/authorizations/reconcilelab-internal-build-20261223.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: reconcilelab-internal-build-20261223
+  cancel-in-progress: false
+jobs:
+  internal-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a3cbd346f1d029d2f4cd71d398ff735c6d615114
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check owner authorization and pinned build gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/android-abi-gate-20261222
+          git show "$GITHUB_SHA:docs/authorizations/reconcilelab-internal-build-20261223.txt" | cmp - <(printf '%s\n' MWD_BUILD_AFTER_151_AUTHORIZED a3cbd346f1d029d2f4cd71d398ff735c6d615114 34764682bc542572fb42a61ce57c4ac58a40f2328e9a20b6b012ef5c74c72c8f 9a27f7b57ca7707979a5760f79d3aaa128357d21a14aca5d7a56e95e41f04388)
+          test "$(git rev-parse HEAD)" = a3cbd346f1d029d2f4cd71d398ff735c6d615114
+          test "$(git hash-object scripts/proposals/build-after-151.manual.py)" = d426534765b708c381ef8e121d9902c5154579bf
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Download and verify the two approved evidence archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/mwd-build-reviewed"
+          mkdir "$dir"
+          for spec in '17671238347 167 20b2aed2de35fcab74146020aaf83e8765ad1eb00588a046551f775dc9cfbac9' '17671672993 https 825bc506e1302f24b078646da6efc1d07430e5fc8c3b83f027d34f949d8dc90f'; do
+            read -r id label digest <<< "$spec"
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/osminm1983NMM/MONEDA-MUNDIAL-2/actions/artifacts/$id/zip" -o "$dir/$label.zip"
+            printf '%s  %s\n' "$digest" "$dir/$label.zip" | sha256sum -c -
+          done
+          python3 -I - "$dir" <<'PY'
+          import hashlib, pathlib, re, stat, sys, zipfile
+          root=pathlib.Path(sys.argv[1])
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+          def require(ok, reason):
+              if not ok:
+                  raise SystemExit(reason)
+          for label, count, top in (
+              ('167',39,'RUN-SHA256SUMS'),
+              ('https',4,'SHA256SUMS')):
+              with zipfile.ZipFile(root/(label+'.zip')) as z:
+                  entries=z.infolist()
+                  require(len(entries)==count and len({i.filename for i in entries})==count,'unexpected archive inventory')
+                  require(sum(i.file_size for i in entries)<64*1024*1024,'oversized evidence')
+                  files={}
+                  for i in entries:
+                      p=pathlib.PurePosixPath(i.filename)
+                      require(not p.is_absolute() and '..' not in p.parts and '\\' not in i.filename and not i.is_dir() and not stat.S_ISLNK(i.external_attr>>16),'unsafe archive member')
+                      files[i.filename]=z.read(i)
+                  manifests=[n for n in files if n.endswith('SHA256SUMS')]
+                  require(len(manifests)==(8 if label=='167' else 1),'unexpected manifests')
+                  covered={top}
+                  for n in manifests:
+                      seen=set()
+                      for line in files[n].decode('ascii').splitlines():
+                          m=re.fullmatch(r'([0-9a-f]{64})  ([A-Za-z0-9_./-]+)',line)
+                          require(m is not None,'bad manifest')
+                          p=pathlib.PurePosixPath(n).parent / m[2]
+                          key=str(p)
+                          require('..' not in p.parts and key in files and key not in seen and sha(files[key])==m[1],'manifest mismatch')
+                          seen.add(key)
+                          covered.add(key)
+                  require(covered==set(files),'uncovered evidence')
+                  if label=='167':
+                      require(sha(files['preflight/SHA256SUMS'])=='34764682bc542572fb42a61ce57c4ac58a40f2328e9a20b6b012ef5c74c72c8f','167 digest')
+                      require(sha(files['preflight/preflight-151/SHA256SUMS'])=='36f97beeb5ba9551fe91e8d7660eae6d5251b9772376cc878804f90c63ac7bb6','151 digest')
+                      require(files['revision.txt']==b'a3cbd346f1d029d2f4cd71d398ff735c6d615114\n','revision')
+                      require(files['preflight/result.txt'].startswith(b'PASS: 167 synthetic checks '),'167 failed')
+                  else:
+                      require(sha(files['SHA256SUMS'])=='9a27f7b57ca7707979a5760f79d3aaa128357d21a14aca5d7a56e95e41f04388','HTTPS digest')
+                      lines=files['rpc.log'].decode().splitlines()
+                      require(sum(s.startswith('PASS:') for s in lines)==8 and 'SUMMARY: 8 isolated HTTPS assertions; synthetic sessions and read-only fixture adapter.' in lines,'HTTPS failed')
+                  for n,data in files.items():
+                      p=root/label/n
+                      p.parent.mkdir(parents=True,exist_ok=True)
+                      p.write_bytes(data)
+          print('PASS: both approved archives and all evidence manifests.')
+          PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Protected internal compilation (no install or publication)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/mwd-build-reviewed"
+          test -n "$ANDROID_HOME"
+          test -n "$JAVA_HOME"
+          python3 -I -B scripts/proposals/build-after-151.manual.py MWD_BUILD_AFTER_151_AUTHORIZED a3cbd346f1d029d2f4cd71d398ff735c6d615114 "$RUNNER_TEMP/mwd-internal-build" "$dir/167/preflight/preflight-151" 36f97beeb5ba9551fe91e8d7660eae6d5251b9772376cc878804f90c63ac7bb6 2>&1 | tee "$dir/build.log"
+          pkg="$RUNNER_TEMP/mwd-internal-build/build-137/package"
+          test -s "$pkg/candidate-INTERNAL-NOT-VALIDATED.apk"
+          (cd "$pkg" && sha256sum --check --strict PACKAGE-SHA256SUMS)
+          cp "$dir/167.zip" "$dir/https.zip" "$RUNNER_TEMP/mwd-internal-build/"
+          cd "$RUNNER_TEMP/mwd-internal-build"
+          sha256sum 167.zip https.zip build-137/package/PACKAGE-SHA256SUMS build-137/package/candidate-INTERNAL-NOT-VALIDATED.apk > INTERNAL-BUILD-SHA256SUMS
+          sha256sum --check --strict INTERNAL-BUILD-SHA256SUMS
+      - name: Retain internal build only after success
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-internal-apk-not-certified
+          path: ${{ runner.temp }}/mwd-internal-build/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain compilation diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-internal-build-diagnostic
+          path: ${{ runner.temp }}/mwd-build-reviewed/build.log
+          if-no-files-found: warn
+          retention-days: 14
