@@ -1,0 +1,66 @@
+name: MWD isolated remittance support 16 cases
+on:
+  push:
+    branches: [draft/mwd-remittance-support-view-20261223]
+    paths: ['docs/authorizations/mwd-remittance-support-16-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b89062f549c7df600c6f427e60daf5d1198ffad3
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Verify authorization and run 16 synthetic cases without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:docs/authorizations/mwd-remittance-support-16-20261223.txt" | cmp - <(printf '%s\n' MWD_REMITTANCE_SUPPORT_16_AUTHORIZED b89062f549c7df600c6f427e60daf5d1198ffad3)
+          test "$(git rev-parse HEAD)" = b89062f549c7df600c6f427e60daf5d1198ffad3
+          test -z "$(git status --porcelain)"
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-support.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/home"
+          while read -r file blob; do
+            test "$(git rev-parse HEAD:scripts/proposals/$file)" = "$blob"
+            git cat-file blob "$blob" > "$work/$file"
+            test "$(git hash-object "$work/$file")" = "$blob"
+          done <<'PINS'
+          mwd-remittance-support-view.manual.cjs 983438b32c480afbba7b2cfe187b39bafc7c5c85
+          check-mwd-remittance-support-16.manual.cjs 260bb0ad64eb3bf5604d240944ba462d10773820
+          mwd-offline-financial-fixture.manual.cjs fa38fce9cf381e0b9013f373db44cb2b6686162f
+          mwd-remittance-fixture-snapshot.manual.cjs cf5b9490b67db9401e8518909ddcc4522c29a7b5
+          mwd-remittance-order-lifecycle.manual.cjs 7943e0b04b654aede686505315fa79aae28fbb7d
+          mwd-remittance-complete-reconciliation.manual.cjs 1ca10b376c5d758576966552ad91a11994e164dc
+          mwd-remittance-dual-reconciliation.manual.cjs 2774e7b780ab3e1d7160ce5fc8b1705ffe141b90
+          mwd-remittance-funding-reconciliation.manual.cjs 0052376b7637fa3bfba5b5be75b925bf3bf69034
+          mwd-remittance-payout-reconciliation.manual.cjs 73466ffb8b98d1a1c5de83b637e4163b479fefe3
+          mwd-remittance-refund-reconciliation.manual.cjs 73aacbdd5130fdc21a02febb6094d36ef7183a97
+          mwd-parallel-financial-boundaries.manual.cjs 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          PINS
+          cd "$work"
+          node_bin="$(command -v node)"
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH="$(dirname "$node_bin"):/usr/bin:/bin" HOME="$work/home" LANG=C.UTF-8 /bin/bash -euc '
+            test "$(id -u)" != 0
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            echo "Private network namespace verified"
+            node --version
+            node check-mwd-remittance-support-16.manual.cjs MWD_REMITTANCE_SUPPORT_16_AUTHORIZED > result.log 2>&1 || { cat result.log; exit 1; }
+            cat result.log
+            grep -Fxq "# tests 16" result.log
+            grep -Fxq "# pass 16" result.log
+            grep -Fxq "# fail 0" result.log
+            grep -Fxq "# skipped 0" result.log
+            grep -Fxq "# cancelled 0" result.log
+            grep -Fxq "# todo 0" result.log
+          '
+          echo 'PASS 16 synthetic support cases only; no production integration, APK or real money.'
