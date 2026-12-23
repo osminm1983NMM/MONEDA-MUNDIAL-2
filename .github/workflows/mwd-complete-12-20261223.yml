@@ -1,0 +1,43 @@
+name: MWD complete reconciliation 12
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-complete-12-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 770e33a676f2ca03a2213fc7a3ccb3353d21f239
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify authorization and source
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:docs/authorizations/mwd-complete-12-20261223.txt" | cmp - <(printf '%s\n' MWD_COMPLETE_12_AUTHORIZED 770e33a676f2ca03a2213fc7a3ccb3353d21f239 40c88c81c10ad423c0617dace1b82591236d1071 92ecfc178ec16bb450ebcdef431313b6d5390486 ff8a8e9e684361deb57f3d74c31dd4a4c0055589 1c82d1f92d4449a92ca9e449db4a44fa40168c74 f18134cfa03860047a05bc0c024a78b233bd4767 922324764a4237c8e68f1d326d60eb97fa67a224 b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b)
+          test "$(git rev-parse HEAD)" = 770e33a676f2ca03a2213fc7a3ccb3353d21f239
+          test "$(git hash-object --no-filters scripts/proposals/check-mwd-complete-12.manual.cjs)" = 40c88c81c10ad423c0617dace1b82591236d1071
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs)" = 92ecfc178ec16bb450ebcdef431313b6d5390486
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs)" = ff8a8e9e684361deb57f3d74c31dd4a4c0055589
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs)" = 1c82d1f92d4449a92ca9e449db4a44fa40168c74
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs)" = f18134cfa03860047a05bc0c024a78b233bd4767
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs)" = 922324764a4237c8e68f1d326d60eb97fa67a224
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs)" = b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2
+          test "$(git hash-object --no-filters scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs)" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+      - name: Run isolated synthetic cases
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-complete.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          cp scripts/proposals/check-mwd-complete-12.manual.cjs scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs "$work/"
+          cd "$work"
+          env -i PATH="$PATH" HOME="$work" node check-mwd-complete-12.manual.cjs MWD_COMPLETE_12_AUTHORIZED | tee result.txt
+          test "$(grep -c '^PASS C[0-9][0-9]$' result.txt)" = 12
+          grep -Fx 'PASS 12 synthetic complete reconciliation checks only.' result.txt
