@@ -1,0 +1,105 @@
+name: MWD protected offline DEMO native build and inspection
+on:
+  push:
+    branches: [build/mwd-offlinedemo-protected-20261223]
+    paths: ['docs/authorizations/mwd-offlinedemo-protected-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  internal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and inspect internal DEMO, no artifact publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          git show "$GITHUB_SHA:docs/authorizations/mwd-offlinedemo-protected-20261223.txt" | cmp - <(printf '%s\n' MWD_OFFLINE_NATIVE_BUILD_AUTHORIZED 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd 51446312195 51448997058)
+          test "$(git rev-parse HEAD)" = 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+          test -z "$(git status --porcelain)"
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-offline-demo.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach 0d06d0f0aa6f09a3d16e31b4071c1125e64e35bd
+          git remote remove origin
+          bash scripts/proposals/mwd-stage-offline-demo.manual.sh MWD_STAGE_OFFLINE_DEMO_AUTHORIZED
+          git show 10dc55eef277e4cd3444ad2c553f09eb8fae542d:scripts/proposals/adapt-expo54-tar8.manual.cjs > adapter.cjs
+          test "$(git hash-object adapter.cjs)" = 5958c79465d0d2162c8338bddb94623abc6adb8a
+          printf '%s  package-lock.json\n' 8e0a63d582d673daf85ef3d0411af5c538c9031ef0178edd26c102d4f6362d08 | sha256sum -c -
+          sha256sum App.js app.json package-lock.json scripts/proposals/*.manual.cjs scripts/proposals/*.manual.jsx > reviewed-inputs.sha256
+          mkdir "$work/clean-home"
+          clean=(env -i "PATH=$PATH" "HOME=$work/clean-home" "JAVA_HOME=$JAVA_HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
+          "${clean[@]}" npm ci --ignore-scripts --no-audit --no-fund
+          "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low
+          "${clean[@]}" npm rebuild --no-audit --no-fund
+          test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js | cut -d ' ' -f 1)" = 2d2e70e60b45b7a6f5e5ca8b950a7daa40ca2004632bedf77f1f78323d84ebc7
+          "${clean[@]}" node adapter.cjs "$work"
+          test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js | cut -d ' ' -f 1)" = f78ec524734ffd16d35a3addeb98d24108b31afd21b6a210bec8c48103f7905f
+          "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
+          sha256sum --check --strict reviewed-inputs.sha256
+          # Native dependency resolution requires network; no production credentials or endpoints.
+          (cd android && "${clean[@]}" ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64)
+          sha256sum --check --strict reviewed-inputs.sha256
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk" && test ! -L "$apk"
+          mapfile -t tools < <(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner -executable | sort -V)
+          test "${#tools[@]}" -gt 0
+          signer="${tools[-1]}"
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test -x "$analyzer"
+          # Replace any template debug signing with a disposable internal-only certificate.
+          export MWD_KEY_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$work/internal.p12" -storetype PKCS12 -storepass:env MWD_KEY_PASS -keypass:env MWD_KEY_PASS -alias internal -keyalg RSA -keysize 2048 -validity 365 -dname 'CN=Moneda Mundial DEMO Internal Only'
+          "$signer" sign --ks "$work/internal.p12" --ks-key-alias internal --ks-pass env:MWD_KEY_PASS --key-pass env:MWD_KEY_PASS --out "$work/internal.apk" "$apk"
+          unset MWD_KEY_PASS
+          rm -f "$work/internal.p12"
+          sha256sum internal.apk > apk.sha256
+          "$signer" verify --verbose --print-certs internal.apk > signature.txt
+          cat signature.txt
+          grep -Fxq Verifies signature.txt
+          grep -Fxq 'Number of signers: 1' signature.txt
+          grep -Eq '^Verified using v[23] scheme .*: true$' signature.txt
+          "$analyzer" manifest print internal.apk > manifest.xml
+          # Explicit restricted policy: actual subset must be reviewed against this list.
+          python3 -I -B - <<'PY'
+          import runpy, pathlib, xml.etree.ElementTree as ET, zipfile
+          ns='{http://schemas.android.com/apk/res/android}'
+          data=pathlib.Path('manifest.xml').read_bytes()
+          root=ET.fromstring(data)
+          actual={e.get(ns+'name','') for e in root if e.tag.startswith('uses-permission')}
+          policy={'android.permission.VIBRATE','android.permission.WAKE_LOCK','com.monedamundial.app.offlinedemo.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+          if not actual<=policy: raise SystemExit('Unexpected permissions: '+str(sorted(actual-policy)))
+          inspect=runpy.run_path('scripts/proposals/inspect-mwd-offlinedemo-manifest.manual.py')['inspect_manifest']
+          print('Manifest package and restricted permissions verified:',inspect(data,actual))
+          with zipfile.ZipFile('internal.apk') as z:
+              entries=z.infolist()
+              names={e.filename for e in entries}
+              if len(names)!=len(entries) or not {'AndroidManifest.xml','classes.dex'}<=names or z.testzip() is not None:
+                  raise SystemExit('Invalid APK archive')
+              for abi,machine in [('arm64-v8a',183),('x86_64',62)]:
+                  libs=[e for e in entries if e.filename.startswith('lib/'+abi+'/') and e.filename.endswith('.so')]
+                  if not libs: raise SystemExit('Missing ABI '+abi)
+                  for e in libs:
+                      with z.open(e) as f: h=f.read(64)
+                      if len(h)!=64 or h[:7]!=b'\x7fELF\x02\x01\x01' or int.from_bytes(h[18:20],'little')!=machine: raise SystemExit('Invalid ABI '+abi)
+                  print('Verified ELF64 ABI:',abi,len(libs))
+          PY
+          sha256sum --check --strict apk.sha256
+          cat apk.sha256
+          sha256sum manifest.xml
+          stat -c 'APK bytes: %s' internal.apk
+          echo 'PASS: internal native APK build and inspection. Not installed, published or retained; emulator acceptance pending.'
