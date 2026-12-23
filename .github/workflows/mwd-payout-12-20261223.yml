@@ -1,0 +1,51 @@
+name: MWD isolated payout checks (12)
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-payout-12-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: b2126177300c85e9cfc147f38eb024f2d255504c
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and exact revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b2126177300c85e9cfc147f38eb024f2d255504c
+          git merge-base --is-ancestor b2126177300c85e9cfc147f38eb024f2d255504c "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-payout-12-20261223.txt" | cmp - <(printf '%s\n' MWD_PAYOUT_12_AUTHORIZED b2126177300c85e9cfc147f38eb024f2d255504c 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2 f18134cfa03860047a05bc0c024a78b233bd4767 a31d4cc50876f92f8def83897d55b0bfd5d6c56b)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs)" = 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs)" = b300322ff9c6e18f0f3b966d9cf6c1cce564e5c2
+          test "$(git hash-object --no-filters scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs)" = f18134cfa03860047a05bc0c024a78b233bd4767
+          test "$(git hash-object --no-filters scripts/proposals/check-mwd-payout-12.manual.cjs)" = a31d4cc50876f92f8def83897d55b0bfd5d6c56b
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run isolated synthetic checks
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-payout.XXXXXXXX")"
+          mkdir "$work/home" "$work/evidence"
+          cp scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs scripts/proposals/check-mwd-payout-12.manual.cjs "$work/"
+          env -i PATH="$PATH" HOME="$work/home" LC_ALL=C node --permission --allow-fs-read="$work" "$work/check-mwd-payout-12.manual.cjs" MWD_PAYOUT_12_AUTHORIZED | tee "$work/evidence/result.txt"
+          test "$(grep -c '^PASS P[0-9][0-9]$' "$work/evidence/result.txt")" = 12
+          test "$(wc -l < "$work/evidence/result.txt")" = 13
+          grep -Fx 'PASS 12 synthetic payout checks only.' "$work/evidence/result.txt"
+          printf '%s\n' b2126177300c85e9cfc147f38eb024f2d255504c > "$work/evidence/revision.txt"
+          (cd "$work/evidence" && sha256sum result.txt revision.txt > SHA256SUMS)
+          test -z "$(git status --porcelain)"
+          mv "$work/evidence" "$RUNNER_TEMP/mwd-payout-evidence"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mwd-payout-12-synthetic-evidence
+          path: ${{ runner.temp }}/mwd-payout-evidence/
+          if-no-files-found: error
+          retention-days: 14
