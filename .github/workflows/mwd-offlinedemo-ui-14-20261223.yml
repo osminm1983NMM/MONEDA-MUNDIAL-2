@@ -1,0 +1,44 @@
+name: MWD synthetic UI reviewer 14-case validation
+on:
+  push:
+    branches: [build/mwd-offlinedemo-protected-20261223]
+    paths: ['docs/authorizations/mwd-offlinedemo-ui-14-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 387b89bfe0fc66669b95563269e5b51633ade92d
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and isolate synthetic reviewer tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show "$GITHUB_SHA:docs/authorizations/mwd-offlinedemo-ui-14-20261223.txt" | cmp - <(printf '%s\n' MWD_OFFLINE_FINANCIAL_UI_14_AUTHORIZED 387b89bfe0fc66669b95563269e5b51633ade92d)
+          test "$(git rev-parse HEAD)" = 387b89bfe0fc66669b95563269e5b51633ade92d
+          test -z "$(git status --porcelain)"
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-ui-review.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/home"
+          for spec in 'review-mwd-offlinedemo-ui.manual.py 40f150c383c0773fbd93b57960ef3c05fbfaccc7' 'check-mwd-offlinedemo-ui-14.manual.py 2b1261a0b89da3a94c784976dec24e0c1e8c7f4b'; do
+            read -r file blob <<< "$spec"
+            test "$(git rev-parse HEAD:scripts/proposals/$file)" = "$blob"
+            git cat-file blob "$blob" > "$work/$file"
+            test "$(git hash-object "$work/$file")" = "$blob"
+          done
+          cd "$work"
+          python3 --version
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$work/home" LANG=C.UTF-8 /bin/bash -euc '
+            test "$(id -u)" != 0
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            echo "Private network namespace verified"
+            python3 -I -B check-mwd-offlinedemo-ui-14.manual.py MWD_OFFLINE_FINANCIAL_UI_14_AUTHORIZED
+          '
+          echo 'Reviewer fixture validation only; no APK, emulator, device, network or financial service acceptance.'
