@@ -1,0 +1,10 @@
+# Corrected native Android DEMO build and inspection — verified evidence
+2026-12-23. Run https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/51453242465 ; job 158999736895, completed success.
+Source: 4de3c876bf30f12db50b9c26a8dc4cd9d0cc2ae5. Trigger: 2ad19daa5e015fb59cc3218e49293eb3ca0f647a.
+The corrected manifest regression suite passed 12/12 (including biometric permission subtests); npm audit reported zero vulnerabilities at execution. Gradle completed 313 tasks in 4m16s. Prior 121 synthetic cases and bundle export refer to the earlier source; do not claim that all were rerun on this correction.
+APK: 34503455 bytes; SHA-256 06e02f9d41185d4342d3161380042ca7d2c62714f2c032ada867d29638c7f53f.
+Manifest XML SHA-256: 3f3451de3a68a087ec00a07b897853321bffe1f0c53954c6beada46372c3982f.
+Package com.monedamundial.app.offlinedemo, version 2.0.0, backup disabled, non-debuggable, standalone. Allowed actual permissions: android.permission.VIBRATE and com.monedamundial.app.offlinedemo.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION. USE_BIOMETRIC and USE_FINGERPRINT absent. Inspector verified restricted permissions.
+One internal self-signed RSA 2048 signer, verified v2 and v3. Certificate SHA-256 002a2001b491c284c9c3a0f566e210f88ea702824d8fed327dcbc219064aceda. 14 ELF64 libraries each for arm64-v8a and x86_64. Archive integrity and final binary digest verified.
+Build environment warnings for deprecated Gradle features and Node 20 action runtime remain. Audit is not a comprehensive security guarantee. No binary, signing key or installable artifact retained; no publication or installation. No changes to Supabase, balances, main, installed application.
+Next gate: read-only KVM readiness diagnostic on owner-controlled Ubuntu (prior hosted KVM denied, run 51403470822). Separate authorization for fresh protected build and same-session isolated emulator install and acceptance; record new binary hash and signer, not this deleted binary. No real financial operations. Read-only synthetic DEMO acceptance does not prove production application readiness.
