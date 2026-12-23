@@ -1,0 +1,29 @@
+name: MWD emulator runtime library inspection
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-emulator-runtime-library-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2c793ac6cfdaed0a7020d99aa8144121d0a22654
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and exact source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 2c793ac6cfdaed0a7020d99aa8144121d0a22654
+          git merge-base --is-ancestor 2c793ac6cfdaed0a7020d99aa8144121d0a22654 "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-emulator-runtime-library-20261223.txt" | cmp - <(printf '%s\n' MWD_EMULATOR_RUNTIME_LIBRARY_AUTHORIZED 2c793ac6cfdaed0a7020d99aa8144121d0a22654 ae179eea1afeb546fe3a7b077a050bf7d246c7e4)
+          test "$(git hash-object --no-filters scripts/proposals/reconcilelab-emulator-runtime-library.manual.sh)" = ae179eea1afeb546fe3a7b077a050bf7d246c7e4
+      - name: Inspect runtime with temporary official library
+        run: |
+          set -euo pipefail
+          bash scripts/proposals/reconcilelab-emulator-runtime-library.manual.sh MWD_EMULATOR_RUNTIME_LIBRARY_AUTHORIZED
+          test -z "$(git status --porcelain)"
