@@ -1,0 +1,29 @@
+name: MWD disposable emulator provisioning
+on:
+  push:
+    branches: [draft/reconcilelab-dependency-corrected-20261223]
+    paths: ['docs/authorizations/mwd-emulator-provision-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 2c8bbce1c5724696d5fd217a14380dc6a8424e2e
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify owner authorization and source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 2c8bbce1c5724696d5fd217a14380dc6a8424e2e
+          git merge-base --is-ancestor 2c8bbce1c5724696d5fd217a14380dc6a8424e2e "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-emulator-provision-20261223.txt" | cmp - <(printf '%s\n' MWD_EMULATOR_PROVISION_AUTHORIZED 2c8bbce1c5724696d5fd217a14380dc6a8424e2e ddbce72442883904302729309726828f5b4b3dc6)
+          test "$(git hash-object --no-filters scripts/proposals/reconcilelab-emulator-provision.manual.sh)" = ddbce72442883904302729309726828f5b4b3dc6
+      - name: Provision official emulator only
+        run: |
+          set -euo pipefail
+          bash scripts/proposals/reconcilelab-emulator-provision.manual.sh MWD_EMULATOR_PROVISION_AUTHORIZED
+          test -z "$(git status --porcelain)"
