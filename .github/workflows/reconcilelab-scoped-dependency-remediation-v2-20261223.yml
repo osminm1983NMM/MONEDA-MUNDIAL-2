@@ -1,0 +1,123 @@
+name: ReconcileLAB scoped dependency remediation v2
+# Corrective retry of the already owner-authorized isolated three-package proposal.
+# No APK, publication or production access.
+on:
+  push:
+    branches: [draft/android-abi-gate-20261222]
+    paths: ['.github/workflows/reconcilelab-scoped-dependency-remediation-v2-20261223.yml']
+permissions:
+  contents: read
+concurrency:
+  group: reconcilelab-dependency-remediation-20261223
+  cancel-in-progress: false
+jobs:
+  proposal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a3cbd346f1d029d2f4cd71d398ff735c6d615114
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require separate approval and exact original dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/android-abi-gate-20261222
+          git show "$GITHUB_SHA:docs/authorizations/reconcilelab-dependency-remediation-20261223.txt" | cmp - <(printf '%s\n' MWD_SCOPED_DEPENDENCY_REMEDIATION_AUTHORIZED a3cbd346f1d029d2f4cd71d398ff735c6d615114)
+          test "$(git rev-parse HEAD)" = a3cbd346f1d029d2f4cd71d398ff735c6d615114
+          test "$(git hash-object package.json)" = 94970755e6e13ac9e7ed965e7f1543dbc7e17019
+          test "$(git hash-object package-lock.json)" = 1d56d406edaeeceb1d948d3977ced2103f5eb45d
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve narrowly scoped proposal and validate compatibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/mwd-remediation-proposal"
+          mkdir "$out"
+          printf '%s\n' 'NOT APPROVED: dependency experiment only' > "$out/status.txt"
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          mkdir "$stage/home" "$stage/source"
+          git archive HEAD package.json package-lock.json | tar -xf - -C "$stage/source"
+          cd "$stage/source"
+          cp package.json "$out/original-package.json"
+          cp package-lock.json "$out/original-package-lock.json"
+          clean=(env -i "PATH=$PATH" "HOME=$stage/home" CI=1 LC_ALL=C EXPO_NO_TELEMETRY=1)
+          "${clean[@]}" node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+          assert.equal(p.dependencies.expo,'~54.0.0');
+          assert.equal(p.dependencies['react-native'],'0.81.5');
+          assert.equal(p.overrides['cross-spawn'],'7.1.0');
+          for(const key of ['@expo/fingerprint','@expo/cli','glob@14.0.6']){
+            assert.equal(p.overrides[key].minimatch,'11.0.9');
+            p.overrides[key].minimatch='11.0.10';
+          }
+          p.overrides['cross-spawn']='7.1.1';
+          p.overrides['simple-plist']={plist:'5.0.1'};
+          p.overrides['minimatch@^11.0.0']='11.0.10';
+          fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');
+          NODE
+          "${clean[@]}" npm install --package-lock-only --ignore-scripts --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org 2>&1 | tee "$out/resolution.log"
+          "${clean[@]}" npm update minimatch --package-lock-only --ignore-scripts --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org 2>&1 | tee "$out/minimatch-resolution.log"
+          cp package.json package-lock.json "$out/"
+          lock="$(sha256sum package-lock.json | cut -d ' ' -f 1)"
+          "${clean[@]}" npm ci --ignore-scripts --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org 2>&1 | tee "$out/install.log"
+          test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "$lock"
+          "${clean[@]}" npm ls --all --json > "$out/tree.json"
+          rc=0
+          "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > "$out/audit.json" 2> "$out/audit-stderr.txt" || rc=$?
+          node - "$out/audit.json" "$rc" <<'NODE'
+          const fs=require('node:fs'),r=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          console.log(JSON.stringify({error:r.error||null,counts:r.metadata?.vulnerabilities,findings:Object.keys(r.vulnerabilities||{})},null,2));
+          if(process.argv[3]!=='0'||r.error||r.metadata?.vulnerabilities?.total!==0||Object.keys(r.vulnerabilities||{}).length)process.exit(1);
+          NODE
+          "${clean[@]}" node - "$out/original-package.json" <<'NODE' | tee "$out/compatibility.log"
+          const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{createRequire}=require('node:module');
+          const original=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const p=require('./package.json'),lock=require('./package-lock.json');
+          assert.deepEqual(p.dependencies,original.dependencies);
+          const expected={...original.overrides,'cross-spawn':'7.1.1','simple-plist':{plist:'5.0.1'},'minimatch@^11.0.0':'11.0.10'};
+          for(const key of ['@expo/fingerprint','@expo/cli','glob@14.0.6']) expected[key]={...expected[key],minimatch:'11.0.10'};
+          assert.deepEqual(p.overrides,expected);
+          for(const [name,meta] of Object.entries(lock.packages)){
+            if(name) assert.ok(meta.integrity && meta.resolved?.startsWith('https://registry.npmjs.org/'),name);
+            if(/(^|\/)node_modules\/plist$/.test(name)) assert.equal(meta.version,'5.0.1',name);
+            if(/(^|\/)node_modules\/cross-spawn$/.test(name)) assert.equal(meta.version,'7.1.1',name);
+            if(/(^|\/)node_modules\/minimatch$/.test(name) && meta.version.startsWith('11.')) assert.equal(meta.version,'11.0.10',name);
+          }
+          const xcodeRequire=createRequire(require.resolve('xcode'));
+          const simple=xcodeRequire('simple-plist');
+          const simpleRequire=createRequire(xcodeRequire.resolve('simple-plist'));
+          const plist=simpleRequire('plist');
+          const fixture={Name:'MWD LAB',Enabled:true,Count:3,Values:['one','two']};
+          assert.deepEqual(plist.parse(plist.build(fixture)),fixture);
+          const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mwd-plist-'));
+          try {
+            for(const [method,file] of [['writeFileSync','test.plist'],['writeBinaryFileSync','test-binary.plist']]){
+              const target=path.join(dir,file);
+              simple[method](target,fixture);
+              assert.deepEqual(simple.readFileSync(target),fixture);
+            }
+          } finally {fs.rmSync(dir,{recursive:true,force:true});}
+          assert.equal(typeof require('xcode').project,'function');
+          console.log('PASS: basic dependency and plist compatibility');
+          NODE
+          "${clean[@]}" ./node_modules/.bin/expo install --check 2>&1 | tee "$out/expo-compatibility.log"
+          test "$(sha256sum package-lock.json | cut -d ' ' -f 1)" = "$lock"
+          printf '%s\n' "$lock" > "$out/dependency-lock.sha256"
+          printf '%s\n' 'PROPOSAL ONLY: audit and compatibility passed; new candidate review and build approval required.' > "$out/status.txt"
+          (cd "$out" && sha256sum original-package.json original-package-lock.json package.json package-lock.json resolution.log minimatch-resolution.log install.log tree.json audit.json audit-stderr.txt compatibility.log expo-compatibility.log dependency-lock.sha256 status.txt > SHA256SUMS)
+      - name: Retain proposed files and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reconcilelab-remediation-v2-proposal-NOT-APPROVED
+          path: ${{ runner.temp }}/mwd-remediation-proposal/
+          if-no-files-found: warn
+          retention-days: 14
