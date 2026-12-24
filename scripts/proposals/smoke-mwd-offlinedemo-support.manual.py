@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Draft, unexecuted. Only for a separately authorized disposable, externally
+network-isolated emulator session; never for a physical phone. No financial
+operations. This gate is not functional UI acceptance or capture provenance.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+
+PACKAGE = "com.monedamundial.app.offlinedemo"
+REVISION = "551b6b1cc38c72b07edf13506be8c429af87cab0"
+NS = "{http://schemas.android.com/apk/res/android}"
+PERMISSIONS = {"android.permission.VIBRATE",
+               PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
+LIMIT = 128 * 1024 * 1024
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+def sha(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("authorization", choices=["MWD_OFFLINE_SUPPORT_EMULATOR_AUTHORIZED"])
+    p.add_argument("--revision", required=True, choices=[REVISION])
+    p.add_argument("--apk", required=True, type=Path)
+    p.add_argument("--apk-sha256", required=True)
+    p.add_argument("--signer-sha256", required=True)
+    p.add_argument("--serial", required=True)
+    p.add_argument("--adb", required=True, type=Path)
+    p.add_argument("--apksigner", required=True, type=Path)
+    p.add_argument("--apkanalyzer", required=True, type=Path)
+    p.add_argument("--confirm-disposable-isolated-vm", required=True, action="store_true")
+    a = p.parse_args()
+    installed = False
+    try:
+        for digest in (a.apk_sha256, a.signer_sha256):
+            require(re.fullmatch(r"[a-f0-9]{64}", digest), "invalid SHA-256")
+        require(re.fullmatch(r"emulator-[0-9]{4,5}", a.serial), "emulator serial required")
+        for tool, name in ((a.adb, "adb"), (a.apksigner, "apksigner"), (a.apkanalyzer, "apkanalyzer")):
+            require(tool.is_absolute() and tool.name == name and os.access(tool, os.X_OK),
+                    "trusted absolute SDK tool required")
+        # Operator must verify external isolation independently. ADB checks below
+        # cannot establish network namespace, runner trust or actual build provenance.
+        env = {"PATH": os.defpath, "HOME": str(Path.home()), "LC_ALL": "C"}
+        if os.environ.get("JAVA_HOME"):
+            env["JAVA_HOME"] = os.environ["JAVA_HOME"]
+        with tempfile.TemporaryDirectory(prefix="mwd-offline-smoke-") as directory:
+            work = Path(directory)
+            def run(*cmd, timeout=120):
+                r = subprocess.run([str(x) for x in cmd], cwd=work, env=env,
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+                require(r.returncode == 0, "command failed: " + Path(str(cmd[0])).name)
+                return r.stdout.strip()
+            def adb(*args):
+                return run(a.adb, "-s", a.serial, *args)
+            def target():
+                rows = [line.split() for line in run(a.adb, "devices").splitlines()[1:] if line.strip()]
+                require(rows == [[a.serial, "device"]], "exactly one online emulator required")
+                require(adb("shell", "getprop", "ro.kernel.qemu") == "1", "not QEMU")
+                require(adb("shell", "getprop", "sys.boot_completed") == "1", "not booted")
+                for key, expected in (("airplane_mode_on", "1"), ("wifi_on", "0"), ("mobile_data", "0")):
+                    require(adb("shell", "settings", "get", "global", key) == expected,
+                            "radio isolation check failed: " + key)
+                require(adb("shell", "getprop", "ro.product.cpu.abi") in ("arm64-v8a", "x86_64"),
+                        "unsupported emulator ABI")
+            def package_present():
+                return "package:" + PACKAGE in adb("shell", "pm", "list", "packages").splitlines()
+            def launch():
+                target()
+                out = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+                          "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
+                require("Status: ok" in out.splitlines() and any(
+                    x.strip().startswith("Activity: " + PACKAGE + "/") for x in out.splitlines()),
+                    "activity launch not confirmed")
+                require(re.fullmatch(r"[0-9]+(?: [0-9]+)*", adb("shell", "pidof", PACKAGE)),
+                        "candidate process absent")
+                target()
+            # Copy only a bounded regular file, then validate the immutable session copy.
+            fd = os.open(a.apk, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            snapshot = work / "candidate.apk"
+            with os.fdopen(fd, "rb") as f, snapshot.open("xb") as out:
+                info = os.fstat(f.fileno())
+                require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= LIMIT, "invalid APK")
+                data = f.read(LIMIT + 1)
+                require(len(data) == info.st_size, "APK length changed")
+                out.write(data)
+            snapshot.chmod(0o400)
+            require(sha(snapshot) == a.apk_sha256, "APK hash mismatch")
+            sig = run(a.apksigner, "verify", "--verbose", "--print-certs", snapshot)
+            lines = sig.splitlines()
+            require("Verifies" in lines and "Number of signers: 1" in lines, "signer count")
+            for scheme in (2, 3):
+                require(any(re.fullmatch(r"Verified using v" + str(scheme) + r" scheme .*: true", x)
+                            for x in lines), "required APK signature scheme absent")
+            certs = re.findall(r"(?im)^.*certificate SHA-256 digest: ([a-f0-9]{64})$", sig)
+            require(certs and set(certs) == {a.signer_sha256}, "certificate hash mismatch")
+            raw = run(a.apkanalyzer, "manifest", "print", snapshot)
+            require(not re.search(r"<!\s*(DOCTYPE|ENTITY)", raw, re.I), "unsafe manifest XML")
+            manifest = ET.fromstring(raw)
+            require(manifest.tag == "manifest" and manifest.get("package") == PACKAGE, "wrong package")
+            app = manifest.find("application")
+            require(app is not None and app.get(NS+"allowBackup") == "false"
+                    and app.get(NS+"debuggable", "false") == "false", "unsafe application flags")
+            actual = {x.get(NS+"name") for x in manifest if x.tag.startswith("uses-permission")}
+            require(actual <= PERMISSIONS, "unexpected manifest permission")
+            target()
+            require(not package_present(), "candidate already installed")
+            require(sha(snapshot) == a.apk_sha256, "pre-install digest mismatch")
+            require(adb("install", snapshot) == "Success", "installation not confirmed")
+            installed = True
+            target()
+            paths = adb("shell", "pm", "path", PACKAGE).splitlines()
+            require(len(paths) == 1 and re.fullmatch(r"package:/data/app/[A-Za-z0-9._=~/-]+/base\.apk",
+                                                    paths[0]), "unexpected installed APK path")
+            installed_apk = work / "installed.apk"
+            adb("pull", paths[0][len("package:"):], installed_apk)
+            require(sha(installed_apk) == a.apk_sha256, "installed binary differs")
+            launch()
+            # Force-stop then require process absence before the second launch.
+            adb("shell", "am", "force-stop", PACKAGE)
+            stopped = subprocess.run([str(a.adb), "-s", a.serial, "shell", "pidof", PACKAGE],
+                cwd=work, env=env, capture_output=True, text=True, timeout=30)
+            require(stopped.returncode == 1 and not stopped.stdout.strip(), "stop not confirmed")
+            launch()
+            print("PASS: same-binary install, initial launch and force-stop/relaunch checks only.")
+            print("Revision:", a.revision)
+            print("APK SHA-256:", a.apk_sha256)
+            print("Signer SHA-256:", a.signer_sha256)
+            print("ABI:", adb("shell", "getprop", "ro.product.cpu.abi"))
+            print("API:", adb("shell", "getprop", "ro.build.version.sdk"))
+            print("PENDING: independent capture provenance, 22 labels at both phases, foreground and crash review.")
+            print("Discard disposable AVD. No distribution authorization.")
+    except (OSError, ValueError, ET.ParseError, subprocess.SubprocessError) as exc:
+        if installed:
+            print("STOP: candidate may remain installed; discard disposable AVD.")
+        p.exit(1, "REJECT: " + str(exc) + "\n")
+
+if __name__ == "__main__":
+    main()
