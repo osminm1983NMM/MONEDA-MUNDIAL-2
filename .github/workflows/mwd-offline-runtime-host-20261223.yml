@@ -1,0 +1,38 @@
+name: MWD authorized Android SDK and KVM host diagnostic
+on:
+  push:
+    branches: [test/mwd-offline-runtime-host-20261223]
+    paths: ['.github/workflows/mwd-offline-runtime-host-20261223.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 715d4617fd319425801c274f8088c3e25dd4553d
+          persist-credentials: false
+      - name: Read-only SDK and acceleration diagnostic
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 715d4617fd319425801c274f8088c3e25dd4553d
+          test "$(git hash-object scripts/proposals/preflight-mwd-runtime-host.manual.py)" = e77cbf759c0f0952abb485009cd691318e4ed09e
+          test -z "$(git status --porcelain)"
+          : "${ANDROID_HOME:?Missing existing Android SDK}"
+          for var in ADB_SERVER_SOCKET ANDROID_ADB_SERVER_ADDRESS ANDROID_ADB_SERVER_PORT ANDROID_SERIAL; do
+            test -z "${!var:-}" || { echo "BLOCKED: target override $var"; exit 2; }
+          done
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$work" LC_ALL=C /bin/bash -euc '
+            test "$(id -u)" != 0
+            test "$(ip -o link show | wc -l)" -eq 1
+            test -z "$(ip route show)"
+            test -z "$(ip -6 route show)"
+            python3 -I -B scripts/proposals/preflight-mwd-runtime-host.manual.py MWD_RUNTIME_HOST_PREFLIGHT_AUTHORIZED --sdk "$1"
+          ' _ "$ANDROID_HOME"
+          test -z "$(git status --porcelain)"
