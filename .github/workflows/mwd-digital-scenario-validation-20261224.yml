@@ -1,0 +1,58 @@
+name: MWD isolated digital scenario validation
+on:
+  push:
+    branches: [draft/mwd-digital-scenario-sequences-20261224]
+    paths: ['docs/authorizations/mwd-digital-scenarios-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6f3d53f3c52bd0eb09780ad50c8c1077b1534613
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Verify authorization, pinned files and synthetic scenario results
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 6f3d53f3c52bd0eb09780ad50c8c1077b1534613
+          git show "$GITHUB_SHA:docs/authorizations/mwd-digital-scenarios-20261224.txt" | cmp - <(printf '%s\n' MWD_DIGITAL_SCENARIOS_16_AUTHORIZED 6f3d53f3c52bd0eb09780ad50c8c1077b1534613)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          while read -r digest path; do
+            test -f "$path" && test ! -L "$path"
+            test "$(git hash-object -- "$path")" = "$digest"
+          done <<'INPUTS'
+          f05b5395bf3f405f0a706068913f32a59e41b071 scripts/proposals/check-mwd-digital-scenario-sequences-16.manual.cjs
+          3422930059efad188b8ec9bb549e02730fa03b62 scripts/proposals/mwd-digital-scenario-sequences.manual.cjs
+          19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs
+          cf5b9490b67db9401e8518909ddcc4522c29a7b5 scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs
+          882c4df4f8a51e9e6c820a2b0750eb4b6f0e8cfc scripts/proposals/mwd-stable-redemption-transition.manual.cjs
+          f799951a31e9366bd8ddca45b297fb9d129235bf scripts/proposals/mwd-variable-allocation-transition.manual.cjs
+          INPUTS
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-digital.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          node="$(command -v node)"
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$work" LC_ALL=C /bin/bash -euc '
+            test "$(id -u)" != 0
+            links="$(ip -o link show)"
+            [[ "$links" =~ ^[0-9]+:[[:space:]]lo: ]]
+            test "$(printf "%s\n" "$links" | wc -l)" -eq 1
+            test -z "$(ip -4 route show table all)"
+            test -z "$(ip -6 route show table all)"
+            test ! -e /dev/bus/usb
+            timeout --kill-after=5s 120s "$1" scripts/proposals/check-mwd-digital-scenario-sequences-16.manual.cjs MWD_DIGITAL_SCENARIOS_16_AUTHORIZED
+          ' _ "$node" | tee "$work/results.log"
+          grep -Fxq '# tests 16' "$work/results.log"
+          grep -Fxq '# pass 16' "$work/results.log"
+          grep -Fxq '# fail 0' "$work/results.log"
+          grep -Fxq '# skipped 0' "$work/results.log"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'PASS: 16 synthetic digital scenario checks. No issuance, conversion, payment or Android acceptance.'
