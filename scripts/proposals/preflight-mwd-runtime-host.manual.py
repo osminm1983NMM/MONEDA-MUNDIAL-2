@@ -7,7 +7,9 @@ import os
 from pathlib import Path
 import platform
 import stat
+import subprocess
 import sys
+import tempfile
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -43,11 +45,32 @@ def main():
     expected = {"x86_64": "x86_64", "aarch64": "arm64-v8a"}.get(arch)
     images = list((sdk / "system-images").glob("android-*/*/" + expected + "/system.img")) if expected else []
     check(any(i.is_file() for i in images), "matching local emulator system image")
-    print("KVM device permissions do not prove usable acceleration; external isolation and runner trust require separate verification.")
+    for var in ("ADB_SERVER_SOCKET", "ANDROID_ADB_SERVER_ADDRESS", "ANDROID_ADB_SERVER_PORT",
+                "ANDROID_SERIAL"):
+        check(not os.environ.get(var), "no existing target override: " + var)
+    # Fail before invoking SDK tools if any prerequisite is missing.
+    if not failures:
+        with tempfile.TemporaryDirectory(prefix="mwd-host-check-") as home:
+            env = {"PATH": os.defpath, "HOME": home, "ANDROID_USER_HOME": home,
+                   "ANDROID_HOME": str(sdk), "ANDROID_SDK_ROOT": str(sdk), "LC_ALL": "C"}
+            try:
+                result = subprocess.run([str(sdk / "emulator/emulator"), "-accel-check"],
+                                        cwd=home, env=env, stdin=subprocess.DEVNULL,
+                                        capture_output=True, text=True, timeout=30)
+                report = result.stdout + "\n" + result.stderr
+                print(report[:4000])
+                check(result.returncode == 0 and
+                      any("KVM" in line and "usable" in line.lower()
+                          and "not usable" not in line.lower()
+                          for line in report.splitlines()),
+                      "SDK reports usable KVM acceleration")
+            except (OSError, subprocess.SubprocessError):
+                check(False, "SDK acceleration diagnostic completed")
+    print("External isolation and runner trust require separate verification.")
     print("No application was compiled or installed by this preflight.")
     if failures:
         raise SystemExit(1)
-    print("Preliminary host readiness only; independent acceleration and isolation checks still required.")
+    print("Preliminary host and SDK acceleration checks only; independent isolation and runtime acceptance still required.")
 
 if __name__ == "__main__":
     main()
