@@ -1,0 +1,50 @@
+name: MWD software-only Android boot feasibility
+on:
+  push:
+    branches: [draft/mwd-integrated-financial-preview-20261224]
+    paths: ['docs/authorizations/mwd-software-boot-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  isolated-boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 31082c7608e9237175a1f663782d0e0f33e0134a
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify approval and preinstalled SDK; no downloads or permission changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-financial-preview-20261224
+          test "$(git rev-parse HEAD)" = 31082c7608e9237175a1f663782d0e0f33e0134a
+          git show "$GITHUB_SHA:docs/authorizations/mwd-software-boot-20261224.txt" | cmp - <(printf '%s\n' MWD_SOFTWARE_BOOT_FEASIBILITY_AUTHORIZED 31082c7608e9237175a1f663782d0e0f33e0134a)
+          script="$GITHUB_WORKSPACE/scripts/proposals/probe-mwd-software-emulator-boot.manual.py"
+          test -f "$script" && test ! -L "$script"
+          test "$(git hash-object --no-filters "$script")" = e24313cc20614c14516cf61101c6c0d4fd0a4223
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(id -u)" != 0
+          test ! -e /dev/bus/usb
+          sdk="$(realpath -e "${ANDROID_HOME:?preinstalled Android SDK required}")"
+          java="$(realpath -e "${JAVA_HOME:?preinstalled Java required}")"
+          for file in emulator/emulator platform-tools/adb cmdline-tools/latest/bin/avdmanager; do
+            test -x "$sdk/$file" || { echo "BLOCKED: missing preinstalled SDK tool $file"; exit 1; }
+          done
+          test -f "$sdk/system-images/android-34/default/x86_64/package.xml" && test -f "$sdk/system-images/android-34/default/x86_64/system.img" || { echo 'BLOCKED: API 34 AOSP x86_64 system image not preinstalled'; exit 1; }
+          # Use only runner-provided, administrator-permitted namespace creation.
+          # Root is used solely to bring up loopback in the NEW network namespace.
+          # The emulator and ADB are always nonroot. Never alter host permissions or KVM.
+          sudo -n /usr/bin/unshare --net -- /bin/bash -euc '
+            /usr/sbin/ip link set dev lo up
+            exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs \
+              /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C JAVA_HOME="$3" \
+              /usr/bin/python3 -I -B "$4" MWD_SOFTWARE_BOOT_FEASIBILITY_AUTHORIZED \
+              --sdk "$5" --confirm-approved-disposable-host
+          ' -- "$(id -u)" "$(id -g)" "$java" "$script" "$sdk"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'Feasibility only; no APK installed, published, or built.'
