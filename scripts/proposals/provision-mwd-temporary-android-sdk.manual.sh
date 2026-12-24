@@ -28,11 +28,31 @@ for p in "$trusted/cmdline-tools/latest" "$trusted/licenses"; do
   [[ ! -L "$p" && -z "$(find "$p" -type l -print -quit)" ]] || exit 2
 done
 cp -R -- "$trusted/cmdline-tools/latest" "$sdk/cmdline-tools/latest"
+# Snapshot existing license records, including names and content, privately.
+# No record is printed or accepted. Reject non-regular entries and empty inventory.
+license_snapshot() (
+  cd "$1"
+  [[ -z "$(find . -mindepth 1 ! -type f -print -quit)" ]] || exit 2
+  find . -maxdepth 1 -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum --
+)
+license_snapshot "$trusted/licenses" > "$work/licenses-before.sha256"
+[[ -s "$work/licenses-before.sha256" ]] || exit 2
 cp -R -- "$trusted/licenses" "$sdk/licenses"
+license_snapshot "$sdk/licenses" > "$work/licenses-copy.sha256"
+cmp -s "$work/licenses-before.sha256" "$work/licenses-copy.sha256" || exit 2
 manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
 clean=(env -i "PATH=/usr/bin:/bin" "HOME=$home" "JAVA_HOME=$JAVA_HOME" "ANDROID_HOME=$sdk" "ANDROID_SDK_ROOT=$sdk" "ANDROID_USER_HOME=$home/.android" LC_ALL=C)
 # Standard SDK distribution only. Closed stdin prevents interactive acceptance.
-timeout --kill-after=15s 1200s "${clean[@]}" "$manager" --sdk_root="$sdk" --channel=0 --install emulator platform-tools 'system-images;android-34;default;x86_64' </dev/null
+status=0
+timeout --kill-after=15s 1200s "${clean[@]}" "$manager" --sdk_root="$sdk" --channel=0 --install emulator platform-tools 'system-images;android-34;default;x86_64' </dev/null || status=$?
+# Inspect even after a failed acquisition. Any new or changed license record is a hard stop.
+license_snapshot "$sdk/licenses" > "$work/licenses-after.sha256"
+license_snapshot "$trusted/licenses" > "$work/licenses-shared-after.sha256"
+cmp -s "$work/licenses-before.sha256" "$work/licenses-after.sha256" &&
+cmp -s "$work/licenses-before.sha256" "$work/licenses-shared-after.sha256" ||
+  { echo 'BLOCKED: license record inventory changed'; exit 2; }
+[[ "$status" == 0 ]] || { echo 'BLOCKED: SDK acquisition failed; no further action'; exit "$status"; }
+echo 'Existing license record inventory unchanged; no new license accepted by this procedure.'
 for f in emulator/emulator platform-tools/adb cmdline-tools/latest/bin/avdmanager; do
   [[ -f "$sdk/$f" && -x "$sdk/$f" && ! -L "$sdk/$f" ]] || exit 2
 done
