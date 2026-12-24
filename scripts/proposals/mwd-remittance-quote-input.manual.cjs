@@ -14,7 +14,7 @@ function previewSyntheticQuote(text){
     notice:'DEMO — ingresa un importe ficticio válido entre USD 1.00 y USD 1000.00.'});
   try{
     // Explicit decimal convention: dot separator, no grouping, exponent, sign or whitespace.
-    if(typeof text!=='string'||text.length>7||!/^(0|[1-9][0-9]{0,3})(\.[0-9]{1,2})?$/.test(text))
+    if(typeof text!=='string'||text.length>7||text.trim()!==text||!/^(0|[1-9][0-9]{0,3})(\.[0-9]{1,2})?$/.test(text))
       return unavailable();
     const [whole,fraction='']=text.split('.');
     const principal=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
