@@ -16,7 +16,7 @@ import time
 
 IMAGE = "system-images;android-34;default;x86_64"
 SERIAL = "emulator-5554"
-ADB_PORT = 15037
+ADB_PORT = 5037  # Default emulator discovery port; private namespace only.
 
 def require(ok, reason):
     if not ok:
@@ -46,6 +46,7 @@ def main():
     a = p.parse_args()
     proc = None
     adb_started = False
+    boot_verified = False
     try:
         boundary()
         free_ports()
@@ -80,7 +81,9 @@ def main():
             def adb_run(*args):
                 return run(adb, "-P", str(ADB_PORT), *args, timeout=20)
             try:
-                print("Emulator:", run(emulator, "-version").splitlines()[0], flush=True)
+                version = run(emulator, "-version").splitlines()
+                require(bool(version), "emulator version unavailable")
+                print("Emulator:", version[0], flush=True)
                 run(avdmanager, "create", "avd", "-n", "mwd_software_probe", "-k", IMAGE,
                     "-p", avds / "mwd_software_probe.avd", input="no\n")
                 adb_run("start-server")
@@ -109,12 +112,13 @@ def main():
                                         "unexpected guest ABI")
                                 require(adb_run("-s", SERIAL, "shell", "getprop", "ro.build.version.sdk") == "34",
                                         "unexpected guest API")
+                                packages = adb_run("-s", SERIAL, "shell", "cmd", "package", "list", "packages", "android")
+                                require("package:android" in packages.splitlines(), "Android package service not ready")
                                 boundary()
-                                print("PASS: software-only Android boot observed; no APK installed.")
-                                print("PENDING: separate app compilation/runtime authorization and independent host isolation review.")
-                                return
+                                boot_verified = True
+                                break
                         time.sleep(5)
-                    raise ValueError("software boot did not complete within bounded probe")
+                    require(boot_verified, "software boot did not complete within bounded probe")
             finally:
                 if proc is not None:
                     try:
@@ -129,7 +133,11 @@ def main():
                     try:
                         adb_run("kill-server")
                     except (OSError, ValueError, subprocess.SubprocessError):
-                        print("STOP: discard the disposable host; ADB cleanup not confirmed.")
+                        raise ValueError("ADB cleanup not confirmed; discard disposable host")
+                free_ports()
+        require(boot_verified, "boot not verified")
+        print("PASS: software-only Android boot and cleanup observed; no APK installed.")
+        print("PENDING: separate app compilation/runtime authorization and independent host isolation review.")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         p.exit(1, "BLOCKED: " + str(exc) + "\n")
 
