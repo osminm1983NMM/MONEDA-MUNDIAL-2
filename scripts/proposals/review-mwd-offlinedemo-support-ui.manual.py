@@ -43,7 +43,7 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
-def inspect_bytes(data):
+def inspect_bytes(data, *, require_bounds=False):
     require(isinstance(data, bytes) and 0 < len(data) <= LIMIT, "invalid capture size")
     require(not re.search(rb"<!\s*(DOCTYPE|ENTITY)", data, re.I), "XML declaration forbidden")
     root = ET.fromstring(data.decode("utf-8"))
@@ -63,11 +63,17 @@ def inspect_bytes(data):
             value = " ".join(node.get(attr, "").split())
             if value:
                 require(value in REQUIRED, "unexpected candidate label or amount")
+                if require_bounds:
+                    bounds = re.fullmatch(r"\[(\d{1,5}),(\d{1,5})\]\[(\d{1,5}),(\d{1,5})\]", node.get("bounds", ""))
+                    require(bounds is not None, "missing or invalid label bounds")
+                    x1, y1, x2, y2 = map(int, bounds.groups())
+                    require(x2 > x1 and y2 > y1, "empty label bounds")
+                    require(node.get("visible-to-user", "true") == "true", "label marked invisible")
                 texts.add(value)
     require(seen and texts, "no candidate content")
     return texts
 
-def read_capture(path, expected):
+def read_capture(path, expected, *, require_bounds=False):
     require(re.fullmatch(r"[a-f0-9]{64}", expected), "invalid reviewed capture digest")
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as handle:
@@ -76,13 +82,13 @@ def read_capture(path, expected):
         data = handle.read(LIMIT + 1)
     require(len(data) == info.st_size, "capture length changed")
     require(hashlib.sha256(data).hexdigest() == expected, "capture digest mismatch")
-    return (info.st_dev, info.st_ino), inspect_bytes(data)
+    return (info.st_dev, info.st_ino), inspect_bytes(data, require_bounds=require_bounds)
 
-def review_phase(specs, used):
+def review_phase(specs, used, *, require_bounds=False):
     require(1 <= len(specs) <= 12, "provide 1 to 12 captures per phase")
     labels = set()
     for path, digest in specs:
-        identity, seen = read_capture(Path(path), digest)
+        identity, seen = read_capture(Path(path), digest, require_bounds=require_bounds)
         require(identity not in used, "capture file reused")
         used.add(identity)
         labels.update(seen)
@@ -102,9 +108,10 @@ def main():
         for v in (a.reviewed_apk_sha256, a.reviewed_signer_sha256):
             require(re.fullmatch(r"[a-f0-9]{64}", v), "invalid reviewed binary or signer digest")
         used = set()
-        initial = review_phase(a.initial, used)
-        restart = review_phase(a.restart, used)
-        print("PASS: captured synthetic financial UI labels:", initial, restart)
+        initial = review_phase(a.initial, used, require_bounds=True)
+        restart = review_phase(a.restart, used, require_bounds=True)
+        print("PASS: captured synthetic financial UI labels with nonempty bounds:", initial, restart)
+        print("Bounds do not establish actual display visibility or capture authenticity.")
         print("Declared revision:", a.reviewed_revision)
         print("Declared APK SHA-256:", a.reviewed_apk_sha256)
         print("Declared signer SHA-256:", a.reviewed_signer_sha256)
