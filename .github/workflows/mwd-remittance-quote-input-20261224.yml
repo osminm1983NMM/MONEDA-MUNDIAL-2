@@ -1,0 +1,60 @@
+name: MWD isolated synthetic remittance quote input
+on:
+  push:
+    branches: [draft/mwd-remittance-quote-input-20261224]
+    paths: ['docs/authorizations/mwd-remittance-quote-input-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 6cd9fa2dce495fb8b787fbc10061268cdc036081
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Verify owner approval and execute exact synthetic input checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-remittance-quote-input-20261224
+          test "$(git rev-parse HEAD)" = 6cd9fa2dce495fb8b787fbc10061268cdc036081
+          git show "$GITHUB_SHA:docs/authorizations/mwd-remittance-quote-input-20261224.txt" | cmp - <(printf '%s\n' MWD_QUOTE_INPUT_20_AUTHORIZED 6cd9fa2dce495fb8b787fbc10061268cdc036081)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir "$work/home"
+          pin() {
+            test -f "scripts/proposals/$1" && test ! -L "scripts/proposals/$1"
+            test "$(git hash-object --no-filters "scripts/proposals/$1")" = "$2"
+            cp "scripts/proposals/$1" "$work/$1"
+            test "$(git hash-object --no-filters "$work/$1")" = "$2"
+          }
+          pin mwd-remittance-quote-input.manual.cjs 595ac8b799659f6f9f75978ef49ce8f88b3e52f0
+          pin MwdSyntheticQuoteInput.manual.jsx 9f8703d9bf43bb1ca0ef1949525168e797add3b9
+          pin mwd-remittance-fx-arithmetic.manual.cjs 1ef4522d705bf2d9cdb7c7391fb5e6b8fd88ff41
+          pin mwd-parallel-financial-boundaries.manual.cjs 19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b
+          pin mwd-remittance-fixture-snapshot.manual.cjs cf5b9490b67db9401e8518909ddcc4522c29a7b5
+          pin check-mwd-remittance-quote-input-20.manual.cjs f3d219f95d835098513203aa459cce0e7369cfec
+          nodebin="$(realpath -e "$(command -v node)")"
+          test "$(id -u)" != 0
+          # Isolate only the synthetic checks in a fresh network namespace; fail if unavailable.
+          sudo -n unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$work/home" LC_ALL=C MWD_QUOTE_INPUT_VALIDATION=MWD_QUOTE_INPUT_20_AUTHORIZED /bin/bash -euc '
+            cd "$1"
+            test "$(id -u)" != 0
+            test "$(awk -F: "NR>2 {n++} END {print n+0}" /proc/net/dev)" = 1
+            grep -Eq "^ *lo:" /proc/net/dev
+            "$2" --test --test-reporter=tap check-mwd-remittance-quote-input-20.manual.cjs
+          ' -- "$work" "$nodebin" | tee "$work/results.log"
+          for expected in '# tests 20' '# pass 20' '# fail 0' '# cancelled 0' '# skipped 0' '# todo 0'; do
+            grep -Fxq "$expected" "$work/results.log"
+          done
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'PASS: synthetic input checks only. JSX hash checked, not rendered. No device, database, build or financial operation.'
