@@ -36,7 +36,7 @@ jobs:
           validation_sha="${approval[4]}"
           [[ "$run_id" =~ ^[1-9][0-9]{0,19}$ && "$validation_sha" =~ ^[a-f0-9]{40}$ ]]
           git show "$validation_sha:docs/authorizations/mwd-refund-validation-20261224.txt" | cmp - <(printf '%s\n' MWD_REFUND_VALIDATION_AUTHORIZED 8a367f713bf7989d0cb5b41e826b772c88642d48 d1ccc29e7d8eec78ed3598db4ae57ebaab5a5a86)
-          test "$(git rev-parse "$validation_sha:.github/workflows/mwd-refund-validation-20261224.yml")" = 12f45dd4d5d13f8edf4502ea213c05e1520c6f17
+          test "$(git rev-parse "$validation_sha:.github/workflows/mwd-refund-validation-20261224.yml")" = 5fd4e5d7226e257445040275f04bcc8168ebea15
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e --arg sha "$validation_sha" '
             .head_sha == $sha and .head_branch == "draft/mwd-refund-disclosure-20261224" and
             .path == ".github/workflows/mwd-refund-validation-20261224.yml" and
