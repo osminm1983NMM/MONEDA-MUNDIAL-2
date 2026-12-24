@@ -1,0 +1,33 @@
+name: MWD read-only Android SDK inventory
+on:
+  push:
+    branches: [draft/mwd-integrated-quote-ui-20261224]
+    paths: ['docs/authorizations/mwd-sdk-inventory-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 20d1d3bbc28531d486e1d4ecb2423be4585c9ea7
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and inspect SDK metadata only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-quote-ui-20261224
+          test "$(git rev-parse HEAD)" = 20d1d3bbc28531d486e1d4ecb2423be4585c9ea7
+          git show "$GITHUB_SHA:docs/authorizations/mwd-sdk-inventory-20261224.txt" | cmp - <(printf '%s\n' MWD_SDK_INVENTORY_AUTHORIZED 20d1d3bbc28531d486e1d4ecb2423be4585c9ea7)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          script=scripts/proposals/inventory-mwd-android-sdk.manual.py
+          test -f "$script" && test ! -L "$script"
+          test "$(git hash-object --no-filters "$script")" = 776118cd640f04c461d49bb67a3fdfb9d5154938
+          test "$(id -u)" != 0
+          timeout 30s /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C ANDROID_HOME="${ANDROID_HOME:-}" JAVA_HOME="${JAVA_HOME:-}" RUNNER_TEMP="$RUNNER_TEMP" /usr/bin/python3 -I -B "$script"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'Metadata inventory only; no license approval, installation or runtime acceptance.'
