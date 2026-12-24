@@ -8,6 +8,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import secrets
 import time
 import zipfile
 import stat
@@ -87,6 +88,38 @@ def main():
                 require(len(lines) == 1, "ambiguous or missing resumed activity")
                 require(re.search(r"\bu[0-9]+\s+" + re.escape(PACKAGE) + r"/[^\s}]+", lines[0]),
                         "candidate not in foreground")
+            def crash_buffer():
+                # Fail conservatively on candidate-related crash-buffer entries.
+                # A clean buffer is not proof of absence of all crashes or ANRs.
+                dump = adb("logcat", "-b", "crash", "-d", "-v", "threadtime")
+                require(not re.search(r"(?<![A-Za-z0-9_.])" + re.escape(PACKAGE)
+                                      + r"(?![A-Za-z0-9_.])", dump),
+                        "candidate-related crash buffer entry; independent review required")
+            def capture_phase(phase):
+                target()
+                foreground()
+                name = "/data/local/tmp/mwd-ui-" + secrets.token_hex(16) + ".xml"
+                try:
+                    adb("shell", "uiautomator", "dump", name)
+                    data = adb("shell", "cat", name).encode("utf-8")
+                    require(0 < len(data) <= 2 * 1024 * 1024, "invalid UI dump size")
+                    require(not re.search(rb"<!\\s*(DOCTYPE|ENTITY)", data, re.I), "unsafe UI XML")
+                    root = ET.fromstring(data)
+                    require(root.tag == "hierarchy", "invalid UI hierarchy")
+                    nodes = [n for n in root.iter("node") if n.get("package") == PACKAGE]
+                    require(0 < len(nodes) <= 5000, "missing candidate UI")
+                    labels = {" ".join(n.get(k, "").split()) for n in nodes
+                              for k in ("text", "content-desc")} - {""}
+                    require("Moneda Mundial 2.0" in labels and
+                            "DEMO — SIN DINERO REAL" in labels, "missing initial DEMO identity")
+                    require(all(n.get("password") == "false" for n in nodes),
+                            "unexpected sensitive input")
+                    print(phase + " normalized UI SHA-256:", hashlib.sha256(data).hexdigest())
+                    print(phase + " candidate label count:", len(labels))
+                finally:
+                    adb("shell", "rm", "-f", name)
+                target()
+                foreground()
             def launch():
                 target()
                 out = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
@@ -102,6 +135,7 @@ def main():
                 target()
                 require(adb("shell", "pidof", PACKAGE) == pid, "candidate process changed during observation")
                 foreground()
+                crash_buffer()
             # Copy only a bounded regular file, then validate the immutable session copy.
             fd = os.open(a.apk, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             snapshot = work / "candidate.apk"
@@ -134,8 +168,16 @@ def main():
             with zipfile.ZipFile(snapshot) as apk:
                 entries = apk.namelist()
                 require(len(entries) == len(set(entries)), "duplicate APK entries")
-                require(any(re.fullmatch(r"lib/" + re.escape(abi) + r"/[^/]+\.so", x)
-                            for x in entries), "APK lacks native libraries for emulator ABI")
+                libs = [x for x in entries if re.fullmatch(r"lib/" + re.escape(abi) + r"/[^/]+\.so", x)]
+                require(libs, "APK lacks native libraries for emulator ABI")
+                require({"AndroidManifest.xml", "classes.dex"} <= set(entries), "APK missing core entries")
+                machine = {"arm64-v8a": 183, "x86_64": 62}[abi]
+                for name in libs:
+                    with apk.open(name) as library:
+                        header = library.read(64)
+                    require(len(header) == 64 and header[:7] == b"\x7fELF\x02\x01\x01"
+                            and int.from_bytes(header[18:20], "little") == machine,
+                            "invalid native ELF ABI")
             require(not package_present(), "candidate already installed")
             require(sha(snapshot) == a.apk_sha256, "pre-install digest mismatch")
             require(adb("install", snapshot) == "Success", "installation not confirmed")
@@ -150,19 +192,23 @@ def main():
             adb("pull", remote_path, installed_apk)
             require(sha(installed_apk) == a.apk_sha256, "installed binary differs")
             launch()
+            capture_phase("initial")
+            crash_buffer()
             # Force-stop then require process absence before the second launch.
             adb("shell", "am", "force-stop", PACKAGE)
             stopped = subprocess.run([str(a.adb), "-s", a.serial, "shell", "pidof", PACKAGE],
                 cwd=work, env=env, capture_output=True, text=True, timeout=30)
             require(stopped.returncode == 1 and not stopped.stdout.strip(), "stop not confirmed")
             launch()
-            print("PASS: same-binary install, ABI, initial launch and force-stop/relaunch with brief foreground observation only.")
+            capture_phase("restart")
+            crash_buffer()
+            print("PASS: same-binary install, ABI, initial launch and force-stop/relaunch with brief foreground, crash buffer and initial screen identity observations only.")
             print("Revision:", a.revision)
             print("APK SHA-256:", a.apk_sha256)
             print("Signer SHA-256:", a.signer_sha256)
             print("ABI:", adb("shell", "getprop", "ro.product.cpu.abi"))
             print("API:", adb("shell", "getprop", "ro.build.version.sdk"))
-            print("PENDING: independent capture provenance, 22 labels at both phases and independent crash/ANR review.")
+            print("PENDING: full 22-label evidence at both phases, independent capture provenance and crash/ANR review. Initial dump digests are not full evidence.")
             print("Discard disposable AVD. No distribution authorization.")
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         if installed:
