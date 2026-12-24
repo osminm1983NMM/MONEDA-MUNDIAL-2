@@ -1,0 +1,46 @@
+name: MWD authorized 12 financial presentation checks
+on:
+  push:
+    branches: [test/mwd-integrity-preview-12-20261223]
+    paths: ['.github/workflows/mwd-integrity-preview-12-20261223.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 3df1ccec98a2d334d51682d3c24e9a397f5e0036
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Run exactly 12 synthetic presentation checks without networking
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 3df1ccec98a2d334d51682d3c24e9a397f5e0036
+          test "$(git hash-object scripts/proposals/check-mwd-offline-support-integrity-preview-12.manual.cjs)" = c3ed9f22b68c569bff2efce7c30ecbeb11566cc8
+          test "$(git hash-object scripts/proposals/mwd-offline-support-integrity-preview.manual.cjs)" = 679915427cbb16c9a4f159bf543dde97464db3e4
+          test -z "$(git status --porcelain)"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          node="$(command -v node)"
+          sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$work" LC_ALL=C /bin/bash -euc '
+            test "$(id -u)" != 0
+            links="$(ip -o link show)"
+            [[ "$links" =~ ^[0-9]+:[[:space:]]lo: ]]
+            test "$(printf "%s\n" "$links" | wc -l)" -eq 1
+            test -z "$(ip -4 route show table all)"
+            test -z "$(ip -6 route show table all)"
+            test ! -e /dev/bus/usb
+            timeout --kill-after=5s 120s "$1" scripts/proposals/check-mwd-offline-support-integrity-preview-12.manual.cjs MWD_INTEGRITY_PREVIEW_12_AUTHORIZED
+          ' _ "$node" | tee "$work/results.log"
+          grep -Fxq '# tests 12' "$work/results.log"
+          grep -Fxq '# pass 12' "$work/results.log"
+          grep -Fxq '# fail 0' "$work/results.log"
+          test -z "$(git status --porcelain)"
+          echo 'PASS: 12 synthetic financial presentation checks; no Android runtime acceptance or deployment.'
