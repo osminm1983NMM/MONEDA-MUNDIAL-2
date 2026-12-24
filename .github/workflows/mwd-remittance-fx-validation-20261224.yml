@@ -51,6 +51,7 @@ jobs:
           grep -Fxq '# tests 14' "$work/results.log"
           grep -Fxq '# pass 14' "$work/results.log"
           grep -Fxq '# fail 0' "$work/results.log"
+          grep -Fxq '# cancelled 0' "$work/results.log"
           grep -Fxq '# skipped 0' "$work/results.log"
           grep -Fxq '# todo 0' "$work/results.log"
           test -z "$(git status --porcelain --untracked-files=all)"
