@@ -1,0 +1,37 @@
+name: MWD transparent quote and PNG 20 isolated validation
+on:
+  push:
+    branches: [draft/mwd-integrated-quote-ui-20261224]
+    paths: ['docs/authorizations/mwd-transparent-and-png-20-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 128c93c4c61e84a4948fa94a81b17e1e4ae36e13
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorization and execute frozen suites in permitted isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-quote-ui-20261224
+          test "$(git rev-parse HEAD)" = 128c93c4c61e84a4948fa94a81b17e1e4ae36e13
+          git show "$GITHUB_SHA:docs/authorizations/mwd-transparent-and-png-20-20261224.txt" | cmp - <(printf '%s\n' MWD_TRANSPARENT_AND_PNG_20_AUTHORIZED 128c93c4c61e84a4948fa94a81b17e1e4ae36e13 e1cff5d0c2a6af3c971e9c7c6d959e4c3e254918)
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-20.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git show "e1cff5d0c2a6af3c971e9c7c6d959e4c3e254918:scripts/proposals/run-mwd-transparent-and-png-20-offline.manual.sh" > "$work/run.sh"
+          test "$(git hash-object --no-filters "$work/run.sh")" = 5a8ae3b3be218736ebb3607ae903ef7e4fc44da3
+          node="$(command -v node)"
+          test -x "$node"
+          test "$(id -u)" != 0
+          # Previously supported disposable GitHub runner mechanism; stop on denial.
+          # No sudo policy changes, group changes on the host, or user-namespace workaround.
+          sudo -n unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH="$(dirname "$node"):/usr/bin:/bin" HOME="$work" LC_ALL=C.UTF-8 /bin/bash "$work/run.sh" MWD_TRANSPARENT_AND_PNG_20_AUTHORIZED
+          test -z "$(git status --porcelain --untracked-files=all)"
