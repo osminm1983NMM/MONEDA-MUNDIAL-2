@@ -1,0 +1,63 @@
+name: MWD isolated refund candidate verification
+on:
+  push:
+    branches: [draft/mwd-refund-disclosure-20261224]
+    paths: ['docs/authorizations/mwd-refund-validation-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [source-integrity, synthetic-refunds]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: d1ccc29e7d8eec78ed3598db4ae57ebaab5a5a86
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Verify authorization and frozen candidate in disposable checkout
+        shell: bash
+        env:
+          BLOCK: ${{ matrix.block }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = d1ccc29e7d8eec78ed3598db4ae57ebaab5a5a86
+          test "$(git hash-object scripts/proposals/verify-stage-mwd-refund-candidate.manual.sh)" = 1f3d0be503feab07c1a7b84db7ce3d95bca4814a
+          git show "$GITHUB_SHA:docs/authorizations/mwd-refund-validation-20261224.txt" | cmp - <(printf '%s\n' MWD_REFUND_VALIDATION_AUTHORIZED 8a367f713bf7989d0cb5b41e826b772c88642d48 d1ccc29e7d8eec78ed3598db4ae57ebaab5a5a86)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-offline-demo.XXXXXXXX")"
+          logdir="$(mktemp -d "$RUNNER_TEMP/mwd-refund-log.XXXXXXXX")"
+          trap 'rm -rf "$work" "$logdir"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach 8a367f713bf7989d0cb5b41e826b772c88642d48
+          git remote remove origin
+          bash "$GITHUB_WORKSPACE/scripts/proposals/verify-stage-mwd-refund-candidate.manual.sh" MWD_REFUND_VERIFY_AUTHORIZED
+          if [[ "$BLOCK" == synthetic-refunds ]]; then
+            node="$(command -v node)"
+            sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/bin:/bin HOME="$logdir" LC_ALL=C /bin/bash -euc '
+              test "$(id -u)" != 0
+              links="$(ip -o link show)"
+              [[ "$links" =~ ^[0-9]+:[[:space:]]lo: ]]
+              test "$(printf "%s\n" "$links" | wc -l)" -eq 1
+              test -z "$(ip -4 route show table all)"
+              test -z "$(ip -6 route show table all)"
+              test ! -e /dev/bus/usb
+              timeout --kill-after=5s 120s "$1" scripts/proposals/check-mwd-refund-disclosure-12.manual.cjs MWD_REFUND_DISCLOSURE_12_AUTHORIZED
+            ' _ "$node" | tee "$logdir/results.log"
+            grep -Fxq '# tests 12' "$logdir/results.log"
+            grep -Fxq '# pass 12' "$logdir/results.log"
+            grep -Fxq '# fail 0' "$logdir/results.log"
+          elif [[ "$BLOCK" != source-integrity ]]; then
+            exit 2
+          fi
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo "PASS: $BLOCK. No compilation, device access, deployment or live funds."
