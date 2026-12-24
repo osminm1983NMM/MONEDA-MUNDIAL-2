@@ -8,7 +8,8 @@ import hashlib
 import os
 from pathlib import Path
 import re
-import shutil
+import time
+import zipfile
 import stat
 import subprocess
 import tempfile
@@ -72,10 +73,20 @@ def main():
                 for key, expected in (("airplane_mode_on", "1"), ("wifi_on", "0"), ("mobile_data", "0")):
                     require(adb("shell", "settings", "get", "global", key) == expected,
                             "radio isolation check failed: " + key)
-                require(adb("shell", "getprop", "ro.product.cpu.abi") in ("arm64-v8a", "x86_64"),
-                        "unsupported emulator ABI")
+                abi = adb("shell", "getprop", "ro.product.cpu.abi")
+                require(abi in ("arm64-v8a", "x86_64"), "unsupported emulator ABI")
+                return abi
             def package_present():
                 return "package:" + PACKAGE in adb("shell", "pm", "list", "packages").splitlines()
+            def foreground():
+                # Prefer top-resumed activity; fall back only if the newer field is absent.
+                dump = adb("shell", "dumpsys", "activity", "activities")
+                lines = [x for x in dump.splitlines() if re.search(r"\btopResumedActivity\s*[:=]", x)]
+                if not lines:
+                    lines = [x for x in dump.splitlines() if re.search(r"\bmResumedActivity\s*[:=]", x)]
+                require(len(lines) == 1, "ambiguous or missing resumed activity")
+                require(re.search(r"\bu[0-9]+\s+" + re.escape(PACKAGE) + r"/[^\s}]+", lines[0]),
+                        "candidate not in foreground")
             def launch():
                 target()
                 out = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
@@ -83,9 +94,14 @@ def main():
                 require("Status: ok" in out.splitlines() and any(
                     x.strip().startswith("Activity: " + PACKAGE + "/") for x in out.splitlines()),
                     "activity launch not confirmed")
-                require(re.fullmatch(r"[0-9]+(?: [0-9]+)*", adb("shell", "pidof", PACKAGE)),
-                        "candidate process absent")
+                pid = adb("shell", "pidof", PACKAGE)
+                require(re.fullmatch(r"[0-9]+", pid), "candidate main process absent or ambiguous")
+                foreground()
+                # Detect immediate process replacement or foreground loss after startup.
+                time.sleep(3)
                 target()
+                require(adb("shell", "pidof", PACKAGE) == pid, "candidate process changed during observation")
+                foreground()
             # Copy only a bounded regular file, then validate the immutable session copy.
             fd = os.open(a.apk, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             snapshot = work / "candidate.apk"
@@ -114,7 +130,12 @@ def main():
                     and app.get(NS+"debuggable", "false") == "false", "unsafe application flags")
             actual = {x.get(NS+"name") for x in manifest if x.tag.startswith("uses-permission")}
             require(actual <= PERMISSIONS, "unexpected manifest permission")
-            target()
+            abi = target()
+            with zipfile.ZipFile(snapshot) as apk:
+                entries = apk.namelist()
+                require(len(entries) == len(set(entries)), "duplicate APK entries")
+                require(any(re.fullmatch(r"lib/" + re.escape(abi) + r"/[^/]+\.so", x)
+                            for x in entries), "APK lacks native libraries for emulator ABI")
             require(not package_present(), "candidate already installed")
             require(sha(snapshot) == a.apk_sha256, "pre-install digest mismatch")
             require(adb("install", snapshot) == "Success", "installation not confirmed")
@@ -123,8 +144,10 @@ def main():
             paths = adb("shell", "pm", "path", PACKAGE).splitlines()
             require(len(paths) == 1 and re.fullmatch(r"package:/data/app/[A-Za-z0-9._=~/-]+/base\.apk",
                                                     paths[0]), "unexpected installed APK path")
+            remote_path = paths[0][len("package:"):]
+            require(all(part not in (".", "..") for part in remote_path.split("/")), "unsafe installed APK path")
             installed_apk = work / "installed.apk"
-            adb("pull", paths[0][len("package:"):], installed_apk)
+            adb("pull", remote_path, installed_apk)
             require(sha(installed_apk) == a.apk_sha256, "installed binary differs")
             launch()
             # Force-stop then require process absence before the second launch.
@@ -133,15 +156,15 @@ def main():
                 cwd=work, env=env, capture_output=True, text=True, timeout=30)
             require(stopped.returncode == 1 and not stopped.stdout.strip(), "stop not confirmed")
             launch()
-            print("PASS: same-binary install, initial launch and force-stop/relaunch checks only.")
+            print("PASS: same-binary install, ABI, initial launch and force-stop/relaunch with brief foreground observation only.")
             print("Revision:", a.revision)
             print("APK SHA-256:", a.apk_sha256)
             print("Signer SHA-256:", a.signer_sha256)
             print("ABI:", adb("shell", "getprop", "ro.product.cpu.abi"))
             print("API:", adb("shell", "getprop", "ro.build.version.sdk"))
-            print("PENDING: independent capture provenance, 22 labels at both phases, foreground and crash review.")
+            print("PENDING: independent capture provenance, 22 labels at both phases and independent crash/ANR review.")
             print("Discard disposable AVD. No distribution authorization.")
-    except (OSError, ValueError, ET.ParseError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         if installed:
             print("STOP: candidate may remain installed; discard disposable AVD.")
         p.exit(1, "REJECT: " + str(exc) + "\n")
