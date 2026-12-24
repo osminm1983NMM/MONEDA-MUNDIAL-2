@@ -1,0 +1,39 @@
+name: MWD authorized parallel 22 synthetic checks
+on:
+  push:
+    branches: [test/mwd-parallel-22-20261223]
+    paths: ['.github/workflows/mwd-parallel-22-20261223.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 2845dc024a22711d50c703f65fc31fe04cb2af42
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+      - name: Execute exactly 16 financial and 6 UI checks in isolated namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          git show 741a041e936f52d569394bb06b52e6be9057f33d:scripts/proposals/run-mwd-parallel-22.manual.sh > "$work/run.sh"
+          test "$(git hash-object "$work/run.sh")" = f29f05369958a6c70f999962945b7370e5df8d93
+          bash -n "$work/run.sh"
+          test "$(git rev-parse HEAD)" = 2845dc024a22711d50c703f65fc31fe04cb2af42
+          sudo unshare --net --mount --propagation private -- /bin/bash -euc '
+            if test -d /dev/bus/usb; then
+              mount -t tmpfs -o mode=000 tmpfs /dev/bus/usb
+              # Do not bypass harness USB policy: stop if the device path remains exposed.
+              echo "BLOCKED: USB device directory exists"; exit 2
+            fi
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs env -i PATH="$3" HOME="$4" LC_ALL=C /bin/bash "$4/run.sh" MWD_PARALLEL_22_AUTHORIZED
+          ' _ "$(id -u)" "$(id -g)" "$PATH" "$work"
