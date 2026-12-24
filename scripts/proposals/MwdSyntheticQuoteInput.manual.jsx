@@ -13,7 +13,7 @@ export default function MwdSyntheticQuoteInput(){
       <Text style={styles.warning}>DEMO — SIN DINERO REAL</Text>
       <Text style={styles.text}>Importe ficticio en USD (1.00 a 1000.00)</Text>
       <TextInput accessibilityLabel="Importe ficticio en dólares" value={amount}
-        onChangeText={setAmount} maxLength={7} keyboardType="decimal-pad"
+        onChangeText={setAmount} keyboardType="decimal-pad"
         autoCorrect={false} autoCapitalize="none" style={styles.input}/>
       <Text style={styles.text}>Usa punto decimal, por ejemplo 100.00.</Text>
       <View accessibilityLiveRegion="polite">
