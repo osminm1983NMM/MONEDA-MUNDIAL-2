@@ -56,6 +56,9 @@ jobs:
             grep -Fxq '# tests 12' "$logdir/results.log"
             grep -Fxq '# pass 12' "$logdir/results.log"
             grep -Fxq '# fail 0' "$logdir/results.log"
+            grep -Fxq '# cancelled 0' "$logdir/results.log"
+            grep -Fxq '# skipped 0' "$logdir/results.log"
+            grep -Fxq '# todo 0' "$logdir/results.log"
           elif [[ "$BLOCK" != source-integrity ]]; then
             exit 2
           fi
