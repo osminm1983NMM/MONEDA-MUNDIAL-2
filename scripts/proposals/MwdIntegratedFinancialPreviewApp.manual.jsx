@@ -1,16 +1,15 @@
 import React from 'react';
 import {ScrollView,StatusBar,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
-const {buildFxPreview}=require('./mwd-fx-preview-projection.manual.cjs');
-const {buildDigitalPreview}=require('./mwd-digital-preview-projection.manual.cjs');
+const {buildIntegratedDisplay}=require('./mwd-integrated-display-gate.manual.cjs');
 // Separate candidate entry. Do not replace App.js or build without separate approval.
 function IntegratedPreview(){
   let fx,digital;
   try{
-    fx=buildFxPreview();digital=buildDigitalPreview();
-    if(fx.mode!=='SYNTHETIC'||fx.realMoneyEnabled!==false||fx.status!=='FIXTURE_MATCH'||!fx.amounts||
-       digital.mode!=='SYNTHETIC'||digital.realMoneyEnabled!==false||digital.status!=='SCENARIO_ONLY'||!digital.values)
+    const result=buildIntegratedDisplay();
+    if(result.mode!=='SYNTHETIC'||result.realMoneyEnabled!==false||result.status!=='READY_FOR_DEMO'||!result.fx||!result.digital)
       throw Error('preview not ready');
+    fx=result.fx;digital=result.digital;
   }catch{
     return <View style={s.page}><Text style={s.title}>Moneda Mundial 2.0 — DEMO</Text>
       <Text>Revisión integral pendiente. No se muestran importes ni unidades.</Text>
