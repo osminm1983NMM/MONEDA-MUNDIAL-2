@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ebd094a6c979a13930a6dd7863fa22a37f5ea317
+          ref: a29ee26f59b0ebd5b53662e0fd1846495d695917
           fetch-depth: 0
           persist-credentials: false
       - name: Verify explicit owner approval and preexisting license scope
@@ -22,12 +22,12 @@ jobs:
           umask 077
           test "$GITHUB_EVENT_NAME" = push
           test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-quote-ui-20261224
-          test "$(git rev-parse HEAD)" = ebd094a6c979a13930a6dd7863fa22a37f5ea317
-          git show "$GITHUB_SHA:docs/authorizations/mwd-temporary-sdk-boot-20261224.txt" | cmp - <(printf '%s\n' MWD_TEMP_SDK_AND_BOOT_AUTHORIZED ebd094a6c979a13930a6dd7863fa22a37f5ea317 MWD_EXISTING_SDK_LICENSE_SCOPE_CONFIRMED)
+          test "$(git rev-parse HEAD)" = a29ee26f59b0ebd5b53662e0fd1846495d695917
+          git show "$GITHUB_SHA:docs/authorizations/mwd-temporary-sdk-boot-20261224.txt" | cmp - <(printf '%s\n' MWD_TEMP_SDK_AND_BOOT_AUTHORIZED a29ee26f59b0ebd5b53662e0fd1846495d695917 MWD_EXISTING_SDK_LICENSE_SCOPE_CONFIRMED)
           test -z "$(git status --porcelain --untracked-files=all)"
           script=scripts/proposals/orchestrate-mwd-temporary-software-boot.manual.sh
           test -f "$script" && test ! -L "$script"
-          test "$(git hash-object --no-filters "$script")" = 4119943bd97f2894aac059efc29344cb82670f49
+          test "$(git hash-object --no-filters "$script")" = a4cb6e474bec830bcfa8c0d112370417941e6fd8
           test "$(id -u)" != 0
           test ! -e /dev/bus/usb
           # The owner's confirmation is required; existing SDK records must be present.
