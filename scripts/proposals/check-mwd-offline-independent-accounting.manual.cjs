@@ -71,3 +71,46 @@ test('08 three-track preview does not mutate fixture or authorize operations',()
   assert.equal(v.support.receiptIssued,false);
   assert.equal(v.support.realMoneyEnabled,false);
 });
+
+test('09 stable redemption request cannot exceed liability',()=>{
+  const f=createDemoFixture();f.stable.amountUsdMinor='100001';
+  assert.throws(()=>buildSupportDemoView(f),/request exceeds available liability/);
+});
+test('10 uncovered stable reserve stays visibly uncovered',()=>{
+  const f=createDemoFixture();f.stable.before.eligibleReserveUsdMinor='90000';
+  const s=buildSupportDemoView(f).summary;
+  assert.equal(s.stable.arithmeticCovered,false);
+  assert.equal(s.stable.shortfallUsdMinor,'10000');
+  assert.equal(s.redemptionAuthorized,false);
+});
+test('11 stable simulated settlement blocked with insufficient coverage',()=>{
+  const f=createDemoFixture();f.stable.before.eligibleReserveUsdMinor='90000';
+  f.stable.before.pendingRedemptionUsdMinor='1000';f.stable.action='SIMULATE_SETTLEMENT';
+  assert.throws(()=>buildSupportDemoView(f),/settlement blocked/);
+});
+test('12 stable cancellation cannot exceed pending',()=>{
+  const f=createDemoFixture();f.stable.action='CANCEL';
+  assert.throws(()=>buildSupportDemoView(f),/cancel exceeds pending/);
+});
+test('13 variable allocation cannot exceed maximum supply',()=>{
+  const f=createDemoFixture();f.variable.units='10001';
+  assert.throws(()=>buildSupportDemoView(f),/allocation ceiling/);
+});
+test('14 variable release cannot exceed reserved units',()=>{
+  const f=createDemoFixture();f.variable.action='RELEASE';
+  assert.throws(()=>buildSupportDemoView(f),/release exceeds reservation/);
+});
+test('15 exact variable allocation ceiling remains synthetic',()=>{
+  const f=createDemoFixture();f.variable.units='10000';
+  const s=buildSupportDemoView(f).summary;
+  assert.equal(s.variable.reservedUnits,'10000');assert.equal(s.variable.unallocatedUnits,'0');
+  assert.equal(s.variable.issuedUnits,'0');assert.equal(s.issuanceAuthorized,false);
+});
+test('16 distinct currency legs stay distinct with altered funding',()=>{
+  const f=createDemoFixture();f.remittance.funding[0].amountMinor='10199';
+  const v=buildSupportDemoView(f);
+  assert.equal(v.summary.remittance.historicalRecordsMatched,false);
+  assert.equal(v.summary.remittance.usdNetMinor,'-1');
+  assert.equal(v.summary.remittance.hnlHistoricalPayoutMinor,'250000');
+  assert.equal(v.summary.settlementAuthorized,false);
+});
