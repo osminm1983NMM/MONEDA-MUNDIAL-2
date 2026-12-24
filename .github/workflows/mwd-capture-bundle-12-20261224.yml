@@ -1,0 +1,46 @@
+name: MWD synthetic capture bundle audit validation
+on:
+  push:
+    branches: [draft/mwd-integrated-quote-ui-20261224]
+    paths: ['docs/authorizations/mwd-capture-bundle-12-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  synthetic-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 74e0eb968abaf5dbd81d9af23cf2481e10856dbb
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check exact authorization and frozen sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-quote-ui-20261224
+          test "$(git rev-parse HEAD)" = 74e0eb968abaf5dbd81d9af23cf2481e10856dbb
+          git show "$GITHUB_SHA:docs/authorizations/mwd-capture-bundle-12-20261224.txt" | cmp - <(printf '%s\n' MWD_CAPTURE_BUNDLE_12_AUTHORIZED 74e0eb968abaf5dbd81d9af23cf2481e10856dbb)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          for spec in '924c1564879b0a6f145d07b005c4fa930cc61f01 scripts/proposals/check-mwd-capture-bundle-12.manual.py' 'ba7db88b058343f1d04783779ac58a05e02f109e scripts/proposals/audit-mwd-combined-capture-bundle.manual.py' '584b385a0468c008a5101cc7b2de9a007ac184a7 scripts/proposals/review-mwd-combined-quote-ui.manual.py'; do
+            read -r expected file <<< "$spec"
+            test -f "$file" && test ! -L "$file"
+            test "$(git hash-object --no-filters "$file")" = "$expected"
+          done
+          echo 'Three frozen test and reviewer sources verified.'
+      - name: Execute twelve synthetic cases without network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" != 0
+          log="$(mktemp)"
+          trap 'rm -f -- "$log"' EXIT
+          # Use only a permitted unprivileged network namespace; stop if unavailable.
+          timeout 120s unshare --user --map-current-user --net -- /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C.UTF-8 /usr/bin/python3 -I -B -c 'import os,runpy; assert os.geteuid()!=0 and set(os.listdir("/sys/class/net"))=={"lo"}; runpy.run_path("scripts/proposals/check-mwd-capture-bundle-12.manual.py",run_name="__main__")' 2>&1 | tee "$log"
+          grep -Eq '^Ran 12 tests in [0-9.]+s$' "$log"
+          grep -Fxq 'OK' "$log"
+          test "$(grep -Ec '^test_[0-9]{2}.* \.\.\. ok$' "$log")" = 12
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'PASS: twelve synthetic audit cases; no actual Android evidence or runtime validation.'
