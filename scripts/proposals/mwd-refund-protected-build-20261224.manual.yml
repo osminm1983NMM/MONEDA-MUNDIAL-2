@@ -71,6 +71,9 @@ jobs:
           "${clean[@]}" npm ci --ignore-scripts --no-audit --no-fund
           "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low
           "${clean[@]}" npm rebuild --no-audit --no-fund
+          sha256sum --check --strict reviewed-inputs.sha256
+          test -f adapter.cjs && test ! -L adapter.cjs
+          test "$(git hash-object --no-filters adapter.cjs)" = 5958c79465d0d2162c8338bddb94623abc6adb8a
           test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js | cut -d ' ' -f 1)" = 2d2e70e60b45b7a6f5e5ca8b950a7daa40ca2004632bedf77f1f78323d84ebc7
           "${clean[@]}" node adapter.cjs "$work"
           test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js | cut -d ' ' -f 1)" = f78ec524734ffd16d35a3addeb98d24108b31afd21b6a210bec8c48103f7905f
@@ -78,7 +81,13 @@ jobs:
           test "$(git hash-object transition.cjs)" = d08a14fa099018bd373add3140d584e08241de8b
           test "$(git hash-object package.json)" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
           cp package.json "$work/package-before-prebuild.json"
+          sha256sum --check --strict reviewed-inputs.sha256
           "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
+          test -f transition.cjs && test ! -L transition.cjs
+          test "$(git hash-object --no-filters transition.cjs)" = d08a14fa099018bd373add3140d584e08241de8b
+          test -f package-before-prebuild.json && test ! -L package-before-prebuild.json
+          test "$(git hash-object --no-filters package-before-prebuild.json)" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
+          sha256sum --check --strict reviewed-inputs.sha256
           "${clean[@]}" node "$work/transition.cjs" MWD_PREBUILD_PACKAGE_TRANSITION_AUTHORIZED "$work/package-before-prebuild.json" package.json
           sha256sum package.json >> reviewed-inputs.sha256
           sha256sum --check --strict reviewed-inputs.sha256
