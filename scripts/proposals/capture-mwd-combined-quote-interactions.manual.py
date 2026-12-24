@@ -7,6 +7,7 @@ network, or host permission changes. Never use a physical device.
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import runpy
@@ -230,14 +231,22 @@ def main():
                     path = a.evidence_dir / ("%s-%02d.xml" % (phase, i))
                     with path.open("xb") as f:
                         f.write(raw)
-                    foreground()
+                    w, h = geometry()
                     png = adb("exec-out", "screencap", "-p", binary=True)
                     require(33 <= len(png) <= 32*1024*1024 and png[:8] == b"\x89PNG\r\n\x1a\n",
                             "invalid screenshot")
+                    require(png[12:16] == b"IHDR" and
+                            (int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")) == (w,h),
+                            "screenshot geometry mismatch")
+                    raw_after, _ = capture()
+                    require(raw_after == raw, "hierarchy changed during screenshot")
                     shot = a.evidence_dir / ("%s-%02d.png" % (phase, i))
                     with shot.open("xb") as f:
                         f.write(png)
                     items.append((str(path), digest(raw)))
+                    evidence.append({"phase": phase, "index": i, "xml": path.name,
+                                     "xml_sha256": digest(raw), "png": shot.name,
+                                     "png_sha256": digest(png), "width": w, "height": h})
                     print(phase, i, "XML SHA256", digest(raw), "PNG SHA256", digest(png))
                     if BOTTOM in labels(nodes):
                         break
@@ -251,6 +260,7 @@ def main():
             os.umask(0o077)
             a.evidence_dir.mkdir(mode=0o700, exist_ok=False)
             used = set()
+            evidence = []
             # Start a clean process. Do not clear app storage or modify settings.
             adb("shell", "am", "force-stop", PACKAGE)
             launch()
@@ -266,6 +276,22 @@ def main():
             launch()
             review_phase("restart")
             installed_digest()
+            manifest = {"revision": REVISION, "apk_sha256": a.apk_sha256,
+                        "signer_sha256": a.signer_sha256, "review_blob": REVIEW_BLOB,
+                        "status": "STRUCTURAL_INTERACTION_CHECKS_COMPLETE",
+                        "captures": evidence, "independent_acceptance": False}
+            require({x["phase"] for x in evidence} == {x[0] for x in STATES},
+                    "incomplete phase manifest")
+            for entry in evidence:
+                for kind in ("xml", "png"):
+                    f = a.evidence_dir / entry[kind]
+                    require(f.is_file() and not f.is_symlink() and
+                            digest(f.read_bytes()) == entry[kind+"_sha256"],
+                            "capture changed before manifest")
+            encoded = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("utf-8")
+            with (a.evidence_dir / "capture-manifest.json").open("xb") as f:
+                f.write(encoded)
+            print("Private capture manifest SHA256:", digest(encoded))
             print("PASS: six interactive fixture states and same installed APK digest.")
             print("PENDING: independent screenshot, ANR, capture provenance and runtime acceptance review.")
     except (OSError, ValueError, subprocess.SubprocessError, ET.ParseError) as exc:
