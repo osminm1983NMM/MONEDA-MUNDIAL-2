@@ -1,0 +1,4 @@
+# Read-only isolation diagnostic result
+Run 51638396655, job 159614709788, 2026-12-24 17:53:09 UTC. Authorization and pinned source verification passed. Exit 2: ISOLATION_CHECKS_INCOMPLETE.
+Kernel interface count 1; socket, netlink and proc views agree on loopback only. Distinct namespace, empty IPv4/IPv6 routes, nonroot, zero effective/permitted capabilities, no_new_privs and USB absent all true. sysfs_agrees and sysfs_loopback_only false. No network connections attempted; permissions_changed false; tests_executed 0.
+The immediate failing gate is sysfs disagreement. A sysfs mount associated with the outer namespace is a hypothesis, not established by this run. Do not waive the gate. Prefer an approved disposable environment with consistent network and mount namespace views, or independently review an equivalent isolation design before any change. No financial tests, Android build, SDK acquisition or installation performed. Existing 20 tests remain pending.
