@@ -1,0 +1,35 @@
+name: MWD integrated emulator host metadata preflight
+on:
+  push:
+    branches: [draft/mwd-integrated-financial-preview-20261224]
+    paths: ['docs/authorizations/mwd-integrated-host-preflight-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 058c2a0104cbfdf4c42c5b579674a156fdf05aac
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require owner approval and inspect host metadata only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-financial-preview-20261224
+          test "$(git rev-parse HEAD)" = 058c2a0104cbfdf4c42c5b579674a156fdf05aac
+          git show "$GITHUB_SHA:docs/authorizations/mwd-integrated-host-preflight-20261224.txt" | cmp - <(printf '%s\n' MWD_INTEGRATED_HOST_PREFLIGHT_AUTHORIZED 058c2a0104cbfdf4c42c5b579674a156fdf05aac)
+          script=scripts/proposals/preflight-mwd-integrated-emulator-host.manual.py
+          test -f "$script" && test ! -L "$script"
+          test "$(git hash-object --no-filters "$script")" = 06a3de14eebbe1e78e7cd8a9eb8c366bbbca09dc
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(id -u)" != 0
+          # No sudo, KVM open, device commands, dependency installs, or network calls in preflight.
+          env -i PATH=/usr/bin:/bin LC_ALL=C /usr/bin/python3 -I -B "$script" MWD_INTEGRATED_HOST_PREFLIGHT_AUTHORIZED
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'Metadata only: a positive report is not emulator boot or runtime acceptance.'
