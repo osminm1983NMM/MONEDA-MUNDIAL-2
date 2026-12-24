@@ -103,7 +103,7 @@ def main():
                     adb("shell", "uiautomator", "dump", name)
                     data = adb("shell", "cat", name).encode("utf-8")
                     require(0 < len(data) <= 2 * 1024 * 1024, "invalid UI dump size")
-                    require(not re.search(rb"<!\\s*(DOCTYPE|ENTITY)", data, re.I), "unsafe UI XML")
+                    require(not re.search(rb"<!\s*(DOCTYPE|ENTITY)", data, re.I), "unsafe UI XML")
                     root = ET.fromstring(data)
                     require(root.tag == "hierarchy", "invalid UI hierarchy")
                     nodes = [n for n in root.iter("node") if n.get("package") == PACKAGE]
