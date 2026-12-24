@@ -38,7 +38,8 @@ jobs:
           run_id="${approval[2]}"
           validation_sha="${approval[3]}"
           [[ "$run_id" =~ ^[1-9][0-9]{0,19}$ && "$validation_sha" =~ ^[a-f0-9]{40}$ ]]
-          git show "$validation_sha:docs/authorizations/mwd-integrated-display-validation-20261224.txt" | cmp - <(printf '%s\n' MWD_INTEGRATED_DISPLAY_12_AUTHORIZED c73178c46383064a19448a3cea8822274f9726dd)
+          git merge-base --is-ancestor "$validation_sha" "$GITHUB_SHA"
+          git show "$validation_sha:docs/authorizations/mwd-integrated-display-20261224.txt" | cmp - <(printf '%s\n' MWD_INTEGRATED_DISPLAY_12_AUTHORIZED c73178c46383064a19448a3cea8822274f9726dd)
           test "$(git rev-parse "$validation_sha:.github/workflows/mwd-integrated-display-validation-20261224.yml")" = b97a2210105f5b066afcc505582fc16a9ecd9a60
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e --arg sha "$validation_sha" '
             .head_sha == $sha and .head_branch == "draft/mwd-integrated-financial-preview-20261224" and
