@@ -8,6 +8,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import runpy
 import secrets
 import time
 import zipfile
@@ -39,6 +40,8 @@ def main():
     p.add_argument("--apk-sha256", required=True)
     p.add_argument("--signer-sha256", required=True)
     p.add_argument("--serial", required=True)
+    p.add_argument("--evidence-dir", required=True, type=Path,
+                   help="new private directory inside the disposable session; never publish raw dumps")
     p.add_argument("--adb", required=True, type=Path)
     p.add_argument("--apksigner", required=True, type=Path)
     p.add_argument("--apkanalyzer", required=True, type=Path)
@@ -52,6 +55,12 @@ def main():
         for tool, name in ((a.adb, "adb"), (a.apksigner, "apksigner"), (a.apkanalyzer, "apkanalyzer")):
             require(tool.is_absolute() and tool.name == name and os.access(tool, os.X_OK),
                     "trusted absolute SDK tool required")
+        require(a.evidence_dir.is_absolute() and a.evidence_dir.parent.is_dir(),
+                "absolute evidence path with existing parent required")
+        review = runpy.run_path(str(Path(__file__).with_name(
+            "review-mwd-offlinedemo-support-ui.manual.py")))
+        require(review["PACKAGE"] == PACKAGE and review["REVISION"] == REVISION
+                and len(review["REQUIRED"]) == 22, "mismatched reviewed UI contract")
         # Operator must verify external isolation independently. ADB checks below
         # cannot establish network namespace, runner trust or actual build provenance.
         env = {"PATH": os.defpath, "HOME": str(Path.home()), "LC_ALL": "C"}
@@ -96,30 +105,55 @@ def main():
                                       + r"(?![A-Za-z0-9_.])", dump),
                         "candidate-related crash buffer entry; independent review required")
             def capture_phase(phase):
+                # Capture only in the verified disposable emulator, with bounded swipes.
+                # Preserve raw XML locally so an independent reviewer can replay the check.
                 target()
                 foreground()
-                name = "/data/local/tmp/mwd-ui-" + secrets.token_hex(16) + ".xml"
-                try:
-                    adb("shell", "uiautomator", "dump", name)
-                    data = adb("shell", "cat", name).encode("utf-8")
-                    require(0 < len(data) <= 2 * 1024 * 1024, "invalid UI dump size")
-                    require(not re.search(rb"<!\s*(DOCTYPE|ENTITY)", data, re.I), "unsafe UI XML")
-                    root = ET.fromstring(data)
-                    require(root.tag == "hierarchy", "invalid UI hierarchy")
-                    nodes = [n for n in root.iter("node") if n.get("package") == PACKAGE]
-                    require(0 < len(nodes) <= 5000, "missing candidate UI")
-                    labels = {" ".join(n.get(k, "").split()) for n in nodes
-                              for k in ("text", "content-desc")} - {""}
-                    require("Moneda Mundial 2.0" in labels and
-                            "DEMO — SIN DINERO REAL" in labels, "missing initial DEMO identity")
-                    require(all(n.get("password") == "false" for n in nodes),
-                            "unexpected sensitive input")
-                    print(phase + " normalized UI SHA-256:", hashlib.sha256(data).hexdigest())
-                    print(phase + " candidate label count:", len(labels))
-                finally:
-                    adb("shell", "rm", "-f", name)
-                target()
-                foreground()
+                sizes = adb("shell", "wm", "size").splitlines()
+                require(1 <= len(sizes) <= 2, "ambiguous display size")
+                m = re.fullmatch(r"(?:Physical|Override) size: (\d+)x(\d+)", sizes[-1])
+                require(m, "unrecognized display size")
+                w, h = map(int, m.groups())
+                require(240 <= w <= 4096 and 320 <= h <= 4096 and h > w,
+                        "unsupported portrait display geometry")
+                required = review["REQUIRED"]
+                seen = set()
+                for index in range(12):
+                    target()
+                    foreground()
+                    name = "/data/local/tmp/mwd-ui-" + secrets.token_hex(16) + ".xml"
+                    try:
+                        adb("shell", "uiautomator", "dump", name)
+                        result = subprocess.run(
+                            [str(a.adb), "-s", a.serial, "exec-out", "cat", name],
+                            cwd=work, env=env, stdin=subprocess.DEVNULL,
+                            capture_output=True, timeout=30)
+                        require(result.returncode == 0, "UI capture read failed")
+                        data = result.stdout
+                        labels = review["inspect_bytes"](data, require_bounds=True)
+                        if index == 0:
+                            require({"Moneda Mundial 2.0", "DEMO — SIN DINERO REAL"} <= labels,
+                                    "missing initial DEMO identity")
+                        target()
+                        foreground()
+                        destination = a.evidence_dir / ("%s-%02d.xml" % (phase, index + 1))
+                        with destination.open("xb") as handle:
+                            handle.write(data)
+                        destination.chmod(0o600)
+                        seen.update(labels)
+                        print(phase, index + 1, "raw UI SHA-256:", sha(destination),
+                              "coverage:", len(seen), "/", len(required))
+                    finally:
+                        adb("shell", "rm", "-f", name)
+                    if seen == required:
+                        return
+                    if index < 11:
+                        target()
+                        foreground()
+                        adb("shell", "input", "swipe", str(w // 2), str(h * 3 // 4),
+                            str(w // 2), str(h // 4), "450")
+                        time.sleep(1)
+                require(seen == required, "incomplete 22-label coverage; inspect captures")
             def launch():
                 target()
                 out = adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
@@ -179,6 +213,7 @@ def main():
                             and int.from_bytes(header[18:20], "little") == machine,
                             "invalid native ELF ABI")
             require(not package_present(), "candidate already installed")
+            a.evidence_dir.mkdir(mode=0o700, exist_ok=False)
             require(sha(snapshot) == a.apk_sha256, "pre-install digest mismatch")
             require(adb("install", snapshot) == "Success", "installation not confirmed")
             installed = True
@@ -202,13 +237,13 @@ def main():
             launch()
             capture_phase("restart")
             crash_buffer()
-            print("PASS: same-binary install, ABI, initial launch and force-stop/relaunch with brief foreground, crash buffer and initial screen identity observations only.")
+            print("PASS: same-binary install, ABI, initial launch and force-stop/relaunch with foreground, crash buffer and 22-label XML coverage in both phases.")
             print("Revision:", a.revision)
             print("APK SHA-256:", a.apk_sha256)
             print("Signer SHA-256:", a.signer_sha256)
             print("ABI:", adb("shell", "getprop", "ro.product.cpu.abi"))
             print("API:", adb("shell", "getprop", "ro.build.version.sdk"))
-            print("PENDING: full 22-label evidence at both phases, independent capture provenance and crash/ANR review. Initial dump digests are not full evidence.")
+            print("PENDING: independent capture provenance, visual inspection and crash/ANR review. No distribution acceptance.")
             print("Discard disposable AVD. No distribution authorization.")
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
         if installed:
