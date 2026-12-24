@@ -1,0 +1,31 @@
+name: MWD SDK license metadata comparison
+on:
+  push:
+    branches: [draft/mwd-integrated-quote-ui-20261224]
+    paths: ['docs/authorizations/mwd-sdk-license-scope-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: e6c107f2dcbc17d2971367fd6f0b0378028ac9d4
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare existing records with official metadata only
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-quote-ui-20261224
+          test "$(git rev-parse HEAD)" = e6c107f2dcbc17d2971367fd6f0b0378028ac9d4
+          git show "$GITHUB_SHA:docs/authorizations/mwd-sdk-license-scope-20261224.txt" | cmp - <(printf '%s\n' MWD_SDK_LICENSE_METADATA_AUTHORIZED e6c107f2dcbc17d2971367fd6f0b0378028ac9d4)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          script=scripts/proposals/review-mwd-sdk-license-scope.manual.py
+          test -f "$script" && test ! -L "$script"
+          test "$(git hash-object --no-filters "$script")" = 48d0bd49d0ec9621c5bdefbac26ae661d44f556d
+          timeout 90s env -i PATH=/usr/bin:/bin LC_ALL=C ANDROID_HOME="${ANDROID_HOME:?}" /usr/bin/python3 -I -B "$script"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'Metadata comparison only. No package installation or license acceptance.'
