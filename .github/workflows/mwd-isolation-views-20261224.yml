@@ -1,0 +1,44 @@
+name: MWD isolation views read-only diagnostic
+on:
+  push:
+    branches: [draft/mwd-integrated-quote-ui-20261224]
+    paths: ['docs/authorizations/mwd-isolation-views-20261224.txt']
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: bca012894b935cd497f0920e0858ce120440730c
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify diagnostic and authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-integrated-quote-ui-20261224
+          test "$(git rev-parse HEAD)" = bca012894b935cd497f0920e0858ce120440730c
+          git show "$GITHUB_SHA:docs/authorizations/mwd-isolation-views-20261224.txt" | cmp - <(printf '%s\n' MWD_ISOLATION_VIEW_DIAGNOSTIC_AUTHORIZED bca012894b935cd497f0920e0858ce120440730c)
+          test -f "scripts/proposals/diagnose-mwd-isolation-views.manual.py" && test ! -L "scripts/proposals/diagnose-mwd-isolation-views.manual.py"
+          test "$(git hash-object --no-filters "scripts/proposals/diagnose-mwd-isolation-views.manual.py")" = a1098a84a877b7dbb017244b0b896f0a268284b7
+          test "$(id -u)" != 0
+          test -x /usr/bin/python3 && test -x /usr/sbin/ip
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Compare network views in disposable process
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          parent="$(readlink /proc/self/ns/net)"
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-netdiag.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          # Use only runner-authorized namespace creation; do not alter host permissions.
+          # No fallback if denied. Drop elevated privileges before diagnostic.
+          # Disable command tracing to avoid publishing namespace IDs.
+          timeout 45s sudo -n unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups --no-new-privs env -i PATH=/usr/sbin:/usr/bin:/bin HOME="$work" LC_ALL=C.UTF-8 /usr/bin/python3 -I -B "scripts/proposals/diagnose-mwd-isolation-views.manual.py" MWD_ISOLATION_VIEW_DIAGNOSTIC_AUTHORIZED --parent-netns "$parent" --confirm-disposable-host
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'Diagnostic completed. No financial tests or Android operations performed.'
