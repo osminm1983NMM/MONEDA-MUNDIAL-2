@@ -1,0 +1,29 @@
+name: MWD isolated KVM access context comparison
+on:
+  push:
+    branches: [draft/mwd-kvm-context-compare-20261223]
+    paths: ['docs/authorizations/mwd-kvm-context-compare-20261223.txt']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: cd69d518fd9fb25eabc509b4d29ac047a588cb85
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare existing access without device changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          git show "$GITHUB_SHA:docs/authorizations/mwd-kvm-context-compare-20261223.txt" | cmp - <(printf '%s\n' MWD_KVM_CONTEXT_COMPARE_AUTHORIZED cd69d518fd9fb25eabc509b4d29ac047a588cb85)
+          test "$(git rev-parse HEAD)" = cd69d518fd9fb25eabc509b4d29ac047a588cb85
+          test "$(git hash-object scripts/proposals/compare-mwd-kvm-access-contexts.manual.sh)" = b80b1441391ba92159e0d9ebc18d8c82c9b53b53
+          test -z "$(git status --porcelain --untracked-files=all)"
+          timeout --kill-after=5s 90s bash scripts/proposals/compare-mwd-kvm-access-contexts.manual.sh MWD_KVM_CONTEXT_COMPARE_AUTHORIZED
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'Diagnostic completed; success means comparison completed, not emulator readiness.'
