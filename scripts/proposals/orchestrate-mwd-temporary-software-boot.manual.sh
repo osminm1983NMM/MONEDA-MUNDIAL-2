@@ -19,9 +19,9 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/mwd-sdk-input"
 sdk_work="$(mktemp -d "$RUNNER_TEMP/mwd-sdk.XXXXXXXX")"
 trap 'rm -rf -- "$sdk_work" "$work"' EXIT
-git -C "$root" show d0272ce55fb49d45c9e20434fe99fc313ddd902f:scripts/proposals/provision-mwd-temporary-android-sdk.manual.sh > "$work/provision.sh"
+git -C "$root" show 1044cdb66733b04f85db90e3a6fbd440ab2f11ed:scripts/proposals/provision-mwd-temporary-android-sdk.manual.sh > "$work/provision.sh"
 git -C "$root" show 31082c7608e9237175a1f663782d0e0f33e0134a:scripts/proposals/probe-mwd-software-emulator-boot.manual.py > "$work/probe.py"
-[[ "$(git hash-object --no-filters "$work/provision.sh")" == 645f44c1fa5b4f6e79df4b745f19fb060ec5fd4a ]] || exit 2
+[[ "$(git hash-object --no-filters "$work/provision.sh")" == 2b5702fabb425402912aab9dc24cf9530413e4b4 ]] || exit 2
 [[ "$(git hash-object --no-filters "$work/probe.py")" == e24313cc20614c14516cf61101c6c0d4fd0a4223 ]] || exit 2
 # Acquisition is separate from execution; no new license acceptance.
 bash "$work/provision.sh" MWD_TEMP_SDK_PROVISION_AUTHORIZED "$trusted" "$sdk_work"
