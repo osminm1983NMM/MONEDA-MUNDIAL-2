@@ -14,6 +14,7 @@ export default function OfflineRemittanceTracking(){
  const [draft,setDraft]=useState('100');
  const validDraft=/^(?:[1-9][0-9]{0,2}|1000)$/.test(draft);
  const [revision,setRevision]=useState(0);
+ const [receipts,setReceipts]=useState([]);
  const activeOrderId=orderId+String(revision);
  const reset=()=>{setStep(0);setRevision(n=>n+1);};
  const fixture={...baseFixture,quote:{...baseFixture.quote,principalMinor:String(Number(amount)*100),totalMinor:String(Number(amount)*100+200),destinationMinor:String(Number(amount)*2500)}};
@@ -32,6 +33,7 @@ export default function OfflineRemittanceTracking(){
   return <Text style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
  }
  const money=(v)=> (Number(v)/100).toFixed(2);
+ const saveReceipt=()=>{if(data.status==='QUOTED')return;setReceipts(old=>[Object.freeze({...data}),...old.filter(item=>item.orderId!==data.orderId)].slice(0,20));};
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
   <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
   <Text style={{color:'#fff'}}>{es?'Cotización ficticia: 25 HNL por USD; comisión fija USD 2':'Fictional quote: 25 HNL per USD; fixed USD 2 fee'}</Text>
@@ -54,6 +56,10 @@ export default function OfflineRemittanceTracking(){
   {['QUOTED',...states.slice(0,step)].map((status,index)=><Text key={status} style={{color:'#fff'}}> {index+1}. {statusLabels[status][es?0:1]} {status===data.status?'•':''}</Text>)}
   <Text style={{color:'#fff'}}>{es?'Referencia ficticia':'Fictional reference'}: {data.orderId}</Text>
   <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
+  <Button title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={data.status==='QUOTED'} onPress={saveReceipt}/>
+  <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
+  {receipts.map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | USD {money(item.totalMinor)} | HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text></View>)}
+  <Button title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceipts([])}/>
   <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={reset}/>
   <Button title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
  </View>;
