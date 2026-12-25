@@ -15,6 +15,7 @@ export default function OfflineRemittanceTracking(){
  const validDraft=/^(?:[1-9][0-9]{0,2}|1000)$/.test(draft);
  const [revision,setRevision]=useState(0);
  const [receipts,setReceipts]=useState([]);
+ const [receiptFilter,setReceiptFilter]=useState('ALL');
  const activeOrderId=orderId+String(revision);
  const reset=()=>{setStep(0);setRevision(n=>n+1);};
  const fixture={...baseFixture,quote:{...baseFixture.quote,principalMinor:String(Number(amount)*100),totalMinor:String(Number(amount)*100+200),destinationMinor:String(Number(amount)*2500)}};
@@ -58,7 +59,9 @@ export default function OfflineRemittanceTracking(){
   <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
   <Button title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={data.status==='QUOTED'} onPress={saveReceipt}/>
   <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
-  {receipts.map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | USD {money(item.totalMinor)} | HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text></View>)}
+  <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><Button key={status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
+  {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
+  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | USD {money(item.totalMinor)} | HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text></View>)}
   <Button title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceipts([])}/>
   <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={reset}/>
   <Button title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
