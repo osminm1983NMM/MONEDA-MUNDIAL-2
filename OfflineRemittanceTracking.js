@@ -11,17 +11,20 @@ const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary0000
 export default function OfflineRemittanceTracking(){
  const [step,setStep]=useState(0);
  const [amount,setAmount]=useState('100');
+ const [revision,setRevision]=useState(0);
+ const activeOrderId=orderId+String(revision);
+ const reset=()=>{setStep(0);setRevision(n=>n+1);};
  const fixture={...baseFixture,quote:{...baseFixture.quote,principalMinor:String(Number(amount)*100),totalMinor:String(Number(amount)*100+200),destinationMinor:String(Number(amount)*2500)}};
- const changeAmount=(value)=>{setStep(0);setAmount(value);};
+ const changeAmount=(value)=>{reset();setAmount(value);};
  const [scenario,setScenario]=useState('delivery');
  const states=scenarios[scenario];
- const choose=(value)=>{setStep(0);setScenario(value);};
+ const choose=(value)=>{reset();setScenario(value);};
  const [locale,setLocale]=useState('es');
  const es=locale==='es';
  let data;
  try {
-  data=buildRemittanceTracking({...fixture,events:states.slice(0,step).map((to,i)=>({
-   mode:'SYNTHETIC',eventId:'demo-event00000000000'+i,orderId,to,atMs:to==='EXPIRED'?fixture.quote.expiresAtMs:2000+i
+  data=buildRemittanceTracking({...fixture,orderId:activeOrderId,events:states.slice(0,step).map((to,i)=>({
+   mode:'SYNTHETIC',eventId:'demo-event00000000000'+revision+'x'+i,orderId:activeOrderId,to,atMs:to==='EXPIRED'?fixture.quote.expiresAtMs:2000+i
   }))},locale);
  } catch {
   return <Text style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
@@ -45,7 +48,7 @@ export default function OfflineRemittanceTracking(){
   {['QUOTED',...states.slice(0,step)].map((status,index)=><Text key={status} style={{color:'#fff'}}> {index+1}. {statusLabels[status][es?0:1]} {status===data.status?'•':''}</Text>)}
   <Text style={{color:'#fff'}}>{es?'Referencia ficticia':'Fictional reference'}: {data.orderId}</Text>
   <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
-  <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>setStep(0)}/>
+  <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={reset}/>
   <Button title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
  </View>;
 }
