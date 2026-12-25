@@ -3,6 +3,7 @@ import {View, Text, Button} from 'react-native';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const orderId='demo-order000000000000';
 const createdAtMs=1000;
+const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','Confirmation'],SIMULATED_PAID:['Entrega simulada','Simulated delivery'],SIMULATED_REFUNDED:['Reembolso simulado','Simulated refund'],CANCELLED:['Cancelación','Cancellation'],EXPIRED:['Vencimiento','Expiry']};
 const scenarios={delivery:['CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED'],cancel:['CANCELLED'],expiry:['EXPIRED']};
 const fixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs,
  quote:{mode:'SYNTHETIC',sourceCountry:'US',destinationCountry:'HN',sourceCurrency:'USD',destinationCurrency:'HNL',
@@ -35,6 +36,10 @@ export default function OfflineRemittanceTracking(){
   <Button title={es?'Cancelación':'Cancellation'} onPress={()=>choose('cancel')}/>
   <Button title={es?'Vencimiento':'Expiry'} onPress={()=>choose('expiry')}/>
   <Button title={es?'Siguiente estado simulado':'Next simulated status'} disabled={step>=states.length} onPress={()=>setStep(s=>Math.min(s+1,states.length))}/>
+  <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Historial de la remesa DEMO':'DEMO remittance history'}</Text>
+  {['QUOTED',...states.slice(0,step)].map((status,index)=><Text key={status} style={{color:'#fff'}}> {index+1}. {statusLabels[status][es?0:1]} {status===data.status?'•':''}</Text>)}
+  <Text style={{color:'#fff'}}>{es?'Referencia ficticia':'Fictional reference'}: {data.orderId}</Text>
+  <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
   <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>setStep(0)}/>
   <Button title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
  </View>;
