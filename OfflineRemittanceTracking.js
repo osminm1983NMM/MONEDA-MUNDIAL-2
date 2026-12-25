@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {View, Text, Button} from 'react-native';
+import {View, Text, Button, TextInput} from 'react-native';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const orderId='demo-order000000000000';
 const createdAtMs=1000;
@@ -11,11 +11,13 @@ const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary0000
 export default function OfflineRemittanceTracking(){
  const [step,setStep]=useState(0);
  const [amount,setAmount]=useState('100');
+ const [draft,setDraft]=useState('100');
+ const validDraft=/^(?:[1-9][0-9]{0,2}|1000)$/.test(draft);
  const [revision,setRevision]=useState(0);
  const activeOrderId=orderId+String(revision);
  const reset=()=>{setStep(0);setRevision(n=>n+1);};
  const fixture={...baseFixture,quote:{...baseFixture.quote,principalMinor:String(Number(amount)*100),totalMinor:String(Number(amount)*100+200),destinationMinor:String(Number(amount)*2500)}};
- const changeAmount=(value)=>{reset();setAmount(value);};
+ const changeAmount=(value)=>{if(!/^(?:[1-9][0-9]{0,2}|1000)$/.test(value))return;reset();setAmount(value);setDraft(value);};
  const [scenario,setScenario]=useState('delivery');
  const states=scenarios[scenario];
  const choose=(value)=>{reset();setScenario(value);};
@@ -33,6 +35,10 @@ export default function OfflineRemittanceTracking(){
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
   <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
   <Text style={{color:'#fff'}}>{es?'Cotización ficticia: 25 HNL por USD; comisión fija USD 2':'Fictional quote: 25 HNL per USD; fixed USD 2 fee'}</Text>
+  <Text style={{color:'#fff'}}>{es?'Monto personalizado (USD 1–1000, enteros)':'Custom amount (USD 1–1000, whole dollars)'}</Text>
+  <TextInput accessibilityLabel={es?'Monto en dólares':'Amount in dollars'} keyboardType="number-pad" maxLength={4} value={draft} onChangeText={setDraft} style={{backgroundColor:'#fff',color:'#111',padding:10,borderRadius:6}}/>
+  {!validDraft&&<Text style={{color:'#ffb4a9'}}>{es?'Introduce un monto válido':'Enter a valid amount'}</Text>}
+  <Button title={es?'Calcular cotización DEMO':'Calculate DEMO quote'} disabled={!validDraft||draft===amount} onPress={()=>changeAmount(draft)}/>
   {['25','50','100','200','500'].map(value=><Button key={value} title={'USD '+value+(value===amount?' ✓':'')} disabled={value===amount} onPress={()=>changeAmount(value)}/>)}
   <Text style={{color:'#fff'}}>USD → HNL | {data.statusLabel}</Text>
   <Text style={{color:'#fff'}}>{es?'Envío':'Send'}: USD {money(data.principalMinor)}</Text>
