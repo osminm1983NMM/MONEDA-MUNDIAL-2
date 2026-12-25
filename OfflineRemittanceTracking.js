@@ -1,0 +1,34 @@
+import React, {useState} from 'react';
+import {View, Text, Button} from 'react-native';
+const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
+const orderId='demo-order000000000000';
+const createdAtMs=1000;
+const states=['CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED'];
+const fixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs,
+ quote:{mode:'SYNTHETIC',sourceCountry:'US',destinationCountry:'HN',sourceCurrency:'USD',destinationCurrency:'HNL',
+ principalMinor:'10000',feeMinor:'200',totalMinor:'10200',destinationMinor:'250000',expiresAtMs:61000}};
+export default function OfflineRemittanceTracking(){
+ const [step,setStep]=useState(0);
+ const [locale,setLocale]=useState('es');
+ const es=locale==='es';
+ let data;
+ try {
+  data=buildRemittanceTracking({...fixture,events:states.slice(0,step).map((to,i)=>({
+   mode:'SYNTHETIC',eventId:'demo-event00000000000'+i,orderId,to,atMs:2000+i
+  }))},locale);
+ } catch {
+  return <Text style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
+ }
+ const money=(v)=> (Number(v)/100).toFixed(2);
+ return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
+  <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
+  <Text style={{color:'#fff'}}>USD → HNL | {data.statusLabel}</Text>
+  <Text style={{color:'#fff'}}>{es?'Envío':'Send'}: USD {money(data.principalMinor)}</Text>
+  <Text style={{color:'#fff'}}>{es?'Comisión':'Fee'}: USD {money(data.feeMinor)}</Text>
+  <Text style={{color:'#fff'}}>{es?'Total':'Total'}: USD {money(data.totalMinor)}</Text>
+  <Text style={{color:'#fff'}}>{es?'Recepción ficticia':'Fictional receipt'}: HNL {money(data.destinationMinor)}</Text>
+  <Button title={es?'Siguiente estado simulado':'Next simulated status'} disabled={step>=states.length} onPress={()=>setStep(s=>Math.min(s+1,states.length))}/>
+  <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>setStep(0)}/>
+  <Button title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
+ </View>;
+}
