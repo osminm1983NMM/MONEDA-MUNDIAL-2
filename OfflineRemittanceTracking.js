@@ -34,6 +34,7 @@ export default function OfflineRemittanceTracking(){
   return <Text style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
  }
  const money=(v)=> (Number(v)/100).toFixed(2);
+ const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
  const saveReceipt=()=>{if(data.status==='QUOTED')return;setReceipts(old=>[Object.freeze({...data}),...old.filter(item=>item.orderId!==data.orderId)].slice(0,20));};
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
   <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
@@ -59,7 +60,8 @@ export default function OfflineRemittanceTracking(){
   <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
   <Button title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={data.status==='QUOTED'} onPress={saveReceipt}/>
   <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
-  <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><Button key={status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
+  <Text style={{color:'#fff'}}>{es?'Comprobantes guardados':'Saved receipts'}: {receipts.length}/20</Text>
+  <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><Button key={status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]+' ('+(receiptCounts[status]||0)+')'} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
   {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
   {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | USD {money(item.totalMinor)} | HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text></View>)}
   <Button title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceipts([])}/>
