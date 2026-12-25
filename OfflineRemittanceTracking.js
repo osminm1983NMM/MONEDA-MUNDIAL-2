@@ -5,11 +5,14 @@ const orderId='demo-order000000000000';
 const createdAtMs=1000;
 const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','Confirmation'],SIMULATED_PAID:['Entrega simulada','Simulated delivery'],SIMULATED_REFUNDED:['Reembolso simulado','Simulated refund'],CANCELLED:['Cancelación','Cancellation'],EXPIRED:['Vencimiento','Expiry']};
 const scenarios={delivery:['CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED'],cancel:['CANCELLED'],expiry:['EXPIRED']};
-const fixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs,
+const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs,
  quote:{mode:'SYNTHETIC',sourceCountry:'US',destinationCountry:'HN',sourceCurrency:'USD',destinationCurrency:'HNL',
  principalMinor:'10000',feeMinor:'200',totalMinor:'10200',destinationMinor:'250000',expiresAtMs:61000}};
 export default function OfflineRemittanceTracking(){
  const [step,setStep]=useState(0);
+ const [amount,setAmount]=useState('100');
+ const fixture={...baseFixture,quote:{...baseFixture.quote,principalMinor:String(Number(amount)*100),totalMinor:String(Number(amount)*100+200),destinationMinor:String(Number(amount)*2500)}};
+ const changeAmount=(value)=>{setStep(0);setAmount(value);};
  const [scenario,setScenario]=useState('delivery');
  const states=scenarios[scenario];
  const choose=(value)=>{setStep(0);setScenario(value);};
@@ -26,6 +29,8 @@ export default function OfflineRemittanceTracking(){
  const money=(v)=> (Number(v)/100).toFixed(2);
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
   <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
+  <Text style={{color:'#fff'}}>{es?'Cotización ficticia: 25 HNL por USD; comisión fija USD 2':'Fictional quote: 25 HNL per USD; fixed USD 2 fee'}</Text>
+  {['25','50','100','200','500'].map(value=><Button key={value} title={'USD '+value+(value===amount?' ✓':'')} disabled={value===amount} onPress={()=>changeAmount(value)}/>)}
   <Text style={{color:'#fff'}}>USD → HNL | {data.statusLabel}</Text>
   <Text style={{color:'#fff'}}>{es?'Envío':'Send'}: USD {money(data.principalMinor)}</Text>
   <Text style={{color:'#fff'}}>{es?'Comisión':'Fee'}: USD {money(data.feeMinor)}</Text>
