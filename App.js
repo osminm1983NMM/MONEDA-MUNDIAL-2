@@ -14,6 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LIMIT_CENTS, createBoundedReader, formatMWD, availableWalletCents, validAccountHistory, amountToCents, readPending, validSwapWallet, validSwapQuote, readPendingSwap, validPickupId, readPendingPickup, validatePickupOrders, classifyOperationRecovery, classifyConversionRecovery, createConfirmationGuard } from './candidate-financial-guards';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
+import OfflineRemittanceTracking from './OfflineRemittanceTracking';
 import { readReceiptHistory, receiptLabel } from './candidate-receipt-reader';
 
 // Independent candidate: no hosted DEMO endpoint, credential or auth namespace.
@@ -92,6 +93,7 @@ export default function App() {
         <Text style={styles.logo}>MONEDA MUNDIAL</Text>
         <Text style={styles.sub}>DEMO • Candidata independiente</Text>
         <Text style={styles.warning}>CONEXIÓN DESACTIVADA</Text>
+        <OfflineRemittanceTracking />
         <Text style={styles.muted}>Pendiente de validación técnica y autorización del entorno de pruebas. No se ejecutarán operaciones financieras.</Text>
       </ScrollView>
     </View>;
