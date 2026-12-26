@@ -1,0 +1,73 @@
+name: MWD validated tracking candidate protected internal APK build
+# Only a new explicit owner build/inspection authorization can start the job.
+on:
+  push:
+    branches: [dev/remittance-demo-tracking-20261225]
+    paths: ['docs/authorizations/mwd-tracking-internal-build-20261225.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-tracking-internal-build-20261225
+  cancel-in-progress: false
+jobs:
+  internal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify separate build authorization and successful frozen validation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/dev/remittance-demo-tracking-20261225
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3
+          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-internal-build-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_INTERNAL_BUILD_AUTHORIZED 682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3 51873602230 1eac74a04a887614ef03dd2907941d8528c5d5e7)
+          validation_sha=1eac74a04a887614ef03dd2907941d8528c5d5e7
+          git merge-base --is-ancestor "$validation_sha" "$GITHUB_SHA"
+          git show "$validation_sha:docs/authorizations/mwd-tracking-14-private-dev-retry-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_14_PRIVATE_DEV_CORRECTIVE_AUTHORIZED 931a14a7863ffb66bafac583a8a937053a6f0ed2)
+          test "$(git rev-parse "$validation_sha:.github/workflows/mwd-tracking-14-private-dev-retry-20261225.yml")" = 60909f8da824eef578df4c043a9ed0f05580d80b
+          test "$(git rev-parse 931a14a7863ffb66bafac583a8a937053a6f0ed2:scripts/proposals/mwd-tracking-offline-source-gate.manual.cjs)" = 5b394523d3dd961b296ac35604290c8430199991
+          test "$(git hash-object --no-filters scripts/proposals/mwd-tracking-offline-source-gate.manual.cjs)" = 5b394523d3dd961b296ac35604290c8430199991
+          test "$(git hash-object --no-filters scripts/proposals/build-mwd-tracking-internal.manual.sh)" = b08af674853fb7a30b300a80a4e2ea8ce275e20e
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51873602230" | jq -e --arg sha "$validation_sha" '
+            .head_sha == $sha and .head_branch == "dev/remittance-demo-tracking-20261225" and
+            .path == ".github/workflows/mwd-tracking-14-private-dev-retry-20261225.yml" and
+            .event == "push" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51873602230/jobs" | jq -e '
+            .total_count == 1 and ([.jobs[].name] | sort) == ["isolated"] and
+            all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile, sign and statically inspect only in disposable checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3
+          test -z "$(git status --porcelain --untracked-files=all)"
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach 682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3
+          git remote remove origin
+          test "$(git hash-object --no-filters scripts/proposals/build-mwd-tracking-internal.manual.sh)" = b08af674853fb7a30b300a80a4e2ea8ce275e20e
+          bash scripts/proposals/build-mwd-tracking-internal.manual.sh MWD_TRACKING_BUILD_AUTHORIZED
+          # No upload-artifact, release, EAS publication, device installation or deployment.
