@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
 import RemittanceFlowScreen from './remittances/RemittanceFlowScreen';
+import PayDraftScreen from './pay/PayDraftScreen';
 
 // CLAVE PUBLICABLE de Supabase. Nunca coloques claves secret/service_role en App.js.
 const SUPABASE_URL = 'https://egrsdrlpavrtbgxoyxvg.supabase.co';
@@ -434,6 +435,7 @@ export default function App() {
                 <Text selectable style={styles.code}>{wallet?.account_code || 'Cargando identificador...'}</Text>
               </View>
               <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet} />
+              <Btn title="MW Pay — simular por teléfono o correo" secondary onPress={() => navigate('PayPreview')} disabled={busy} />
               <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
@@ -447,6 +449,7 @@ export default function App() {
               <Btn title="Cerrar sesión" secondary onPress={logout} />
             </>}
 
+            {screen === 'PayPreview' && <View style={{backgroundColor:'#ffffff',padding:16,borderRadius:12}}><PayDraftScreen createRequestId={uniqueRequestId} onDraft={() => { /* Local preview only; intentionally no transfer. */ }} /></View>}
             {screen === 'RemesaPreview' && <View style={{backgroundColor:'#ffffff',padding:16,borderRadius:12}}><RemittanceFlowScreen illustrativeRate={{numerator:26,denominator:1}} createRequestId={uniqueRequestId} /></View>}
             {screen === 'MisRetiros' && <View style={styles.card}>
               <Text style={styles.heading}>Mis retiros ficticios</Text>
