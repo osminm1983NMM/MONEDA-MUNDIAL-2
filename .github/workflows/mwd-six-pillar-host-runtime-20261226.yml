@@ -31,10 +31,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           source=c8ae6a0d250c0f33d2c44bdb8b551d3c1c71ed6d
           git merge-base --is-ancestor "$source" "$GITHUB_SHA"
-          git show "$GITHUB_SHA:docs/authorizations/mwd-six-pillar-host-runtime-20261226.txt" | cmp - <(printf '%s\n' MWD_SIX_PILLAR_HOST_RUNTIME_AUTHORIZED "$source" 61c1f6f84826cf02038d4ca2c04da1e08a43cbe0 01d6546234a5466d56b2ecf4c17450b61aadb3ff 51987449421 51989178343 25)
+          git show "$GITHUB_SHA:docs/authorizations/mwd-six-pillar-host-runtime-20261226.txt" | cmp - <(printf '%s\n' MWD_SIX_PILLAR_HOST_RUNTIME_AUTHORIZED "$source" 3a1586d41d175c8ece0c5680a64ed9eb44b67c83 01d6546234a5466d56b2ecf4c17450b61aadb3ff 51987449421 51989178343 25)
           test "$(git rev-parse "$source:scripts/proposals/build-mwd-six-pillar-offline-internal.draft.sh")" = b808c10bb75d52cb71a37190e81c4a17c6158d09
-          test "$(git hash-object --no-filters scripts/proposals/run-mwd-six-pillar-host-runtime.draft.sh)" = 318b7c23055f9a69c05a213848192944f9e87c6f
-          test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime-inner.draft.sh)" = 61c1f6f84826cf02038d4ca2c04da1e08a43cbe0
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-six-pillar-host-runtime.draft.sh)" = dce5920c3be7ddc82e546c60003d8483f18c176f
+          test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime-inner.draft.sh)" = 3a1586d41d175c8ece0c5680a64ed9eb44b67c83
           test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime.draft.py)" = 01d6546234a5466d56b2ecf4c17450b61aadb3ff
           bash -n scripts/proposals/run-mwd-six-pillar-host-runtime.draft.sh
           bash -n scripts/proposals/mwd-six-pillar-host-runtime-inner.draft.sh
