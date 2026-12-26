@@ -2,10 +2,16 @@
 // Generated scenario records only: not independent bank/provider evidence.
 // The full-charge refund assumption is limited to this synthetic example.
 const {snapshotFixture}=require('./mwd-remittance-fixture-snapshot.manual.cjs');
+const {buildTrackingQuote,formatDemoMinor}=require('./mwd-tracking-decimal-quote.manual.cjs');
 const {simulateOrderHistory}=require('./mwd-remittance-order-lifecycle.manual.cjs');
 const {reviewCompleteReconciliation}=require('./mwd-remittance-complete-reconciliation.manual.cjs');
 function buildSyntheticScenarioAccounting(input){
  const order=snapshotFixture(input),reviewed=simulateOrderHistory(order);
+ // This display adapter is bound to the canonical fixed tracking fixture, not
+ // any generic USD/HNL quote that merely passes the lifecycle's arithmetic.
+ const canonical=buildTrackingQuote(formatDemoMinor(reviewed.principalMinor),order.createdAtMs);
+ if(Object.keys(canonical).some(key=>order.quote[key]!==canonical[key]))
+  throw new Error('tracking quote does not match fixed DEMO policy');
  const paid=['SIMULATED_PAID','SIMULATED_REFUNDED'].includes(reviewed.state);
  const refunded=reviewed.state==='SIMULATED_REFUNDED';
  const fundingMinor=paid?reviewed.totalMinor:'0';
