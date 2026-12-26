@@ -1,8 +1,8 @@
-name: MWD integrated offline candidate protected internal APK
+name: MWD converged offline candidate protected internal APK
 on:
   push:
     branches: [draft/mwd-tracking-integrated-review-20261225]
-    paths: ['docs/authorizations/mwd-tracking-integrated-build-20261225.txt']
+    paths: ['docs/authorizations/mwd-tracking-integrated-converged-build-20261226.txt']
 permissions:
   contents: read
   actions: read
@@ -29,14 +29,14 @@ jobs:
           test "$GITHUB_REF" = refs/heads/draft/mwd-tracking-integrated-review-20261225
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          source=e3c3a079f47ece2f754dec9cc5dff4ddaa474c00
+          source=2b0570fff38fd1dcca15fd88ddd8da0a0ea6908c
           accounting=410d0406b863ca12f55b5eb291bbfcc29f374ad8
-          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-integrated-build-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_INTEGRATED_BUILD_AUTHORIZED "$source" 51877844396)
+          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-integrated-converged-build-20261226.txt" | cmp - <(printf '%s\n' MWD_TRACKING_INTEGRATED_BUILD_AUTHORIZED "$source" 51877844396 51983439268 51893942442)
           git merge-base --is-ancestor "$source" "$GITHUB_SHA"
           git merge-base --is-ancestor "$accounting" "$source"
           git merge-base --is-ancestor f3e17221a8398a784d5b2c1bc9d02525df2cf2ad "$accounting"
-          test "$(git rev-parse "$source:scripts/proposals/mwd-tracking-integrated-source-gate.manual.cjs")" = 4dd68cd285a7a58fc6e1b4d26fae154e2178eaa4
-          test "$(git rev-parse "$source:scripts/proposals/build-mwd-tracking-integrated-internal.manual.sh")" = 7b8746b15718fb57bbaabc16d013203fdb9e593c
+          test "$(git rev-parse "$source:scripts/proposals/mwd-tracking-integrated-source-gate.manual.cjs")" = 9db5e203b23e77b833eb6be429cb986a5bd4970e
+          test "$(git rev-parse "$source:scripts/proposals/build-mwd-tracking-integrated-internal.manual.sh")" = 2e9f1869993fe91794ef7114606da62885c70988
           test "$(git rev-parse "$accounting:.github/workflows/mwd-tracking-integrated-accounting-6-clean-env-20261225.yml")" = 375090618ee955ad7475356bd033c5d449c815e3
           git show "$accounting:docs/authorizations/mwd-tracking-integrated-accounting-6-clean-env-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_INTEGRATED_ACCOUNTING_6_CLEAN_ENV_AUTHORIZED f3e17221a8398a784d5b2c1bc9d02525df2cf2ad 51877703550)
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51877844396" | jq -e --arg sha "$accounting" '
@@ -53,6 +53,25 @@ jobs:
             .head_sha == "3b54ee896680cc7e7b97f21159c90ebc7027a4db" and
             .path == ".github/workflows/mwd-tracking-internal-build-20261225.yml" and
             .status == "completed" and .conclusion == "success"' >/dev/null
+          # Reuse only exact, completed source evidence; do not treat it as APK/runtime acceptance.
+          test "$(git rev-parse "$source:scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs")" = fc3e2ca41b01c08bbed7a11c020ec91bc40df051
+          test "$(git rev-parse "$source:scripts/proposals/check-mwd-tracking-scenario-accounting.manual.cjs")" = 840da6f170f34228ade31623d59f793ef30e7f40
+          test "$(git rev-parse "$source:scripts/proposals/mwd-remittance-receipt-session.manual.cjs")" = c90dc426ad49c4e4e815ebc844a562994dfd6f02
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51983439268" | jq -e '
+            .head_sha == "1f87ae46bdb44632bc5ac1ab64aec185e9551592" and
+            .head_branch == "draft/six-pillar-local-boundaries-20261226" and
+            .path == ".github/workflows/mwd-37-synthetic-isolated-20261226.yml" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51983439268/jobs" | jq -e '
+            .total_count == 3 and ([.jobs[] | select(.conclusion == "success") | .id] | sort) ==
+            ([160724979657,160724979949,160724980099] | sort)' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51893942442" | jq -e '
+            .head_sha == "76d1000466c39ed4f4fddb41866a7293eded32bc" and
+            .head_branch == "draft/tracking-telephony-diagnostic-20261225" and
+            .path == ".github/workflows/mwd-receipt-integrated-isolated-20261225.yml" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51893942442/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 160441564976 and .jobs[0].conclusion == "success"' >/dev/null
           test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -68,13 +87,13 @@ jobs:
           set -euo pipefail
           umask 077
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          source=e3c3a079f47ece2f754dec9cc5dff4ddaa474c00
+          source=2b0570fff38fd1dcca15fd88ddd8da0a0ea6908c
           work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
           trap 'rm -rf -- "$work"' EXIT
           git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
           cd "$work"
           git checkout --detach "$source"
           git remote remove origin
-          test "$(git hash-object --no-filters scripts/proposals/build-mwd-tracking-integrated-internal.manual.sh)" = 7b8746b15718fb57bbaabc16d013203fdb9e593c
+          test "$(git hash-object --no-filters scripts/proposals/build-mwd-tracking-integrated-internal.manual.sh)" = 2e9f1869993fe91794ef7114606da62885c70988
           bash scripts/proposals/build-mwd-tracking-integrated-internal.manual.sh MWD_TRACKING_INTEGRATED_BUILD_AUTHORIZED
           # No financial tests rerun; no runtime, artifact upload, release or device installation.
