@@ -24,7 +24,7 @@ function snapshot(view){
     !Number.isSafeInteger(view.uniqueEvents)||!eventCounts[view.status].includes(view.uniqueEvents)||
     !Number.isSafeInteger(view.lastEventAtMs)||view.lastEventAtMs<0)throw new TypeError('not an eligible synthetic receipt');
  const principal=minor(view.principalMinor),fee=minor(view.feeMinor),total=minor(view.totalMinor),destination=minor(view.destinationMinor);
- if(principal===0n||destination===0n||principal+fee!==total)throw new Error('quote mismatch');
+ if(principal<100n||principal>100000n||fee!==200n||destination!==principal*25n||principal+fee!==total)throw new Error('quote mismatch');
  return Object.freeze({mode:'SYNTHETIC',orderId:view.orderId,status:view.status,sourceCurrency:'USD',destinationCurrency:'HNL',
   principalMinor:view.principalMinor,feeMinor:view.feeMinor,totalMinor:view.totalMinor,destinationMinor:view.destinationMinor,
   uniqueEvents:view.uniqueEvents,lastEventAtMs:view.lastEventAtMs,settlementAuthorized:false,refundAuthorized:false,providerVerified:false});
