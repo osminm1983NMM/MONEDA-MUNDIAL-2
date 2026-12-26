@@ -36,3 +36,23 @@ test('parallel stress views are immutable, freshly calculated and cannot affect 
  assert.ok(Object.isFrozen(a)&&Object.isFrozen(a.stable)&&Object.isFrozen(a.variable));
  for(const key of ['actualReservesVerified','actualSupplyVerified','realFundsEnabled','remittanceEffectsAuthorized','persistenceAuthorized'])assert.equal(a[key],false);
 });
+
+test('covered synthetic settlement preserves the reserve surplus exactly',()=>{
+ const x=reviewDigitalAssetStressOverview().stableCoveredExample;
+ assert.equal(x.coverageInExample,true);assert.equal(x.modeledSettlementUsdMinor,'2500');
+ assert.equal(x.outstandingAfterMinor,'97500');assert.equal(x.reserveAfterMinor,'117500');
+ assert.equal(x.pendingAfterMinor,'7500');assert.equal(x.reserveSurplusAfterMinor,'20000');
+ for(const key of ['reserveVerified','redemptionAuthorized','paymentAuthorized','tokenBurnAuthorized'])
+  assert.equal(x[key],false);
+ assert.ok(Object.isFrozen(x));
+});
+test('covered example rejects settlement or cancellation beyond pending amount',()=>{
+ const x=reviewDigitalAssetStressOverview().stableCoveredExample;
+ assert.equal(x.excessSettlementBlocked,true);assert.equal(x.excessCancellationBlocked,true);
+ assert.equal(x.pendingAfterMinor,'7500');assert.equal(x.paymentAuthorized,false);
+});
+test('variable release cannot exceed outstanding reservation',()=>{
+ const x=reviewDigitalAssetStressOverview().variable;
+ assert.equal(x.excessReleaseBlocked,true);assert.equal(x.unallocatedAfterReleaseUnits,'750');
+ assert.equal(x.issuedExampleUnits,'7000');assert.equal(x.transferAuthorized,false);
+});
