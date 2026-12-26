@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {View, Text, Button, TextInput} from 'react-native';
 import OfflineDigitalAssetsPreview from './OfflineDigitalAssetsPreview';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
+const {saveSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
 const orderId='demo-order000000000000';
 const createdAtMs=1000;
 const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','Confirmation'],SIMULATED_PAID:['Entrega simulada','Simulated delivery'],SIMULATED_REFUNDED:['Reembolso simulado','Simulated refund'],CANCELLED:['Cancelación','Cancellation'],EXPIRED:['Vencimiento','Expiry']};
@@ -17,7 +18,8 @@ export default function OfflineRemittanceTracking(){
  // The visible amounts belong to the last applied quote, never the unsubmitted draft.
  const quoteInputPending=draft!==amount||!validDraft;
  const [revision,setRevision]=useState(0);
- const [receipts,setReceipts]=useState([]);
+ const [receiptSession,setReceiptSession]=useState(emptyReceiptSession);
+ const receipts=receiptSession.records;
  const [receiptFilter,setReceiptFilter]=useState('ALL');
  const activeOrderId=orderId+String(revision);
  const reset=()=>{setStep(0);setRevision(n=>n+1);};
@@ -38,7 +40,15 @@ export default function OfflineRemittanceTracking(){
  }
  const money=(v)=> (Number(v)/100).toFixed(2);
  const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
- const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceipts(old=>[Object.freeze({...data}),...old.filter(item=>item.orderId!==data.orderId)].slice(0,20));};
+ const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceiptSession(old=>saveSessionReceipt(old,data));};
+ const receiptMessages={
+  SAVED:['Comprobante DEMO guardado en esta sesión.','DEMO receipt saved for this session.'],
+  UPDATED:['Comprobante DEMO actualizado.','DEMO receipt updated.'],
+  UNCHANGED:['Este comprobante ya está guardado.','This receipt is already saved.'],
+  FULL:['Límite alcanzado. Elimina un comprobante local antes de guardar otro.','Limit reached. Remove a local receipt before saving another.'],
+  REJECTED:['No se guardó: datos del comprobante incompatibles o desactualizados.','Not saved: incompatible or outdated receipt data.'],
+  REMOVED:['Comprobante local eliminado.','Local receipt removed.']
+ };
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
   <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
   <Text style={{color:'#fff'}}>{es?'Cotización ficticia: 25 HNL por USD; comisión fija USD 2':'Fictional quote: 25 HNL per USD; fixed USD 2 fee'}</Text>
@@ -67,11 +77,12 @@ export default function OfflineRemittanceTracking(){
   <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
   <Button title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={quoteInputPending||data.status==='QUOTED'} onPress={saveReceipt}/>
   <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
-  <Text style={{color:'#fff'}}>{es?'Comprobantes guardados':'Saved receipts'}: {receipts.length}/20</Text>
+  <Text style={{color:'#fff'}}>{es?'Comprobantes guardados':'Saved receipts'}: {receipts.length}/{MAX_RECEIPTS}</Text>
+  {receiptMessages[receiptSession.outcome]&&<Text accessibilityRole="alert" style={{color:'#ffdc91'}}>{receiptMessages[receiptSession.outcome][es?0:1]}</Text>}
   <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><Button key={status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]+' ('+(receiptCounts[status]||0)+')'} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
   {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
-  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text></View>)}
-  <Button title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceipts([])}/>
+  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text><Button title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
+  <Button title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
   <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>{setDraft(amount);reset();}}/>
   <OfflineDigitalAssetsPreview locale={locale}/>
   <Button title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
