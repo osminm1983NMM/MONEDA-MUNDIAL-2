@@ -1,0 +1,16 @@
+name: Isolated synthetic receipt hardening
+on:
+  push:
+    branches: [draft/tracking-telephony-diagnostic-20261225]
+    paths: ['.github/workflows/mwd-receipt-hardening-isolated-20261225.yml']
+permissions:
+  contents: read
+jobs:
+  receipt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node scripts/proposals/mwd-receipt-hardening-tests.draft.cjs MWD_RECEIPT_HARDENING_AUTHORIZED
