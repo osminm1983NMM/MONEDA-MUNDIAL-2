@@ -1,0 +1,346 @@
+#!/usr/bin/env python3
+"""DRAFT: runtime acceptance of the integrated accessible tracking DEMO on a disposable AVD.
+Not invoked by the app or an automated workflow. Requires separate owner approval.
+"""
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+PACKAGE = "com.monedamundial.app.reconcilelab"
+AVD = "mwd_tracking_disposable"
+UI_XML = "/data/local/tmp/mwd-tracking-ui.xml"
+PASS = []
+SERIAL = ""
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+def run(*args, timeout=45, check=True):
+    result = subprocess.run(args, text=True, capture_output=True, timeout=timeout)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"{args[0]} failed ({result.returncode}): {result.stderr[:300]}")
+    return result.stdout.strip(), result.returncode
+
+def adb(*args, timeout=45, check=True):
+    return run("adb", "-s", SERIAL, *args, timeout=timeout, check=check)
+
+def shell(*args, **kwargs):
+    return adb("shell", *args, **kwargs)[0]
+
+def dump():
+    for _ in range(3):
+        try:
+            shell("uiautomator", "dump", UI_XML, timeout=35)
+            xml = adb("exec-out", "cat", UI_XML, timeout=15)[0]
+            return ET.fromstring(xml)
+        except (RuntimeError, ET.ParseError, subprocess.TimeoutExpired):
+            time.sleep(1)
+    raise RuntimeError("UI hierarchy unavailable; cannot certify runtime")
+
+def labels(node):
+    return [node.get("text", "").strip(), node.get("content-desc", "").strip()]
+
+def bounds(node):
+    nums = re.findall(r"\d+", node.get("bounds", ""))
+    if len(nums) != 4:
+        return None
+    a,b,c,d = map(int, nums)
+    return (a,b,c,d) if c > a and d > b else None
+
+def find(root, phrase, *, contains=False):
+    q = phrase.casefold()
+    for n in root.iter("node"):
+        if n.get("package") != PACKAGE:
+            continue
+        if not bounds(n):
+            continue
+        if phrase.startswith("id:"):
+            wanted=phrase[3:]
+            if n.get("resource-id") in (wanted, PACKAGE+":id/"+wanted):
+                return n
+        elif any((q in s.casefold() if contains else q == s.casefold()) for s in labels(n)):
+            return n
+    return None
+
+def screen(root):
+    sizes = [bounds(n) for n in root.iter("node") if n.get("package") == PACKAGE and bounds(n)]
+    require(bool(sizes), "App not in foreground or no accessible nodes")
+    return max(sizes, key=lambda b:(b[2]-b[0])*(b[3]-b[1]))
+
+def swipe(root, direction):
+    l,t,r,b = screen(root)
+    x=(l+r)//2
+    y1=t+(b-t)*3//4
+    y2=t+(b-t)//4
+    if direction == "up":
+        y1,y2=y2,y1
+    shell("input","swipe",str(x),str(y1),str(x),str(y2),"350")
+    time.sleep(.4)
+
+def seek(phrase, *, contains=False):
+    # Search both directions because the native ScrollView exposes only visible nodes.
+    for direction in ("down","up"):
+        previous = None
+        for _ in range(18):
+            root=dump()
+            node=find(root,phrase,contains=contains)
+            if node is not None:
+                return root,node
+            fingerprint=ET.tostring(root)
+            if fingerprint==previous:
+                break
+            previous=fingerprint
+            swipe(root,direction)
+    raise RuntimeError(f"Not visible: {phrase}")
+
+def visible(phrase, *, contains=False):
+    seek(phrase,contains=contains)
+
+def target(root,node):
+    parents={child:parent for parent in root.iter() for child in parent}
+    cur=node
+    while cur is not None and cur.get("package") == PACKAGE:
+        if cur.get("clickable") == "true":
+            return cur
+        cur=parents.get(cur)
+    return node
+
+def tap(phrase):
+    root,n=seek(phrase)
+    n=target(root,n)
+    require(n.get("enabled")=="true",f"Disabled control: {phrase}")
+    l,t,r,b=bounds(n)
+    shell("input","tap",str((l+r)//2),str((t+b)//2))
+    time.sleep(.6)
+
+def disabled(phrase):
+    root,n=seek(phrase)
+    require(target(root,n).get("enabled")=="false",f"Expected disabled: {phrase}")
+
+def edit_amount(value):
+    root,field=seek("id:mwd_remit_amount")
+    require(field.get("class")=="android.widget.EditText","Amount ID is not an accessible editable field")
+    l,t,r,b=bounds(field)
+    shell("input","tap",str((l+r)//2),str((t+b)//2))
+    shell("input","keyevent","KEYCODE_MOVE_END")
+    shell("input","keyevent",*(["KEYCODE_DEL"]*12))
+    shell("input","text",value)
+    time.sleep(.5)
+    # Only dismiss an active keyboard, not the foreground Activity.
+    ims=shell("dumpsys","input_method")
+    if re.search(r"(?:mInputShown|mIsInputViewShown)=true\b",ims):
+        shell("input","keyevent","KEYCODE_BACK")
+    time.sleep(.4)
+
+def result(name):
+    PASS.append(name)
+    print(f"PASS {len(PASS):02}: {name}",flush=True)
+
+def launch():
+    component=shell("cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",PACKAGE).splitlines()[-1]
+    require(component.startswith(PACKAGE+"/"),"Launcher activity could not be resolved")
+    output=shell("am","start","-W","-n",component,timeout=60)
+    require("Status: ok" in output,"Activity failed to launch")
+    time.sleep(3)
+    visible("MONEDA MUNDIAL 2.0")
+    visible("DEMO • OFFLINE")
+
+def id_text(identifier, phrase, *, contains=False):
+    _,node=seek("id:"+identifier)
+    q=phrase.casefold()
+    require(any(q in s.casefold() if contains else q == s.casefold() for s in labels(node)),f"ID/text mismatch: {identifier}")
+
+def tap_id(identifier):
+    tap("id:"+identifier)
+
+def disabled_id(identifier):
+    disabled("id:"+identifier)
+
+def accounting_zero():
+    id_text("mwd_accounting_funding","Cobro ficticio: USD 0.00")
+    id_text("mwd_accounting_refund","Reembolso ficticio (política del ejemplo): USD 0.00")
+    id_text("mwd_accounting_net","Neto USD ficticio: USD 0.00")
+    id_text("mwd_accounting_gross_hnl","Desembolso histórico bruto ficticio: HNL 0.00")
+
+def suite():
+    launch()
+    id_text("mwd_title","MONEDA MUNDIAL 2.0")
+    id_text("mwd_offline_banner","DEMO • OFFLINE")
+    id_text("mwd_remit_banner","DEMOSTRACIÓN: sin dinero real")
+    result("Offline launch and synthetic-only banner")
+    id_text("mwd_remit_principal","Envío: USD 100.00")
+    id_text("mwd_remit_fee","Comisión: USD 2.00")
+    id_text("mwd_remit_total","Total: USD 102.00")
+    id_text("mwd_remit_destination","Importe HNL cotizado (ficticio): HNL 2500.00")
+    result("Default exact USD/HNL quote")
+    _,amount_field=seek("id:mwd_remit_amount")
+    require(amount_field.get("class")=="android.widget.EditText","Stable amount ID does not resolve to edit field")
+    disabled_id("mwd_remit_calculate")
+    disabled_id("mwd_remit_preset_100")
+    result("Stable amount and control IDs with enforced disabled behavior")
+    id_text("mwd_accounting_heading","Conciliación aritmética del ejemplo")
+    accounting_zero()
+    id_text("mwd_accounting_evidence_warning","Registros generados para este ejemplo.",contains=True)
+    result("Quoted scenario has zero modeled financial records and clear evidence boundary")
+    edit_amount("0")
+    id_text("mwd_remit_amount_error","Introduce un monto válido")
+    disabled_id("mwd_remit_calculate")
+    disabled_id("mwd_remit_advance")
+    result("Invalid amount blocks calculation and progression")
+    tap_id("mwd_remit_restore_amount")
+    edit_amount("12.34")
+    id_text("mwd_remit_pending_amount","Monto sin aplicar.",contains=True)
+    disabled_id("mwd_remit_advance")
+    tap_id("mwd_remit_calculate")
+    id_text("mwd_remit_principal","Envío: USD 12.34")
+    id_text("mwd_remit_total","Total: USD 14.34")
+    id_text("mwd_remit_destination","Importe HNL cotizado (ficticio): HNL 308.50")
+    result("Custom decimal quote and unapplied amount guard")
+    tap_id("mwd_remit_advance")
+    id_text("mwd_remit_status","USD → HNL | Orden confirmada (DEMO)")
+    id_text("mwd_remit_event_count","Eventos registrados en memoria: 1")
+    accounting_zero()
+    id_text("mwd_accounting_confirmation_warning","Confirmar no equivale a cobrar.")
+    result("Simulated confirmation is not funding")
+    tap_id("mwd_remit_receipt_save")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 1/20")
+    tap_id("mwd_remit_receipt_save")
+    id_text("mwd_remit_receipt_message","Este comprobante ya está guardado.")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 1/20")
+    result("Receipt creation and duplicate prevention")
+    tap_id("mwd_remit_advance")
+    id_text("mwd_remit_status","USD → HNL | Entrega simulada")
+    tap_id("mwd_remit_receipt_save")
+    id_text("mwd_remit_receipt_message","Comprobante DEMO actualizado.")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 1/20")
+    result("Simulated delivery and receipt update")
+    id_text("mwd_accounting_funding","Cobro ficticio: USD 14.34")
+    id_text("mwd_accounting_refund","Reembolso ficticio (política del ejemplo): USD 0.00")
+    id_text("mwd_accounting_net","Neto USD ficticio: USD 14.34")
+    id_text("mwd_accounting_gross_hnl","Desembolso histórico bruto ficticio: HNL 308.50")
+    result("Paid scenario keeps USD funding and HNL payout separate")
+    tap_id("mwd_remit_advance")
+    id_text("mwd_remit_status","USD → HNL | Reembolso simulado")
+    disabled_id("mwd_remit_advance")
+    tap_id("mwd_remit_receipt_save")
+    id_text("mwd_remit_receipt_message","Comprobante DEMO actualizado.")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 1/20")
+    tap_id("mwd_remit_filter_SIMULATED_REFUNDED")
+    visible("sin validez financiera",contains=True)
+    result("Terminal simulated refund and receipt filter")
+    id_text("mwd_accounting_funding","Cobro ficticio: USD 14.34")
+    id_text("mwd_accounting_refund","Reembolso ficticio (política del ejemplo): USD 14.34")
+    id_text("mwd_accounting_net","Neto USD ficticio: USD 0.00")
+    id_text("mwd_accounting_gross_hnl","Desembolso histórico bruto ficticio: HNL 308.50")
+    id_text("mwd_accounting_recovery_warning","El reembolso USD del ejemplo no acredita recuperación del desembolso HNL.")
+    result("Refund zeroes USD net without claiming HNL recovery")
+    tap_id("mwd_remit_scenario_cancel")
+    tap_id("mwd_remit_advance")
+    id_text("mwd_remit_status","USD → HNL | Orden cancelada")
+    disabled_id("mwd_remit_advance")
+    accounting_zero()
+    tap_id("mwd_remit_receipt_save")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 2/20")
+    result("Cancellation before confirmation on a separate synthetic order")
+    tap_id("mwd_remit_scenario_cancel_confirmed")
+    tap_id("mwd_remit_advance")
+    id_text("mwd_remit_status","USD → HNL | Orden confirmada (DEMO)")
+    tap_id("mwd_remit_advance")
+    id_text("mwd_remit_status","USD → HNL | Orden cancelada")
+    id_text("mwd_remit_event_count","Eventos registrados en memoria: 2")
+    disabled_id("mwd_remit_advance")
+    accounting_zero()
+    tap_id("mwd_remit_receipt_save")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 3/20")
+    result("Cancellation after confirmation without modeled funding")
+    tap_id("mwd_remit_scenario_expiry")
+    tap_id("mwd_remit_advance")
+    id_text("mwd_remit_status","USD → HNL | Cotización vencida")
+    disabled_id("mwd_remit_advance")
+    accounting_zero()
+    tap_id("mwd_remit_receipt_save")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 4/20")
+    result("Expiry on a separate synthetic order")
+    _,ref=seek("id:mwd_remit_reference")
+    ref_match=next((re.fullmatch(r"Referencia ficticia: (demo-[a-z0-9]{16,64})",label) for label in labels(ref) if label.startswith("Referencia ficticia: ")),None)
+    require(ref_match is not None,"Synthetic reference unavailable")
+    fixture_id=ref_match.group(1)
+    tap_id("mwd_remit_filter_ALL")
+    id_text("mwd_remit_remove_"+fixture_id,"Eliminar comprobante local "+fixture_id)
+    tap_id("mwd_remit_remove_"+fixture_id)
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 3/20")
+    id_text("mwd_remit_receipt_message","Comprobante local eliminado.")
+    result("Unique synthetic receipt deletion leaves other receipts intact")
+    id_text("mwd_stable_heading","Moneda Mundial Digital")
+    id_text("mwd_stable_safety_notice","Reservas reales no verificadas; emisión y redención no autorizadas.")
+    id_text("mwd_variable_heading","Criptomoneda de valor variable (DEMO)")
+    id_text("mwd_variable_safety_notice","Sin emisión autorizada ni precio de mercado verificado.")
+    id_text("mwd_assets_safety_notice","Datos ficticios; no son saldos y no afectan las remesas.")
+    result("Independent digital-asset boundaries")
+    tap_id("mwd_remit_language")
+    id_text("mwd_remit_banner","DEMO: no real money")
+    id_text("mwd_remit_destination","Quoted HNL amount (fictional): HNL 308.50")
+    id_text("mwd_remit_receipts","Receipts in this session")
+    id_text("mwd_variable_heading","Variable-value cryptocurrency (DEMO)")
+    tap_id("mwd_remit_language")
+    id_text("mwd_remit_banner","DEMOSTRACIÓN: sin dinero real")
+    result("Language switch preserves fictional quote and stable IDs")
+    shell("am","force-stop",PACKAGE)
+    launch()
+    id_text("mwd_remit_principal","Envío: USD 100.00")
+    id_text("mwd_remit_receipt_count","Comprobantes guardados: 0/20")
+    result("Force-stop and relaunch reset session-only data")
+
+def main():
+    global SERIAL
+    require(len(sys.argv)==4 and sys.argv[1]=="MWD_TRACKING_INTEGRATED_RUNTIME_AUTHORIZED",
+            "Separate runtime authorization and APK path/hash required")
+    require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted",
+            "Only the disposable hosted runner is allowed")
+    SERIAL=os.environ.get("ANDROID_SERIAL","")
+    require(re.fullmatch(r"emulator-\d+",SERIAL),"Physical devices are forbidden")
+    apk=Path(sys.argv[2]).resolve(strict=True)
+    tmp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    require(tmp in apk.parents and apk.name=="internal.apk" and apk.is_file(),"APK must be temporary internal build")
+    require(re.fullmatch(r"[0-9a-f]{64}",sys.argv[3]),"Expected SHA-256 required")
+    require(hashlib.sha256(apk.read_bytes()).hexdigest()==sys.argv[3],"APK integrity mismatch")
+    devices=run("adb","devices")[0].splitlines()[1:]
+    require([line.split() for line in devices if line.strip()]==[[SERIAL,"device"]],
+            "Exactly one online emulator must be attached")
+    require(shell("getprop","ro.kernel.qemu")=="1","Not an emulator")
+    require(adb("emu","avd","name")[0].splitlines()[0]==AVD,"Unexpected AVD; refusing installation")
+    require(shell("getprop","sys.boot_completed")=="1","Emulator not booted")
+    require(PACKAGE not in shell("pm","list","packages","-3"),"Package already present")
+    # On this dedicated AVD, disconnect networking before installation.
+    shell("cmd","connectivity","airplane-mode","enable")
+    shell("svc","wifi","disable")
+    shell("svc","data","disable")
+    require(shell("settings","get","global","airplane_mode_on")=="1","Airplane mode not active")
+    require(shell("settings","get","global","wifi_on")=="0","Wi-Fi not disabled")
+    installed=False
+    try:
+        out=adb("install",str(apk),timeout=180)[0]
+        installed=True
+        require(out.splitlines()[-1]=="Success","APK installation failed")
+        require(shell("pm","path",PACKAGE).startswith("package:"),"Unexpected installed package")
+        suite()
+        require(len(PASS)==19,"Incomplete integrated runtime suite")
+    finally:
+        shell("rm","-f",UI_XML,check=False)
+        if installed:
+            adb("uninstall",PACKAGE,timeout=60)
+            require(PACKAGE not in shell("pm","list","packages","-3"),"Temporary package cleanup failed")
+    print("MWD_TRACKING_INTEGRATED_RUNTIME_ACCEPTANCE_OK: 19/19 synthetic UI checks on disposable emulator only",flush=True)
+
+if __name__=="__main__":
+    try:
+        main()
+    except Exception as exc:
+        print(f"MWD_TRACKING_INTEGRATED_RUNTIME_NOT_ACCEPTED: {len(PASS)}/19 completed; {exc}",file=sys.stderr)
+        sys.exit(1)
