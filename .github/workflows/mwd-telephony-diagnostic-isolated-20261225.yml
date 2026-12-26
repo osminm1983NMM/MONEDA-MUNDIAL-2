@@ -1,4 +1,4 @@
-name: Isolated Android telephony diagnostic
+name: Authorized isolated Android telephony diagnostic 2026-12-26
 on:
   push:
     branches: [draft/tracking-telephony-diagnostic-20261225]
@@ -14,6 +14,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify exact owner authorization and diagnostic inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REF" = refs/heads/draft/tracking-telephony-diagnostic-20261225
+          git show "$GITHUB_SHA:docs/authorizations/mwd-telephony-diagnostic-20261226.txt" | cmp - <(printf '%s\n' MWD_TELEPHONY_DIAGNOSTIC_AUTHORIZED 1e33d40c078fd3ea8ee9771e058a5e1c00703aed 682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3 b39f7b111dfc71d04371340de1e70d41d8316d20 5841e9ce014b7eff169c6ee1b12fd335009fc550)
+          test "$(git hash-object --no-filters scripts/proposals/run-tracking-telephony-diagnostic.draft.sh)" = b39f7b111dfc71d04371340de1e70d41d8316d20
+          test "$(git hash-object --no-filters scripts/proposals/diagnose-tracking-telephony.manual.sh)" = 5841e9ce014b7eff169c6ee1b12fd335009fc550
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
