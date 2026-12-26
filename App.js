@@ -1,2 +1,3 @@
-// Independent offline DEMO entry. Do not import ConnectedDemoCandidate.manual.jsx here.
-export {default} from './OfflineTrackingApp';
+// Independent six-pillar OFFLINE DEMO entry for this draft branch only.
+// Never import the connected candidate. No build or distribution without separate approval.
+export {default} from './OfflineSixPillarApp.draft.jsx';
