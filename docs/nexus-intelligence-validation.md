@@ -1,0 +1,2 @@
+# Pending DEMO validation
+No tests executed. Validate expired requests, duplicate members, currency mismatch, integer overflow, insufficient commitments, revoked consent, zero savings gap, budget shortfall, and malformed inputs. Confirm previews cannot invoke payment RPCs. Current consent and timestamps are client-side illustrative values, not authorization. Server identity, trusted clock, revocation persistence, concurrency and idempotency must be designed before real payments. Keep remittances priority; no production deployment.
