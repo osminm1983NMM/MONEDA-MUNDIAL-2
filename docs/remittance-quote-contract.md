@@ -1,0 +1,2 @@
+# USD–HNL quote preview
+The illustrative quote accepts an explicit rational FX rate (HNL minor units per USD minor unit), adds the fee to the principal and rounds the recipient amount down. It is not a live quote. Production requires server-issued rate, quote ID, expiry, fee disclosure, settlement and refund rules, identity checks and atomic ledger reconciliation. Never treat client-calculated amounts as authoritative. No tests executed; verify rounding, overflow, fee boundaries and consistency with existing pickup RPCs before integration.
