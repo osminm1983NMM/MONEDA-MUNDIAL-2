@@ -17,6 +17,7 @@ import PartnerRegistryScreen from './PartnerRegistryScreen';
 import RemittanceFlowScreen from './remittances/RemittanceFlowScreen';
 import PayDraftScreen from './pay/PayDraftScreen';
 import NexusPreviewScreen from './nexus/NexusPreviewScreen';
+import IntelligencePreviewScreen from './intelligence/IntelligencePreviewScreen';
 
 // CLAVE PUBLICABLE de Supabase. Nunca coloques claves secret/service_role en App.js.
 const SUPABASE_URL = 'https://egrsdrlpavrtbgxoyxvg.supabase.co';
@@ -438,6 +439,7 @@ export default function App() {
               <Btn title="Transferir MWD entre usuarios" onPress={() => navigate('Transferir')} disabled={!wallet} />
               <Btn title="MW Pay — simular por teléfono o correo" secondary onPress={() => navigate('PayPreview')} disabled={busy} />
               <Btn title="MW Nexus — apoyo familiar DEMO" secondary onPress={() => navigate('NexusPreview')} disabled={busy} />
+              <Btn title="MW Intelligence — metas financieras" secondary onPress={() => navigate('IntelligencePreview')} disabled={busy} />
               <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
@@ -451,6 +453,7 @@ export default function App() {
               <Btn title="Cerrar sesión" secondary onPress={logout} />
             </>}
 
+            {screen === 'IntelligencePreview' && <View style={{backgroundColor:'#ffffff',padding:16,borderRadius:12}}><IntelligencePreviewScreen /></View>}
             {screen === 'NexusPreview' && <View style={{backgroundColor:'#ffffff',padding:16,borderRadius:12}}><NexusPreviewScreen createRequestId={uniqueRequestId} /></View>}
             {screen === 'PayPreview' && <View style={{backgroundColor:'#ffffff',padding:16,borderRadius:12}}><PayDraftScreen createRequestId={uniqueRequestId} onDraft={() => { /* Local preview only; intentionally no transfer. */ }} /></View>}
             {screen === 'RemesaPreview' && <View style={{backgroundColor:'#ffffff',padding:16,borderRadius:12}}><RemittanceFlowScreen illustrativeRate={{numerator:26,denominator:1}} createRequestId={uniqueRequestId} /></View>}
