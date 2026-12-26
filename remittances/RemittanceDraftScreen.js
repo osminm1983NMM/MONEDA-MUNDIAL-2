@@ -13,6 +13,7 @@ export default function RemittanceDraftScreen({input,onReview}) {
  <Text>Comisión: USD {money(d.feeCents)}</Text>
  <Text>Total: USD {money(d.totalCents)}</Text>
  <Text>Beneficiario: HNL {money(d.receiveCentavos)}</Text>
+ <Text>Tasa ilustrativa: {result.quote.rateNumerator/result.quote.rateDenominator} HNL por USD.</Text>
  <Text>Tipo de cambio ilustrativo. Requiere verificación del servidor.</Text>
  <Button title="Revisar simulación" disabled={typeof onReview!=='function'} onPress={()=>onReview(result)}/>
  </View>;
