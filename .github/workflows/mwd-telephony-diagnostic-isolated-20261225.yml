@@ -1,0 +1,29 @@
+name: Isolated Android telephony diagnostic
+on:
+  push:
+    branches: [draft/tracking-telephony-diagnostic-20261225]
+    paths: ['.github/workflows/mwd-telephony-diagnostic-isolated-20261225.yml']
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          git -C "$work" checkout --detach 682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3
+          git -C "$work" remote remove origin
+          bash scripts/proposals/run-tracking-telephony-diagnostic.draft.sh MWD_TELEPHONY_DIAGNOSTIC_AUTHORIZED "$work" scripts/proposals/diagnose-tracking-telephony.manual.sh
