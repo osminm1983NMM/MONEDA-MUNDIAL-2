@@ -20,7 +20,7 @@ const pins=Object.freeze({
  "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs":"8508a99639ae7d8be46ecadf867c7839f15122a5",
  "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs":"1ef4522d705bf2d9cdb7c7391fb5e6b8fd88ff41",
  "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs":"cf5b9490b67db9401e8518909ddcc4522c29a7b5",
- "scripts/proposals/mwd-remittance-receipt-session.manual.cjs":"119146a0b25ba67067255ee180f626cea10f471e",
+ "scripts/proposals/mwd-remittance-receipt-session.manual.cjs":"c90dc426ad49c4e4e815ebc844a562994dfd6f02",
  "scripts/proposals/mwd-digital-assets-view.manual.cjs":"8bdd0f0b4441f491fdc80f913e02d9c571a8fcce",
  "scripts/proposals/mwd-stable-redemption-transition.manual.cjs":"882c4df4f8a51e9e6c820a2b0750eb4b6f0e8cfc",
  "scripts/proposals/mwd-variable-allocation-transition.manual.cjs":"f799951a31e9366bd8ddca45b297fb9d129235bf",
