@@ -28,7 +28,7 @@ export default function PayDraftScreen({ createRequestId, onDraft }) {
     <TextInput accessibilityLabel="Destinatario" value={recipient} onChangeText={v=>{setRecipient(v);invalidate();}} autoCapitalize="none" autoCorrect={false} keyboardType={kind==='phone'?'phone-pad':'email-address'} maxLength={254}/>
     <TextInput accessibilityLabel="Monto MWD" value={amount} onChangeText={v=>{setAmount(v);invalidate();}} keyboardType="decimal-pad" maxLength={12}/>
     <Button title="Preparar borrador" onPress={prepare}/>
-    {draft && <View><Text>Resumen DEMO</Text><Text>Destinatario: {draft.alias}</Text><Text>Monto: {(draft.amountCents/100).toFixed(2)} MWD</Text><Text>Identidad sin verificar. Envío deshabilitado.</Text></View>}
+    {draft && <View><Text>Resumen DEMO</Text><Text>Destinatario: {draft.alias}</Text><Text>Monto: {(draft.amountCents/100).toFixed(2)} MWD</Text><Text>Referencia DEMO: {draft.requestId}</Text><Text>Identidad sin verificar. Envío deshabilitado.</Text><Button title="Descartar borrador" onPress={()=>{setRecipient('');setAmount('');invalidate();}}/></View>}
     <Text accessibilityLiveRegion="polite">{notice}</Text>
   </View>;
 }
