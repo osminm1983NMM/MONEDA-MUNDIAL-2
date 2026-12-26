@@ -1,0 +1,85 @@
+name: Authorized 12 local remittance review checks
+on:
+  push:
+    branches: [draft/six-pillar-local-boundaries-20261226]
+    paths: ['docs/authorizations/mwd-remittance-review-session-12-20261226.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-remittance-review-session-12-20261226
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact owner approval and reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/six-pillar-local-boundaries-20261226
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=9cfbf05836c151d62ccc1f9e03b1379f0ab6fe84
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-remittance-review-session-12-20261226.txt" | cmp - <(printf '%s\n' MWD_REMITTANCE_REVIEW_SESSION_AUTHORIZED "$source" a875f12853f793c981c19df9d1d0b28f36cf6dd6 2380872eb67bce982e261517cf0a6e95e0a7c046 12)
+          test "$(git rev-parse "$source:scripts/proposals/run-mwd-remittance-review-session.draft.cjs")" = a875f12853f793c981c19df9d1d0b28f36cf6dd6
+          test "$(git rev-parse "$source:scripts/proposals/check-mwd-remittance-review-session.draft.mjs")" = 2380872eb67bce982e261517cf0a6e95e0a7c046
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.14.0'
+          check-latest: false
+      - name: Run twelve only in private network and mount namespaces
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          test "$(node --version)" = v22.14.0
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-remit-review.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work/source"
+          git -C "$work/source" checkout --detach 9cfbf05836c151d62ccc1f9e03b1379f0ab6fe84
+          git -C "$work/source" remote remove origin
+          test -z "$(git -C "$work/source" remote)"
+          test -z "$(git -C "$work/source" status --porcelain --untracked-files=all)"
+          test "$(git -C "$work/source" hash-object --no-filters "$work/source/scripts/proposals/run-mwd-remittance-review-session.draft.cjs")" = a875f12853f793c981c19df9d1d0b28f36cf6dd6
+          mkdir "$work/home"
+          parent_net="$(readlink /proc/self/ns/net)"
+          parent_mnt="$(readlink /proc/self/ns/mnt)"
+          node="$(realpath "$(command -v node)")"
+          timeout 300s sudo -n /usr/bin/unshare --net --mount --propagation private -- \
+            /usr/bin/bash --noprofile --norc -c '
+              set -euo pipefail
+              [[ $# == 7 && "$1" != 0 ]]
+              [[ "$(readlink /proc/self/ns/net)" != "$3" ]]
+              [[ "$(readlink /proc/self/ns/mnt)" != "$4" ]]
+              [[ "$(findmnt -n -o PROPAGATION --target /)" == private ]]
+              /usr/bin/mount -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys
+              [[ "$(findmnt -n -o PROPAGATION --target /dev)" == private ]]
+              /usr/bin/mount -t tmpfs -o mode=0755,size=1m,nosuid,noexec,dev tmpfs /dev
+              /usr/bin/mknod -m 666 /dev/null c 1 3
+              /usr/bin/mknod -m 666 /dev/zero c 1 5
+              /usr/bin/mknod -m 666 /dev/full c 1 7
+              /usr/bin/mknod -m 666 /dev/random c 1 8
+              /usr/bin/mknod -m 666 /dev/urandom c 1 9
+              /usr/bin/ln -s /proc/self/fd /dev/fd
+              /usr/bin/ln -s /proc/self/fd/0 /dev/stdin
+              /usr/bin/ln -s /proc/self/fd/1 /dev/stdout
+              /usr/bin/ln -s /proc/self/fd/2 /dev/stderr
+              /usr/bin/mount -o remount,ro,nosuid,noexec,dev /dev
+              cd "$5"
+              exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
+                --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+                /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/bin HOME="$6" LC_ALL=C.UTF-8 \
+                "$7" --experimental-vm-modules scripts/proposals/run-mwd-remittance-review-session.draft.cjs MWD_REMITTANCE_REVIEW_SESSION_AUTHORIZED
+            ' mwd-review-private "$(id -u)" "$(id -g)" "$parent_net" "$parent_mnt" "$work/source" "$work/home" "$node"
+          test -z "$(git -C "$work/source" status --porcelain --untracked-files=all)"
