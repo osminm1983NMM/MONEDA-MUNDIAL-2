@@ -18,6 +18,9 @@ from pathlib import Path
 PINNED_DIAGNOSTIC = "a1098a84a877b7dbb017244b0b896f0a268284b7"
 ALLOWED_ENV = {"PATH", "HOME", "LC_ALL", "LC_CTYPE", "LANG"}
 DEVICE_PATHS = ("/dev/bus/usb", "/dev/kvm", "/dev/dri", "/dev/net/tun")
+SAFE_NODES = {"null":(1,3), "zero":(1,5), "full":(1,7), "random":(1,8), "urandom":(1,9)}
+SAFE_SYMLINKS = {"fd":"/proc/self/fd","stdin":"/proc/self/fd/0",
+                 "stdout":"/proc/self/fd/1","stderr":"/proc/self/fd/2"}
 
 def read(path):
     return Path(path).read_text(encoding="utf-8")
@@ -44,6 +47,34 @@ def visible_sysfs():
     flags = set(lhs[5].split(","))
     private = not any(x.startswith(("shared:", "master:", "propagate_from:")) for x in lhs[6:])
     return rhs[0] == "sysfs", {"ro", "nosuid", "nodev", "noexec"} <= flags, private
+
+def visible_private_dev():
+    # The device view must be a separate private, read-only tmpfs with only
+    # the five standard pseudo-devices and the four process-local FD links.
+    dev = os.stat("/dev").st_dev
+    dev_id = f"{os.major(dev)}:{os.minor(dev)}"
+    matches = []
+    for line in read("/proc/self/mountinfo").splitlines():
+        before, after = line.split(" - ", 1)
+        lhs, rhs = before.split(), after.split()
+        if lhs[2] == dev_id and lhs[4] == "/dev":
+            matches.append((lhs,rhs))
+    if len(matches)!=1:
+        return False, False, False
+    lhs,rhs=matches[0]
+    flags=set(lhs[5].split(","))
+    private=not any(x.startswith(("shared:","master:","propagate_from:")) for x in lhs[6:])
+    hardened=rhs[0]=="tmpfs" and "nodev" not in flags and {"ro","nosuid","noexec"}<=flags and private
+    allowed=set(os.listdir("/dev")) == set(SAFE_NODES)|set(SAFE_SYMLINKS)
+    entries_match=allowed
+    if allowed:
+        for name,(major,minor) in SAFE_NODES.items():
+            d=os.lstat("/dev/"+name)
+            entries_match=entries_match and stat.S_ISCHR(d.st_mode) and stat.S_IMODE(d.st_mode)==0o666 and os.major(d.st_rdev)==major and os.minor(d.st_rdev)==minor
+        for name,target in SAFE_SYMLINKS.items():
+            d=os.lstat("/dev/"+name)
+            entries_match=entries_match and stat.S_ISLNK(d.st_mode) and os.readlink("/dev/"+name)==target
+    return hardened,allowed,entries_match
 
 def no_inherited_extra_fds():
     for fd in os.listdir("/proc/self/fd"):
@@ -86,6 +117,7 @@ def main():
         status = dict(line.split(":", 1) for line in read("/proc/self/status").splitlines() if ":" in line)
         sysfs, hardened_flags, private_mount = visible_sysfs()
         payload = diagnostic_bytes()
+        device_mount,device_names,device_entries=visible_private_dev()
         summary = {
             "nonroot": os.geteuid() != 0,
             "network_namespace_distinct": distinct_namespace("net", args.parent_netns),
@@ -100,6 +132,9 @@ def main():
             "environment_keys_allowlisted": set(os.environ) <= ALLOWED_ENV,
             "private_empty_home": private_empty_home(),
             "known_host_device_paths_absent": not any(os.path.lexists(p) for p in DEVICE_PATHS),
+            "private_dev_tmpfs_hardened": device_mount,
+            "device_entry_allowlist_only": device_names,
+            "device_entry_types_match": device_entries,
             "pinned_diagnostic_intact": True,
         }
         passed = all(summary.values())
