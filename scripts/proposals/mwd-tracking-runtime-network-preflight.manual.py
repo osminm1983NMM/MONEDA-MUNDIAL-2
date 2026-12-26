@@ -284,17 +284,13 @@ def verify_disconnected_avd():
 
 def main():
     global SERIAL
-    require(len(sys.argv)==4 and sys.argv[1]=="MWD_TRACKING_NETWORK_PREFLIGHT_RUNTIME_AUTHORIZED",
-            "Separate runtime authorization and APK path/hash required")
+    preflight_only=len(sys.argv)==3 and sys.argv[2]=="--preflight-only"
+    require((preflight_only or len(sys.argv)==4) and sys.argv[1]=="MWD_TRACKING_NETWORK_PREFLIGHT_RUNTIME_AUTHORIZED",
+            "Separate runtime authorization and preflight-only or APK path/hash required")
     require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("RUNNER_ENVIRONMENT")=="github-hosted",
             "Only the disposable hosted runner is allowed")
     SERIAL=os.environ.get("ANDROID_SERIAL","")
     require(re.fullmatch(r"emulator-\d+",SERIAL),"Physical devices are forbidden")
-    apk=Path(sys.argv[2]).resolve(strict=True)
-    tmp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
-    require(tmp in apk.parents and apk.name=="internal.apk" and apk.is_file(),"APK must be temporary internal build")
-    require(re.fullmatch(r"[0-9a-f]{64}",sys.argv[3]),"Expected SHA-256 required")
-    require(hashlib.sha256(apk.read_bytes()).hexdigest()==sys.argv[3],"APK integrity mismatch")
     devices=run("adb","devices")[0].splitlines()[1:]
     require([line.split() for line in devices if line.strip()]==[[SERIAL,"device"]],
             "Exactly one online emulator must be attached")
@@ -304,6 +300,14 @@ def main():
     require(PACKAGE not in shell("pm","list","packages","-3"),"Package already present")
     # Do not install unless independent network feature/path checks pass.
     verify_disconnected_avd()
+    if preflight_only:
+        print("NETWORK_PREFLIGHT_BEFORE_BUILD_OK",flush=True)
+        return
+    apk=Path(sys.argv[2]).resolve(strict=True)
+    tmp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    require(tmp in apk.parents and apk.name=="internal.apk" and apk.is_file(),"APK must be temporary internal build")
+    require(re.fullmatch(r"[0-9a-f]{64}",sys.argv[3]),"Expected SHA-256 required")
+    require(hashlib.sha256(apk.read_bytes()).hexdigest()==sys.argv[3],"APK integrity mismatch")
     installed=False
     try:
         out=adb("install",str(apk),timeout=180)[0]
