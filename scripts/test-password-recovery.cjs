@@ -8,7 +8,7 @@ async function run(app, URLImpl, scheme) {
   function harness(){
     const recoveryActorRef={current:null},authEventUserRef={current:null},recoveryCodeStateRef={current:{inFlight:new Set(),processed:new Set()}},confirmationRef={current:null};
     const noop=()=>{};
-    const refs={reservationSessionRevisionRef:{current:0},refreshAccountVersionRef:{current:0},verifiedWalletRef:{current:null},busyRef:{current:false},pickupBusyRef:{current:false},pickupOrdersBusyRef:{current:false},pickupCancelBusyRef:{current:false},swapBusyTokenRef:{current:null},swapQuoteRef:{current:null},setSessionRevision:noop,setWallet:noop,setSyncing:noop};
+    const refs={reservationSessionRevisionRef:{current:0},refreshAccountVersionRef:{current:0},verifiedWalletRef:{current:null},busyRef:{current:false},pickupBusyRef:{current:false},pickupOrdersBusyRef:{current:false},pickupCancelBusyRef:{current:false},swapBusyTokenRef:{current:null},swapQuoteRef:{current:null},setSessionRevision:noop,setWallet:noop,setSyncing:noop,setAccountPrivacyBlocked:noop,accountPrivacyRef:{current:{blocked:false}}};
     let current=null,screen='Inicio',busy=false,callback,exchanges=0,updates=0,alerts=[],fields=['',''];
     let control={};
     const supabase={auth:{

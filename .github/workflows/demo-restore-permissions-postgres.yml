@@ -1,0 +1,34 @@
+name: DEMO supplemental PostgreSQL validation
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - tests/financial/demo-restore-permissions-postgres.py
+      - .github/workflows/demo-restore-permissions-postgres.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_permissions_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_permissions_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify real SQL audit and negative controls using synthetic database only
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 tests/financial/demo-restore-permissions-postgres.py

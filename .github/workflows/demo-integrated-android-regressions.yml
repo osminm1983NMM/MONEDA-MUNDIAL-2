@@ -1,0 +1,32 @@
+name: DEMO integrated Android regression candidate
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - App.js
+      - tests/android/**
+      - tests/financial/android-boundary.test.cjs
+      - scripts/test-transfer-recovery.cjs
+      - scripts/test-password-recovery.cjs
+      - scripts/test-conversion-retiro.cjs
+      - .github/workflows/demo-integrated-android-regressions.yml
+permissions:
+  contents: read
+jobs:
+  regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Android handlers and source boundary (mock transports only)
+        run: node --test tests/android/*.test.cjs tests/android/*.test.js tests/financial/android-boundary.test.cjs tests/financial/unified-lab-stage.test.cjs tests/financial/hosted-shared-session.test.cjs scripts/test-transfer-recovery.cjs scripts/test-password-recovery.cjs scripts/test-conversion-retiro.cjs
+      - name: Verify staged source identity without building or deployment
+        run: |
+          node scripts/stage-unified-lab.cjs --disposable-checkout
+          grep -Fx 'const DEMO_RESERVATION_READ_ENABLED = true;' DemoApp.jsx
+          grep -F 'accountPrivacyBlocked' DemoApp.jsx

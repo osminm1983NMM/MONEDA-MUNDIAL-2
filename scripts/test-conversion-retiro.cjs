@@ -15,6 +15,7 @@ function device(rpc, storage = new Map()) {
   const notices = [];
   const ctx = vm.createContext({
     notices, userId: 'A', isCurrentUser: id => id === ctx.userId,
+    accountPrivacyRef:{current:{blocked:false}}, pickupOrdersBusyRef:{current:false}, pickupCancelBusyRef:{current:false},
     supabase: { rpc }, message: (title, detail) => notices.push([title, detail]),
     AsyncStorage: {
       getItem: async key => storage.get(key), setItem: async (key, value) => storage.set(key, value),
@@ -26,13 +27,13 @@ function device(rpc, storage = new Map()) {
     uniqueRequestId: () => '469bea32-c0b9-43bd-b2e4-cadcaf0a3883',
   });
   for (const key of ['SwapBusy','SwapAmount','SwapWallet','SwapQuote','PickupBusy','PendingPickup',
-    'PickupPendingError','PickupAmount','PickupResult']) {
+    'PickupPendingError','PickupAmount','PickupResult','PickupOrders','PickupOrdersBusy','PickupCancelBusy']) {
     ctx['set' + key] = value => { ctx[key[0].toLowerCase() + key.slice(1)] = value; };
   }
   vm.runInContext([
     section('const LIMIT_CENTS', 'function uniqueRequestId'),
     section('function beginSwapBusy', 'useEffect(() =>'),
-    section('async function confirmSwap', 'async function loadPickupOrders'),
+    section('async function loadSwapWallet', 'function navigate'),
   ].join('\n'), ctx);
   return ctx;
 }
@@ -107,10 +108,12 @@ test('la confirmación de A que llega tras cambiar a B no modifica la pantalla d
   const pending = ctx.confirmSwap('quote-A');
   await new Promise(resolve => setImmediate(resolve));
   ctx.userId = 'B';
+  const walletB={coinMicro:42};
+  ctx.swapWallet=walletB;
   finish({data:{status:'ok'}});
   await pending;
   assert.deepEqual(ctx.notices,[]);
-  assert.equal(ctx.swapWallet,undefined);
+  assert.equal(ctx.swapWallet,walletB);
 });
 
 
@@ -130,5 +133,46 @@ for (const failure of ['getItem','setItem']) {
     await ctx.createDemoPickup();
     assert.equal(calls,0); assert.match(ctx.pickupPendingError,/referencia local/);
     assert.equal(ctx.notices.at(-1)[0],'Referencia de retiro no verificada'); assert.equal(ctx.pickupBusy,false);
+  });
+}
+
+for (const [label,method,reply,stateKey] of [
+  ['conversion wallet','loadSwapWallet',{data:{coinMicro:999}},'swapWallet'],
+  ['pickup list','loadPickupOrders',{data:[{orderId:'old'}]},'pickupOrders'],
+  ['conversion quote','requestSwapQuote',{data:{quoteId:'old'}},'swapQuote'],
+]) {
+  test(label+' discards response across privacy block and successful retry', async () => {
+    let finish;
+    const ctx=device(()=>new Promise(resolve=>{finish=resolve;}));
+    ctx.swapAmount='1';ctx.swapFrom='COIN';
+    const pending=ctx[method]();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(typeof finish,'function');
+    ctx.accountPrivacyRef.current={blocked:true};
+    ctx.accountPrivacyRef.current={blocked:false};
+    const fresh={fresh:true};ctx[stateKey]=fresh;
+    finish(reply);await pending;
+    assert.equal(ctx[stateKey],fresh);assert.deepEqual(ctx.notices,[]);
+    assert.equal(ctx.swapBusyTokenRef.current,null);
+    assert.equal(ctx.pickupOrdersBusyRef.current,false);
+  });
+}
+for (const [label,method,args,reply,key] of [
+  ['conversion confirmation','confirmSwap',['quote-A'],{data:{status:'ok'}},'mwd:pending-swap:A'],
+  ['pickup creation','createDemoPickup',[],{data:{status:'created',orderId:'469bea32-c0b9-43bd-b2e4-cadcaf0a3883',realPaymentsEnabled:false,isFunded:false,canPayOut:false,amountCents:1000,destinationCountry:'HN',pickupCode:'SIM-SECRET'}},'mwd_pending_pickup:A'],
+]) {
+  test(label+' preserves durable reference and suppresses late result', async ()=>{
+    const storage=new Map();let finish;let calls=0;
+    const ctx=device(()=>{calls++;return new Promise(resolve=>{finish=resolve;});},storage);
+    const pending=ctx[method](...args);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.ok(storage.has(key));
+    ctx.accountPrivacyRef.current={blocked:true};
+    await ctx[method](...args);
+    ctx.accountPrivacyRef.current={blocked:false};
+    finish(reply);await pending;
+    assert.equal(calls,1);assert.ok(storage.has(key));assert.deepEqual(ctx.notices,[]);
+    assert.equal(ctx.swapBusyTokenRef.current,null);assert.equal(ctx.pickupBusyRef.current,false);
+    assert.ok(!ctx.pickupResult?.pickupCode);
   });
 }

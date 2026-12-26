@@ -5,6 +5,12 @@ on:
     paths:
       - scripts/capture-demo-restore.cjs
       - scripts/compare-demo-restore.cjs
+      - scripts/verify-demo-backup.cjs
+      - scripts/verify-private-backup-copy.sh
+      - scripts/tests/private-backup-copy.test.sh
+      - tests/financial/demo-backup-manifest.test.cjs
+      - scripts/audit/demo-restore-security-comparison.sql
+      - tests/financial/demo-restore-security-postgres.py
       - tests/financial/unified-lab-stage.test.cjs
       - .github/workflows/demo-restore-capture-validation.yml
 permissions:
@@ -26,5 +32,47 @@ jobs:
           node --check scripts/compare-demo-restore.cjs
           node scripts/capture-demo-restore.cjs --self-test
           node scripts/compare-demo-restore.cjs --self-test
+      - name: Verify private backup manifest integrity offline
+        run: node --test tests/financial/demo-backup-manifest.test.cjs
+      - name: Verify encrypted backup copy comparison (synthetic files only)
+        run: bash scripts/tests/private-backup-copy.test.sh
       - name: Verify unified LAB recovery isolation without network
         run: node --test tests/financial/unified-lab-stage.test.cjs
+
+  postgres-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_restore_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_restore_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      recovery:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_restore_recovered
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_restore_recovered"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute actual read-only audit and independent synthetic dump/restore
+        env:
+          SOURCE_CONTAINER: ${{ job.services.postgres.id }}
+          RECOVERY_CONTAINER: ${{ job.services.recovery.id }}
+        run: python3 tests/financial/demo-restore-security-postgres.py

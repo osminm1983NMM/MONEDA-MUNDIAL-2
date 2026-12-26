@@ -1,0 +1,24 @@
+name: DEMO merchant receipt client contract
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - merchant-receipt-reader.js
+      - tests/android/merchant-receipt-reader.test.cjs
+      - remittance-quote.js
+      - .github/workflows/demo-merchant-receipt-client.yml
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate only the new client contract (no network or credentials)
+        run: node --test tests/android/merchant-receipt-reader.test.cjs

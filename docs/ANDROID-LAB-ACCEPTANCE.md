@@ -1,6 +1,23 @@
 # Aceptación Android LAB — Moneda Mundial
 
-## Candidata vigente — 2 de diciembre de 2026 (prevalece sobre las instrucciones históricas)
+## Verificación independiente de actualización — 4 de diciembre de 2026 (vigente)
+
+- Descargados los ZIP finales 15805906747 y 15667676635 mediante GitHub Actions; sus tamaños y SHA-256 coinciden con los metadatos publicados. Ambos ZIP pasan CRC y sus APK coinciden con SHA256SUMS.
+- Candidata nueva aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e: 58,273,176 bytes, SHA-256 c748fde6989700870c2b5765531acd519be7b6f63efc21d0f618986714660da1. Anterior 68d4fc1650a706aa9bc225041505b178577109dd: 58,271,516 bytes, SHA-256 27fd9989dd6e9dff9bd66baed716c3ba2359fa40be983a460dbf99e7def30732.
+- Extracción independiente de certificados DER del bloque v2: ambas APK tienen huella SHA-256 fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c. Verificación independiente con Python/cryptography: clave pública coincide con certificado, firma RSA PKCS#1 SHA-256 (0x0103) y digest v2 de contenido por segmentos coinciden en ambas APK. No sustituye una nueva ejecución completa de apksigner; CI ya registró apksigner success.
+- AndroidManifest.xml binario idéntico en ambas APK (SHA-256 bca075b95fb861eb6052ff328f64ab33781c5661c7f36f8e19832287da33b94a); también idénticos lockfile digest, badging, manifest, permisos y reporte de firma incluidos. Identidad de paquete/version y firma de los dos archivos compatibles para intentar actualización; no demuestra firma del APK instalado ni éxito de actualización física.
+- [APK nueva verificada](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917/artifacts/15805906747), vence el 10 de diciembre a las 22:28 EST. No se instala sin autorización física; si Android rechaza actualización, conservar la anterior sin desinstalar ni borrar datos. Pendientes exclusivamente los controles físicos diferenciales, incluido aislamiento de cuentas, LAB financiero y fallo de verificación de sesión. Recuperación privada integral y despliegue siguen bloqueados. Sin recompilación ni dinero real.
+
+
+## Candidata integrada — 3 de diciembre de 2026 (prevalece sobre estados anteriores)
+
+- Revisión ejecutable `aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e`, [CI 47258272917](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917): preflight 144791036819, APK 144791278183 y smoke 144794272370 completed/success. Padre exacto f7575cc con 222/222 pruebas aprobadas; no cambios ejecutables posteriores a esa revisión para esta compilación.
+- [Artefacto final aprobado en CI 15805906747](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917/artifacts/15805906747), expira 2026-12-11 03:28:50 UTC (10 de diciembre 22:28:50 EST). ZIP: 25,394,082 bytes, SHA-256 informado por GitHub 2144b1a0631d9568272fa9d10f51ad7d9bba9071e1fda20cb09b143a104a96ed. No usar artefacto interno 15804653989.
+- Logs confirman paquete com.monedamundial.unifiedlab, versión 2.0.0, firma v2 válida, manifiesto binario y permisos aprobados, ABI arm64-v8a y x86_64 (además de armeabi-v7a y x86), SHA256SUMS verificado antes y después del ensayo, apertura de ambos modos y retorno al selector al reiniciar en emulador API 35.
+- No se ha descargado ni comparado independientemente el ZIP nuevo ni el certificado con la candidata anterior en esta intervención. El hash informado por GitHub no equivale a comparación local ni certifica compatibilidad de actualización con el teléfono. Mantener instalada la anterior hasta autorizar comprobación diferencial; no desinstalar ni borrar datos.
+- Aceptación física con cuentas propias, aislamiento y fallo de verificación siguen pendientes. La prueba de emulador solo cubre pantallas de acceso y selector, sin autenticación real. Recuperación integral privada, instalación alojada, publicación y dinero real no autorizados.
+
+## Candidata histórica — 2 de diciembre de 2026
 
 - Revisión ejecutable `68d4fc1650a706aa9bc225041505b178577109dd`; [CI 46996148465](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465) con preflight, APK y emulador aprobados.
 - [Descarga verificada](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/46996148465/artifacts/15667676635), vence el 9 de diciembre a las 23:45 UTC. No usar el artefacto interno no validado.
@@ -10,6 +27,43 @@
 - La protección de sesión del servidor no se declara instalada por el éxito del APK. Antes de cualquier despliegue hospedado, conservar el requisito de respaldo recuperable y restauración aislada verificada; los ensayos sintéticos no lo sustituyen.
 - Estado: APK candidato aprobado en CI, Samsung pendiente. Sin autorización de producción, publicación en tiendas o cambios de base de datos.
 
+## Aceptación física parcial — 3 de diciembre de 2026, 18:40–18:47 EST
+
+Evidencia visual aportada por el titular, sin publicar capturas, correos, identificadores de cuenta, importes individuales ni credenciales:
+
+| Control diferencial | Resultado |
+| --- | --- |
+| Descarga y extracción del artefacto verificado | Observadas; archivo APK de tamaño visible compatible con el artefacto |
+| Apertura física del selector unificado | Aprobada visualmente |
+| Identidad de la revisión | Compilación visible completa 68d4fc1650a706aa9bc225041505b178577109dd coincide con candidata congelada |
+| Entrada DEMO y visualización del saldo | Aprobada visualmente, sin fondos reales |
+| Cierre de sesión | Aprobada visualmente: formulario de acceso sin correo ni saldo anterior |
+| Acceso a segunda cuenta existente | Intento rechazado con Invalid login credentials; causa no establecida. No confirma fallo del código ni prueba aislamiento entre cuentas |
+| Reentrada en primera cuenta | Aprobada visualmente; saldo mostrado sin cambio respecto de la captura inicial |
+| LAB financiero en dispositivo | Pendiente de apertura y comprobación |
+| Ocultación de datos ante fallo de verificación de sesión | Pendiente; el rechazo de credenciales al iniciar sesión no sustituye esta prueba |
+
+El titular decidió aplazar las pruebas restantes al 4 de diciembre y continuar exclusivamente el trabajo técnico. No repetir instalación, apertura inicial, cierre de sesión ni movimientos ya aprobados sin motivo material. Al reanudar, comprobar acceso a segunda cuenta propia sin crear otra, aislamiento de datos, LAB financiero y fallo de verificación de sesión. No solicitar contraseñas ni enlaces de recuperación; no cambiar credenciales por inferencia. La identidad visible no es una nueva verificación criptográfica del archivo instalado. No autorizar despliegue de refuerzos, producción ni dinero real por esta evidencia. La recuperación privada integral sigue pendiente.
+
+## Próxima candidata de privacidad integrada — en construcción, no instalar todavía
+
+[CI 47258272917](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47258272917), revisión ejecutable `aad5a6dc81b1f8c49d2136daa374e0ca12a0b63e`. Preflight job 144791036819 completado/success: lockfile, auditoría npm sin hallazgos reportados, Expo y export Android aprobados; APK job 144791278183 en curso al registrar. La revisión 68d4fc1 continúa como último artefacto aprobado hasta que terminen los controles siguientes.
+
+### Condiciones de entrega y aceptación diferencial
+
+| Control | Evidencia requerida | Estado |
+| --- | --- | --- |
+| Regresiones Node | 222/222 en CI 47258100645, padre exacto de la compilación | Aprobado |
+| Compilación y seguridad binaria | Job APK success, paquete unificado, firma, manifest y SHA256 | Pendiente |
+| Emulador | Job smoke success, ambos modos e identidad, artefacto final (no interno) | Pendiente |
+| Compatibilidad de actualización | Comparar certificado de candidata con APK anterior verificada; no inferir certificado del teléfono | Pendiente |
+| Instalación física | Solo después de aprobación anterior y autorización del titular; conservar datos | Pendiente |
+| Privacidad de cuenta | Verificar que una consulta fallida oculta datos privados, muestra reintento y permite cerrar sesión; recuperación al volver a verificar | Pendiente |
+| Segunda cuenta | Acceso legítimo a cuenta existente y ausencia de datos de la primera; no registrar otra para sustituir esta prueba | Pendiente |
+| LAB financiero | Abrir modo de solo lectura y confirmar aislamiento respecto de DEMO | Pendiente |
+
+No repetir movimientos ficticios aprobados salvo defecto material que los afecte. No solicitar credenciales, códigos, correos ni capturas con información financiera personal. Para comprobar fallo de consulta en el teléfono, con autorización, usar una interrupción de conectividad reversible y restablecerla inmediatamente después de observar la puerta de privacidad; no revocar sesiones de terceros ni modificar el servidor. Esto prueba fallo de red, no revocación real de JWT. Si no se reproduce, registrar pendiente, no declarar aprobado. No provocar operaciones pendientes ni borrar referencias existentes. Si Android rechaza actualización, detener sin desinstalar, limpiar datos ni cambiar firma. La recuperación integral privada y autorización de instalación alojada siguen separadas de la aceptación móvil.
+
 ### Controles posteriores al APK — 2 de diciembre
 
 - [CI 47014354296](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/47014354296): captura y comparación de restauración con rechazo anticipado de inventarios incompletos, aprobadas en controles sintéticos.
@@ -17,6 +71,8 @@
 - El LAB unificado bloquea deliberadamente el envío de correo de recuperación; la DEMO independiente es el entorno indicado por la interfaz. No autorizar el nuevo esquema de redirección ni exigir recuperación por correo desde el LAB como si ya estuviera habilitada.
 - [Procedimiento privado de respaldo y restauración](DEMO-RECOVERY-RUNBOOK-20261202.md). Sigue pendiente la exportación real, la restauración aislada y su evidencia independiente.
 - Cambios posteriores limitados a herramientas, pruebas y documentación; la revisión binaria sigue siendo 68d4fc1. No se necesita recompilar por estas modificaciones. No confundir aceptación de CI con liberación de producción.
+
+Nota de actualización (3 de diciembre): el estado de exportación y restauración citado en el registro anterior es histórico; ver [evidencia de restauración parcial](DEMO-PARTIAL-RESTORE-EVIDENCE-20261203.md) y [revisión de Vault](DEMO-VAULT-ACCESS-REVIEW-20261203.md). Sigue pendiente la recuperación integral compatible, no la primera exportación.
 
 ## Evidencia histórica (no usar para identificar la candidata vigente)
 

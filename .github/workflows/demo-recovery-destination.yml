@@ -1,0 +1,21 @@
+name: DEMO recovery destination readiness
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/check-demo-recovery-destination.py
+      - .github/workflows/demo-recovery-destination.yml
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check new destination gate without network or private data
+        run: |
+          python3 -m py_compile scripts/check-demo-recovery-destination.py
+          python3 scripts/check-demo-recovery-destination.py --self-test

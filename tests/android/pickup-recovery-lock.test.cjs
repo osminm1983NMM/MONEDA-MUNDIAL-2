@@ -8,7 +8,7 @@ const body=source.slice(start,end);
 const ref='469bea32-c0b9-43bd-b2e4-cadcaf0a3883';
 function harness(read){
  const busy={current:false},pending={current:null};let rpc=0,reads=0,error='',amount='';
- const api=new Function('userId','isCurrentUser','pickupBusyRef','setPickupBusy','setPickupPendingError','AsyncStorage','pendingPickupStorageKey','parsePendingPickup','pickupPendingRef','setPendingPickup','setPickupAmount','formatMWD','pickupPendingError','pickupAmount','amountToCents','supabase',body+';return {recoverPendingPickup,createDemoPickup};')('A',id=>id==='A',busy,()=>{},v=>{error=v;},{getItem:async()=>{reads++;return read();}},id=>id,JSON.parse,pending,()=>{},v=>{amount=v;},v=>(v/100).toFixed(2),'','10',()=>1000,{rpc:async()=>{rpc++;throw Error('unexpected');}});
+ const api=new Function('userId','isCurrentUser','pickupBusyRef','setPickupBusy','setPickupPendingError','AsyncStorage','pendingPickupStorageKey','parsePendingPickup','pickupPendingRef','setPendingPickup','setPickupAmount','formatMWD','pickupPendingError','pickupAmount','amountToCents','supabase','const accountPrivacyRef={current:{blocked:false}};'+ body+';return {recoverPendingPickup,createDemoPickup};')('A',id=>id==='A',busy,()=>{},v=>{error=v;},{getItem:async()=>{reads++;return read();}},id=>id,JSON.parse,pending,()=>{},v=>{amount=v;},v=>(v/100).toFixed(2),'','10',()=>1000,{rpc:async()=>{rpc++;throw Error('unexpected');}});
  return {...api,state:()=>({busy:busy.current,pending:pending.current,rpc,reads,error,amount})};
 }
 test('pending pickup read blocks creation and duplicate recovery',async()=>{

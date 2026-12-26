@@ -1,0 +1,36 @@
+name: DEMO pickup expiry differential
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/proposals/demo-pickup-expiry-clock-rehearsal.sql
+      - tests/financial/pickup-expiry-fixture.sql
+      - tests/financial/pickup-expiry-postgres.py
+      - .github/workflows/demo-pickup-expiry-postgres.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pickup-expiry-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: mwd_pickup_expiry_fixture
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mwd_pickup_expiry_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare original and candidate across observed expiry lock
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 tests/financial/pickup-expiry-postgres.py

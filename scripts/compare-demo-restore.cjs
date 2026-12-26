@@ -101,7 +101,7 @@ function validateSnapshot(snapshot) {
   const checks = ['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'];
   const metadata = ['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'];
   {
-    if (!snapshot || typeof snapshot !== 'object' || snapshot.contractVersion !== 3 || !hex(snapshot.captureSqlSha256,64) || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point or incompatible capture contract (requires version 3 and SQL digest)');
+    if (!snapshot || typeof snapshot !== 'object' || snapshot.contractVersion !== 4 || !hex(snapshot.captureSqlSha256,64) || typeof snapshot.recoveryPoint !== 'string' || !snapshot.recoveryPoint.trim()) fail('Missing recovery point or incompatible capture contract (requires version 4 and SQL digest)');
     const out = new Map();
     function add(key, value) { if (out.has(key)) fail('Duplicate result key'); out.set(key, JSON.stringify(value)); }
     if (!Array.isArray(snapshot.structure) || snapshot.structure.length !== Object.keys(EXPECTED_STRUCTURE).length || !Array.isArray(snapshot.data) || snapshot.data.length !== EXPECTED_TABLES.length || !Array.isArray(snapshot.security) || snapshot.security.length !== 12) fail('Incomplete snapshot');
@@ -120,8 +120,8 @@ function validateSnapshot(snapshot) {
     for (const row of snapshot.security) {
       if (!row || !count(row.object_count)) fail('Invalid security row');
       if (row.category==='integrity' && checks.includes(row.item)) {
-        if (row.issues!==0 || row.comparison_digest!==null || (row.item!=='storage_objects' && row.object_count===0)) fail('Integrity gate failed');
-        add('integrity:'+row.item,[row.object_count,row.issues]);
+        if (row.issues!==0 || !hex(row.comparison_digest,64) || (row.item!=='storage_objects' && row.object_count===0)) fail('Integrity gate failed');
+        add('integrity:'+row.item,[row.object_count,row.issues,row.comparison_digest]);
       } else if (row.category==='metadata' && metadata.includes(row.item) && row.issues===null && hex(row.comparison_digest,64) && row.object_count>0) {
         add('metadata:'+row.item,[row.object_count,row.comparison_digest]);
       } else fail('Invalid security result');
@@ -142,7 +142,7 @@ function compare(source, restored) {
 }
 function selfTest(){
   const h='a'.repeat(64);
-  const source={contractVersion:3,captureSqlSha256:h,environment:'source',recoveryPoint:'fixture-1',structure:Object.entries(EXPECTED_STRUCTURE).map(([key,object_count])=>{const [schema_name,kind]=key.split(':');return {schema_name,kind,object_count,comparison_digest:h.slice(0,32)};}),data:EXPECTED_TABLES.map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:null})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
+  const source={contractVersion:4,captureSqlSha256:h,environment:'source',recoveryPoint:'fixture-1',structure:Object.entries(EXPECTED_STRUCTURE).map(([key,object_count])=>{const [schema_name,kind]=key.split(':');return {schema_name,kind,object_count,comparison_digest:h.slice(0,32)};}),data:EXPECTED_TABLES.map(table_name=>({table_name,row_count:1,comparison_digest:h})),security:[...['auth_identities','auth_users','profile_owner_links','storage_objects','wallet_owner_links'].map(item=>({category:'integrity',item,object_count:item==='storage_objects'?0:1,issues:0,comparison_digest:h})),...['extension','relation_acl','routine_acl','schema_acl','sequence','trigger','view'].map(item=>({category:'metadata',item,object_count:1,issues:null,comparison_digest:h}))]};
   const fresh=()=>({...JSON.parse(JSON.stringify(source)),environment:'isolated_restore'});
   function assert(v){if(!v)throw Error('Self-test failed');}
   function rejected(mutate){const b=fresh();mutate(b);try{compare(source,b);}catch{return true;}return false;}
@@ -183,7 +183,97 @@ function selfTest(){
   assert(rejected(b=>b.structure[0].object_count++));
   assert(rejected(b=>b.structure[0].schema_name='public_unexpected'));
   assert(rejected(b=>b.structure[1]=b.structure[0]));
-  return 25;
+  // Equal counts are not evidence of identical identities or storage metadata.
+  for (const row of source.security.filter(x=>x.category==='integrity')) {
+    const changed=fresh(); changed.security.find(x=>x.item===row.item).comparison_digest='b'.repeat(64);
+    assert(!compare(source,changed).pass);
+  }
+  assert(rejected(b=>b.security[0].comparison_digest=null));
+  assert(rejected(b=>b.contractVersion=3));
+  return 32;
 }
-if(require.main===module){try{const args=process.argv.slice(2);if(args.length===1&&args[0]==='--self-test'){console.log('PASS '+selfTest()+' synthetic checks');}else{if(args.length!==2)throw Error('Usage: node compare-demo-restore.cjs source.json restored.json');const fs=require('node:fs');if(fs.realpathSync(args[0])===fs.realpathSync(args[1]))throw Error('Distinct files required');const r=compare(...args.map(p=>JSON.parse(fs.readFileSync(p,'utf8'))));console.log(JSON.stringify(r,null,2));if(!r.pass)process.exitCode=1;}}catch(e){console.error('FAIL: '+e.message);process.exitCode=1;}}
-module.exports={compare,validateSnapshot,selfTest};
+// Operational reader: capture artifacts are private even when compared offline.
+// Synthetic callers can use compare() directly without opening private files.
+function readPrivateSnapshot(input) {
+  const fs=require('node:fs'), path=require('node:path');
+  if(typeof process.getuid!=='function'||typeof fs.constants.O_NOFOLLOW!=='number'||typeof fs.constants.O_NONBLOCK!=='number') throw Error('POSIX private input required');
+  const parent=fs.realpathSync(path.dirname(path.resolve(input)));
+  const root=fs.realpathSync(path.join(__dirname,'..'));
+  const relative=path.relative(root,parent);
+  if(relative===''||(!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative))) throw Error('Input must be outside repository');
+  const dir=fs.statSync(parent);
+  if(!dir.isDirectory()||dir.uid!==process.getuid()||(dir.mode&0o777)!==0o700) throw Error('Private input directory required');
+  const fd=fs.openSync(path.join(parent,path.basename(input)),fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK);
+  try {
+    const before=fs.fstatSync(fd,{bigint:true});
+    const limit=1048576n;
+    if(!before.isFile()||before.uid!==BigInt(process.getuid())||(before.mode&0o777n)!==0o600n||before.nlink!==1n||before.size<=0n||before.size>limit) throw Error('Private regular snapshot required');
+    const bytes=Buffer.alloc(Number(before.size)+1);
+    let n=0;
+    while(n<bytes.length) {
+      const read=fs.readSync(fd,bytes,n,bytes.length-n,null);
+      if(read===0) break;
+      n+=read;
+    }
+    const after=fs.fstatSync(fd,{bigint:true});
+    if(BigInt(n)!==before.size||before.size!==after.size||before.mtimeNs!==after.mtimeNs||before.ctimeNs!==after.ctimeNs) throw Error('Snapshot changed during read');
+    const snapshot=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,n)));
+    return {snapshot,dev:before.dev,ino:before.ino};
+  } finally {fs.closeSync(fd);}
+}
+// Exercise only newly introduced filesystem and cloud guards with synthetic data.
+// Never open operator snapshots or invoke PostgreSQL from this self-test.
+function selfTestPrivateInputs(){
+  const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'mwd-compare-input-'));
+  let checks=0;
+  function check(ok){if(!ok)throw Error('Private input self-test failed');checks++;}
+  function rejects(file){try{readPrivateSnapshot(file);return false;}catch{return true;}}
+  try{
+    fs.chmodSync(root,0o700);
+    const good=path.join(root,'snapshot.json');
+    fs.writeFileSync(good,'{"fixture":true}',{mode:0o600});
+    check(readPrivateSnapshot(good).snapshot.fixture===true);
+    fs.chmodSync(good,0o644);check(rejects(good));fs.chmodSync(good,0o600);
+    fs.chmodSync(root,0o755);check(rejects(good));fs.chmodSync(root,0o700);
+    const symlink=path.join(root,'symlink.json');
+    fs.symlinkSync(good,symlink);check(rejects(symlink));
+    const hardlink=path.join(root,'hardlink.json');
+    fs.linkSync(good,hardlink);check(rejects(hardlink)&&rejects(good));fs.unlinkSync(hardlink);
+    const bad=path.join(root,'bad.json');
+    fs.writeFileSync(bad,Buffer.from([0xff]),{mode:0o600});check(rejects(bad));
+    fs.writeFileSync(bad,'{');check(rejects(bad));
+    fs.writeFileSync(bad,'');check(rejects(bad));
+    fs.truncateSync(bad,1048577);check(rejects(bad));
+    check(rejects(root));check(rejects(path.join(root,'absent.json')));
+    // Cloud guard must fail before touching either path, with no path disclosure.
+    for(const variable of ['CODESPACES','GITHUB_ACTIONS']){
+      const result=cp.spawnSync(process.execPath,[__filename,good,good],{env:{...process.env,CODESPACES:'false',GITHUB_ACTIONS:'false',[variable]:'true'},encoding:'utf8',timeout:5000});
+      check(!result.error&&result.status===1&&result.stdout===''&&result.stderr==='FAIL: incomplete, insecure or incompatible private snapshot; inspect locally.\n');
+    }
+    const same=cp.spawnSync(process.execPath,[__filename,good,good],{env:{...process.env,CODESPACES:'false',GITHUB_ACTIONS:'false'},encoding:'utf8',timeout:5000});
+    check(!same.error&&same.status===1&&same.stdout===''&&!same.stderr.includes(root));
+    // Reusing the read descriptor identity must detect aliases to the same file.
+    const a=readPrivateSnapshot(good),b=readPrivateSnapshot(good);
+    check(a.dev===b.dev&&a.ino===b.ino);
+    return checks;
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+}
+if(require.main===module){
+  const args=process.argv.slice(2);
+  if(args.length===1&&args[0]==='--self-test'){
+    try{console.log('PASS '+(selfTest()+selfTestPrivateInputs())+' synthetic checks');}
+    catch{console.error('FAIL: synthetic checks');process.exitCode=1;}
+  }else{
+    try{
+      if(args.length!==2)throw Error('Invalid arguments');
+      if(process.env.CODESPACES==='true'||process.env.GITHUB_ACTIONS==='true')throw Error('Cloud environment: synthetic checks only');
+      const [a,b]=args.map(readPrivateSnapshot);
+      if(a.dev===b.dev&&a.ino===b.ino)throw Error('Distinct snapshots required');
+      const r=compare(a.snapshot,b.snapshot);
+      console.log(JSON.stringify(r,null,2));
+      if(!r.pass)process.exitCode=1;
+    }catch{console.error('FAIL: incomplete, insecure or incompatible private snapshot; inspect locally.');process.exitCode=1;}
+  }
+}
+module.exports={compare,validateSnapshot,selfTest,EXPECTED_TABLES,EXPECTED_STRUCTURE};

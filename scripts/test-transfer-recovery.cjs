@@ -26,6 +26,7 @@ const requestId = '469bea32-c0b9-43bd-b2e4-cadcaf0a3883';
 function device(storage, rpc) {
   const noop = () => {};
   const ctx = vm.createContext({
+    DEMO_RECEIPT_HISTORY_ENABLED: false,
     LIMIT_CENTS: 100000000, AbortController, setTimeout, clearTimeout,
     userId: 'sender', currentUserRef: { current: 'sender' }, busyRef: { current: false },
     pendingRef: { current: null }, isCurrentUser: id => id === 'sender',
@@ -39,6 +40,7 @@ function device(storage, rpc) {
     supabase: { rpc }, uniqueRequestId: () => requestId, refreshAccount: noop,
     setBusy: noop, setPendingOperation: noop, setPendingOperationRecoveryError: noop,
     setSyncNotice: noop, setWallet: noop, setOperations: noop, setAdminRole: noop, setSyncing: noop, setAmount: noop, setRecipientCode: noop, setScreen: noop, message: noop,
+    accountPrivacyRef:{current:{blocked:false}}, setAccountPrivacyBlocked: noop, confirmationRef:{current:null}, swapQuoteRef:{current:null}, setSwapWallet:noop, setSwapQuote:noop, setPickupOrders:noop, setPickupResult:noop,
   });
   vm.runInContext(handlers, ctx);
   return ctx;
@@ -181,11 +183,13 @@ test('una consulta sin respuesta libera el botón y permite actualizar la cuenta
   };
   const noop = () => {};
   const ctx = vm.createContext({
+    DEMO_RECEIPT_HISTORY_ENABLED: false,
     AbortController, currentUserRef: { current: 'A' }, refreshAccountVersionRef: { current: 0 },
     recoveryActorRef: { current:null }, verifiedWalletRef: { current:null }, availableWalletCents,
     isCurrentUser: id => id === ctx.currentUserRef.current,
     setSyncing: value => { syncing = value; }, setWallet: value => { wallet = value; },
     setSyncNotice: noop, setOperations: noop, setAdminRole: noop, message: noop,
+    accountPrivacyRef:{current:{blocked:false}}, setAccountPrivacyBlocked: noop, confirmationRef:{current:null}, swapQuoteRef:{current:null}, setSwapWallet:noop, setSwapQuote:noop, setPickupOrders:noop, setPickupResult:noop, setScreen:noop,
     readAccountWithDeadline: (() => { const read = createQuoteReader(2); return fn => read(fn, 50); })(),
     supabase: { from: table => Object.assign(Object.create(query), {table}) },
   });
@@ -217,3 +221,42 @@ for (const failure of ['getItem','setItem']) {
     assert.deepEqual(notices,['Referencia no verificada']); assert.equal(ctx.busyRef.current,false);
   });
 }
+
+test('failed verified snapshot hides private screens and preserves pending references; valid retry unlocks', async () => {
+  const storage = storedTransfer();
+  storage.set('mwd:pending-swap:sender','opaque stored quote');
+  storage.set('mwd_pending_pickup:sender','opaque stored pickup');
+  const before = [...storage.entries()];
+  const ctx = device(storage, async () => assert.fail('Unexpected write RPC'));
+  const state = {blocked:false,swapWallet:{coinMicro:100},swapQuote:{quoteId:'old'},pickupOrders:[{id:'old'}],pickupResult:{pickupCode:'old'},screen:'Convertir'};
+  const bindings = {setAccountPrivacyBlocked:'blocked',setSwapWallet:'swapWallet',setSwapQuote:'swapQuote',setPickupOrders:'pickupOrders',setPickupResult:'pickupResult',setScreen:'screen'};
+  for (const [setter,key] of Object.entries(bindings)) ctx[setter]=value=>{state[key]=value;};
+  ctx.confirmationRef.current={};
+  ctx.swapQuoteRef.current={quoteId:'old'};
+  ctx.pendingRef.current={id:requestId};
+  ctx.readAccountWithDeadline=fn=>fn(new AbortController().signal);
+  let fail=true;
+  ctx.supabase.from=table=>{
+    const value=()=>fail ? {error:{code:'PGRST116',message:'No rows'}} :
+      table==='mwd_wallets'?{data:{user_id:'sender',balance_cents:10000,reserved_cents:0}}:
+      table==='mwd_operations'?{data:[]}:{data:null};
+    return {select(){return this;},eq(){return this;},or(){return this;},order(){return this;},limit(){return this;},abortSignal(){return this;},single(){return this;},maybeSingle(){return this;},then(resolve){resolve(value());}};
+  };
+  vm.runInContext(section('async function refreshAccount', 'async function authenticate'),ctx);
+  assert.equal(await ctx.refreshAccount(),false);
+  assert.equal(state.blocked,true);
+  assert.equal(state.swapWallet,null);
+  assert.equal(state.swapQuote,null);
+  assert.equal(state.pickupOrders.length,0);
+  assert.equal(state.pickupResult,null);
+  assert.equal(state.screen,'Inicio');
+  assert.equal(ctx.confirmationRef.current,null);
+  assert.equal(ctx.swapQuoteRef.current,null);
+  assert.equal(ctx.pendingRef.current.id,requestId);
+  assert.deepEqual([...storage.entries()],before);
+  fail=false;
+  assert.equal(await ctx.refreshAccount(),true);
+  assert.equal(state.blocked,false);
+  assert.deepEqual([...storage.entries()],before);
+  assert.match(app,/accountPrivacyBlocked && screen !== 'CambiarContraseña'/);
+});

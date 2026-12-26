@@ -1,0 +1,25 @@
+name: DEMO supplemental recovery regression
+on:
+  push:
+    branches: [fix/demo-restore-capture-validation-20261202]
+    paths:
+      - scripts/capture-demo-restore-permissions.py
+      - scripts/compare-demo-restore-permissions.py
+      - scripts/audit/demo-restore-effective-privilege-comparison.sql
+      - scripts/audit/demo-restore-role-metadata-comparison.sql
+      - scripts/audit/demo-restore-auth-storage-role-baseline.sql
+      - tests/financial/demo-restore-permissions-manifest.py
+      - .github/workflows/demo-restore-permissions-regression.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test manifest and capture with synthetic files and mocked psql only
+        run: python3 tests/financial/demo-restore-permissions-manifest.py
