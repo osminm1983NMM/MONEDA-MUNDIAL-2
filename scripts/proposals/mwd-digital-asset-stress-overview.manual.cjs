@@ -37,6 +37,18 @@ function reviewDigitalAssetStressOverview(){
  const cancellation=stableTransition(request.after,'CANCEL','5000');
  requireCondition(cancellation.after.outstandingUsdMinor===short.outstandingUsdMinor&&
   cancellation.after.eligibleReserveUsdMinor===short.eligibleReserveUsdMinor&&cancellation.after.pendingRedemptionUsdMinor==='6000');
+ // Covered arithmetic example: a modeled settlement preserves the reserve surplus.
+ // No genuine reserve, redemption, payment or burn is authorized by this example.
+ const covered={mode,outstandingUsdMinor:'100000',eligibleReserveUsdMinor:'120000',pendingRedemptionUsdMinor:'10000'};
+ const coveredPrior=reviewStableReserve(covered);
+ requireCondition(coveredPrior.arithmeticCovered===true&&coveredPrior.reserveVerified===false);
+ const settled=stableTransition(covered,'SIMULATE_SETTLEMENT','2500');
+ const reserveSurplus=String(BigInt(settled.after.eligibleReserveUsdMinor)-BigInt(settled.after.outstandingUsdMinor));
+ requireCondition(settled.arithmeticCovered===true&&settled.after.outstandingUsdMinor==='97500'&&
+  settled.after.eligibleReserveUsdMinor==='117500'&&settled.after.pendingRedemptionUsdMinor==='7500'&&
+  reserveSurplus===String(BigInt(covered.eligibleReserveUsdMinor)-BigInt(covered.outstandingUsdMinor)));
+ const excessSettlementBlocked=expectedBlock(()=>stableTransition(settled.after,'SIMULATE_SETTLEMENT','7501'),'settlement blocked');
+ const excessCancellationBlocked=expectedBlock(()=>stableTransition(settled.after,'CANCEL','7501'),'cancel exceeds pending');
  // Separate variable asset: reserving units cannot increase issued supply.
  const supply={mode,maxUnits:'10000',issuedUnits:'7000',reservedUnits:'2500'};
  const supplyPrior=reviewVariableSupply(supply);
@@ -47,15 +59,22 @@ function reviewDigitalAssetStressOverview(){
  const released=variableTransition(atLimit.after,'RELEASE','750');
  requireCondition(released.unallocatedUnits==='750'&&released.after.issuedUnits===supply.issuedUnits&&
   released.after.reservedUnits==='2250');
+ const excessReleaseBlocked=expectedBlock(()=>variableTransition(released.after,'RELEASE','2251'),'release exceeds reservation');
  return Object.freeze({
   mode,classification:'FIXED_STRESS_FIXTURES_ONLY',
   stable:Object.freeze({coverageInExample:false,shortfallUsdMinor:prior.shortfallUsdMinor,
    pendingBeforeMinor:short.pendingRedemptionUsdMinor,pendingAfterRequestMinor:request.after.pendingRedemptionUsdMinor,
    pendingAfterCancellationMinor:cancellation.after.pendingRedemptionUsdMinor,
    insufficientReserveSettlementBlocked:settlementBlocked,reserveVerified:false,redemptionAuthorized:false,paymentAuthorized:false}),
+  stableCoveredExample:Object.freeze({coverageInExample:true,modeledSettlementUsdMinor:'2500',
+   outstandingAfterMinor:settled.after.outstandingUsdMinor,reserveAfterMinor:settled.after.eligibleReserveUsdMinor,
+   pendingAfterMinor:settled.after.pendingRedemptionUsdMinor,reserveSurplusAfterMinor:reserveSurplus,
+   excessSettlementBlocked,excessCancellationBlocked,reserveVerified:false,redemptionAuthorized:false,
+   paymentAuthorized:false,tokenBurnAuthorized:false}),
   variable:Object.freeze({maxExampleUnits:supply.maxUnits,issuedExampleUnits:supply.issuedUnits,
    unallocatedBeforeUnits:supplyPrior.unallocatedUnits,unallocatedAtLimitUnits:atLimit.unallocatedUnits,
    overLimitReservationBlocked:overLimitBlocked,unallocatedAfterReleaseUnits:released.unallocatedUnits,
+   excessReleaseBlocked,
    issuanceAuthorized:false,transferAuthorized:false,marketPriceVerified:false}),
   actualReservesVerified:false,actualSupplyVerified:false,realFundsEnabled:false,
   remittanceEffectsAuthorized:false,persistenceAuthorized:false
