@@ -1,6 +1,6 @@
 import React from 'react';
 import {View,Text,StyleSheet} from 'react-native';
-import {buildThreePillarLocalPreview} from './scripts/proposals/mwd-three-pillar-local-preview.draft';
+import {buildThreePillarLocalPreview} from './scripts/proposals/mwd-three-pillar-local-preview.draft.js';
 
 // DRAFT ONLY: unconnected, fixed examples for a future candidate.
 // Do not import this into the frozen APK or enable a connected-mode switch.
