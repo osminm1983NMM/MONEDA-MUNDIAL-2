@@ -1,0 +1,62 @@
+name: MWD integrated alternate AVD runtime - owner-gated
+on:
+  push:
+    branches: [draft/mwd-tracking-integrated-review-20261225]
+    paths: ['docs/authorizations/mwd-tracking-integrated-alternate-runtime-20261226.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-tracking-integrated-runtime-20261226
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify separate conditional authorization and exact runtime drafts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-tracking-integrated-review-20261225
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=2b0570fff38fd1dcca15fd88ddd8da0a0ea6908c
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-integrated-alternate-runtime-20261226.txt" | cmp - <(printf '%s\n' MWD_INTEGRATED_ALTERNATE_RUNTIME_AUTHORIZED "$source" 51984652809 51985136044 5e60d2d1b3af9b00a177ee5e36bb7798d04ef177)
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-tracking-integrated-runtime-alternate.draft.sh)" = bb4047790dd7facfb6461710b18079892d003767
+          test "$(git hash-object --no-filters scripts/proposals/mwd-tracking-integrated-runtime-alternate.draft.py)" = 5e60d2d1b3af9b00a177ee5e36bb7798d04ef177
+          test "$(git rev-parse "$source:scripts/proposals/build-mwd-tracking-integrated-internal.manual.sh")" = 2e9f1869993fe91794ef7114606da62885c70988
+          bash -n scripts/proposals/run-mwd-tracking-integrated-runtime-alternate.draft.sh
+          python3 -I -B -c 'import ast,pathlib; ast.parse(pathlib.Path("scripts/proposals/mwd-tracking-integrated-runtime-alternate.draft.py").read_text(encoding="utf-8"))'
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check predecessor jobs, boot isolated emulator, rebuild and run 19 synthetic UI checks only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          source=2b0570fff38fd1dcca15fd88ddd8da0a0ea6908c
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          git -C "$work" checkout --detach "$source"
+          git -C "$work" remote remove origin
+          bash scripts/proposals/run-mwd-tracking-integrated-runtime-alternate.draft.sh MWD_INTEGRATED_ALTERNATE_RUNTIME_AUTHORIZED "$work" scripts/proposals/mwd-tracking-integrated-runtime-alternate.draft.py
+          # No upload, release, physical device, hosted database or real financial operation.
