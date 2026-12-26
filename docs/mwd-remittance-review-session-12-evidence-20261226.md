@@ -1,0 +1,8 @@
+# Local remittance review session — 12 verified synthetic checks
+GitHub run [51989180296](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/51989180296), job 160743186808, completed success on 2026-12-26. Source 9cfbf05836c151d62ccc1f9e03b1379f0ab6fe84, owner-approved trigger 01aca3a602304bd2d8952fd27b165954aa5a786a. Node 22.14; eight exact pinned source blobs; private network and mount namespaces; unprivileged zero-capability process, no inherited sockets. Verified 12 cases, 12 passed, 0 failed.
+
+Cases: exact fictional USD/HNL quote and bounded review window; no consume before explicit local acknowledgment; local acknowledgment consumed once and non-executable; expiry at original review boundary even for last-moment acknowledgment; invalid replacement invalidates previous acknowledgment; recipient/amount changes require fresh review; decline invalidates; backward clock invalidates; caller mutation cannot alter captured quote; separate sessions cannot consume each other; reset removes acknowledgment; changed rational rate requires new review even for identical payout.
+
+This is a session-local synthetic acknowledgment control, not server-side payment idempotency, real consent, settlement authorization, production security, or runtime acceptance. Not integrated in the already-built six-pillar APK. No hosted Supabase, balances, primary branch or installed Samsung app were changed.
+
+Independent host-isolated Android diagnostic run [51989178343](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/51989178343) is a separate authorized job; no APK installation or financial test.
