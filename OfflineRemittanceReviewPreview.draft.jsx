@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {View,Text,Pressable,StyleSheet} from 'react-native';
-import {createLocalRemittanceReviewSession} from './remittances/quoteReviewSession.draft';
+import {createLocalRemittanceReviewSession} from './remittances/quoteReviewSession.draft.js';
 
 // DRAFT UI adapter for a future offline remittance candidate; not imported by any
 // frozen application entry. No submit RPC, user identity, real consent or settlement.
