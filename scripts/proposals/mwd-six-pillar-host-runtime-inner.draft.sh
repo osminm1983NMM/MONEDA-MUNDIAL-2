@@ -101,6 +101,9 @@ walk_children "$adbpid"
 check_namespace
 echo 'HOST_ISOLATED_RUNTIME_AVD_BOOT_OK: API35 emulator and ADB inside verified private namespaces'
 export MWD_PARENT_NET="$parent_net" MWD_PARENT_MNT="$parent_mnt" MWD_EMULATOR_PID="$pid" MWD_ADB_PID="$adbpid"
+# The clean namespace starts with a system-only PATH. Use only this SDK adb for Python.
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+test "$(realpath "$(command -v adb)")" = "$(realpath "$adb")"
 # The Python harness repeats live host proofs, validates restrictive guest settings and APK hash before install.
 timeout 40m python3 -I -B "$harness" MWD_SIX_PILLAR_HOST_RUNTIME_AUTHORIZED "$apk" "$digest"
 walk_children "$pid"
