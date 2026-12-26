@@ -6,7 +6,7 @@ set -euo pipefail
 serial="${ANDROID_SERIAL:?}"
 [[ "$serial" =~ ^emulator-[0-9]+$ ]] || exit 2
 a() { timeout 20 adb -s "$serial" "$@"; }
-[[ "$(adb devices | tail -n +2 | awk 'NF {print $1, $2}')" == "$serial device" ]] || exit 3
+[[ "$(timeout 20 adb devices | tail -n +2 | awk 'NF {print $1, $2}')" == "$serial device" ]] || exit 3
 [[ "$(a shell getprop ro.kernel.qemu)" == 1 ]] || exit 3
 [[ "$(a emu avd name | head -n 1)" == mwd_tracking_disposable ]] || exit 3
 [[ "$(a shell getprop sys.boot_completed)" == 1 ]] || exit 3
@@ -15,6 +15,8 @@ a shell getprop ro.build.version.sdk
 echo 'Advertised telephony features:'
 features="$(a shell pm list features)"
 grep -E '^feature:android\.hardware\.telephony([.=]|$)' <<< "$features" || true
+echo 'Telephony package availability:'
+a shell pm path com.android.phone || echo "Phone package query failed"
 echo 'Phone service availability:'
 for attempt in 1 2 3 4 5 6; do
   state="$(a shell service check phone)"
