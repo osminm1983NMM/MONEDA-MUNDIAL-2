@@ -2,29 +2,34 @@ import React, {useState} from 'react';
 import {View, Text, Button, TextInput} from 'react-native';
 import OfflineDigitalAssetsPreview from './OfflineDigitalAssetsPreview';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
+const {parseDemoAmount,formatDemoMinor,buildTrackingQuote}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
 const {saveSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
 const orderId='demo-order000000000000';
 const createdAtMs=1000;
 const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','Confirmation'],SIMULATED_PAID:['Entrega simulada','Simulated delivery'],SIMULATED_REFUNDED:['Reembolso simulado','Simulated refund'],CANCELLED:['Cancelación','Cancellation'],EXPIRED:['Vencimiento','Expiry']};
 const scenarios={delivery:['CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED'],cancel:['CANCELLED'],expiry:['EXPIRED']};
-const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs,
- quote:{mode:'SYNTHETIC',sourceCountry:'US',destinationCountry:'HN',sourceCurrency:'USD',destinationCurrency:'HNL',
- principalMinor:'10000',feeMinor:'200',totalMinor:'10200',destinationMinor:'250000',expiresAtMs:61000}};
+const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs};
 export default function OfflineRemittanceTracking(){
  const [step,setStep]=useState(0);
- const [amount,setAmount]=useState('100');
- const [draft,setDraft]=useState('100');
- const validDraft=/^(?:[1-9][0-9]{0,2}|1000)$/.test(draft);
- // The visible amounts belong to the last applied quote, never the unsubmitted draft.
- const quoteInputPending=draft!==amount||!validDraft;
+ const [amount,setAmount]=useState('100.00');
+ const [draft,setDraft]=useState('100.00');
+ const appliedMinor=parseDemoAmount(amount),draftMinor=parseDemoAmount(draft);
+ const validDraft=draftMinor!==null;
+ // Compare exact cents, not text formatting or floating-point amounts.
+ const quoteInputPending=!validDraft||draftMinor!==appliedMinor;
  const [revision,setRevision]=useState(0);
  const [receiptSession,setReceiptSession]=useState(emptyReceiptSession);
  const receipts=receiptSession.records;
  const [receiptFilter,setReceiptFilter]=useState('ALL');
  const activeOrderId=orderId+String(revision);
  const reset=()=>{setStep(0);setRevision(n=>n+1);};
- const fixture={...baseFixture,quote:{...baseFixture.quote,principalMinor:String(Number(amount)*100),totalMinor:String(Number(amount)*100+200),destinationMinor:String(Number(amount)*2500)}};
- const changeAmount=(value)=>{if(!/^(?:[1-9][0-9]{0,2}|1000)$/.test(value))return;reset();setAmount(value);setDraft(value);};
+ const changeAmount=(value)=>{
+  const minor=parseDemoAmount(value);
+  if(minor===null)return;
+  const normalized=formatDemoMinor(minor);
+  if(minor!==appliedMinor){reset();setAmount(normalized);}
+  setDraft(normalized);
+ };
  const [scenario,setScenario]=useState('delivery');
  const states=scenarios[scenario];
  const choose=(value)=>{if(quoteInputPending)return;reset();setScenario(value);};
@@ -32,13 +37,14 @@ export default function OfflineRemittanceTracking(){
  const es=locale==='es';
  let data;
  try {
+  const fixture={...baseFixture,quote:buildTrackingQuote(amount,createdAtMs)};
   data=buildRemittanceTracking({...fixture,orderId:activeOrderId,events:states.slice(0,step).map((to,i)=>({
    mode:'SYNTHETIC',eventId:'demo-event00000000000'+revision+'x'+i,orderId:activeOrderId,to,atMs:to==='EXPIRED'?fixture.quote.expiresAtMs:2000+i
   }))},locale);
  } catch {
   return <Text style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
  }
- const money=(v)=> (Number(v)/100).toFixed(2);
+ const money=formatDemoMinor;
  const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
  const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceiptSession(old=>saveSessionReceipt(old,data));};
  const receiptMessages={
@@ -52,15 +58,15 @@ export default function OfflineRemittanceTracking(){
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
   <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
   <Text style={{color:'#fff'}}>{es?'Cotización ficticia: 25 HNL por USD; comisión fija USD 2':'Fictional quote: 25 HNL per USD; fixed USD 2 fee'}</Text>
-  <Text style={{color:'#fff'}}>{es?'Monto personalizado (USD 1–1000, enteros)':'Custom amount (USD 1–1000, whole dollars)'}</Text>
-  <TextInput accessibilityLabel={es?'Monto en dólares':'Amount in dollars'} keyboardType="number-pad" maxLength={4} value={draft} onChangeText={setDraft} style={{backgroundColor:'#fff',color:'#111',padding:10,borderRadius:6}}/>
+  <Text style={{color:'#fff'}}>{es?'Monto personalizado (USD 1.00–1000.00; punto o coma decimal)':'Custom amount (USD 1.00–1000.00; decimal point or comma)'}</Text>
+  <TextInput accessibilityLabel={es?'Monto en dólares':'Amount in dollars'} keyboardType="decimal-pad" maxLength={12} value={draft} onChangeText={setDraft} style={{backgroundColor:'#fff',color:'#111',padding:10,borderRadius:6}}/>
   {!validDraft&&<Text style={{color:'#ffb4a9'}}>{es?'Introduce un monto válido':'Enter a valid amount'}</Text>}
-  <Button title={es?'Calcular cotización DEMO':'Calculate DEMO quote'} disabled={!validDraft||draft===amount} onPress={()=>changeAmount(draft)}/>
+  <Button title={es?'Calcular cotización DEMO':'Calculate DEMO quote'} disabled={!validDraft||!quoteInputPending} onPress={()=>changeAmount(draft)}/>
   {quoteInputPending&&<View style={{gap:6}}>
    <Text accessibilityRole="alert" style={{color:'#ffdc91'}}>{es?'Monto sin aplicar. Se muestra la última cotización; recalcula o restaura el monto antes de continuar.':'Unapplied amount. The previous quote is shown; recalculate or restore the amount before continuing.'}</Text>
    <Button title={es?'Restaurar monto cotizado':'Restore quoted amount'} onPress={()=>setDraft(amount)}/>
   </View>}
-  {['25','50','100','200','500'].map(value=><Button key={value} title={'USD '+value+(value===amount?' ✓':'')} disabled={value===amount} onPress={()=>changeAmount(value)}/>)}
+  {['25','50','100','200','500'].map(value=><Button key={value} title={'USD '+value+(parseDemoAmount(value)===appliedMinor?' ✓':'')} disabled={!quoteInputPending&&parseDemoAmount(value)===appliedMinor} onPress={()=>changeAmount(value)}/>)}
   <Text style={{color:'#fff'}}>USD → HNL | {data.statusLabel}</Text>
   <Text style={{color:'#fff'}}>{es?'Envío':'Send'}: USD {money(data.principalMinor)}</Text>
   <Text style={{color:'#fff'}}>{es?'Comisión':'Fee'}: USD {money(data.feeMinor)}</Text>

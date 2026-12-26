@@ -1,17 +1,19 @@
 import React from 'react';
 import {View, Text, StyleSheet} from 'react-native';
-const {buildDigitalAssetsView}=require('./scripts/proposals/mwd-digital-assets-view.manual.cjs');
+const {buildDigitalAssetsScenario}=require('./scripts/proposals/mwd-digital-assets-view.manual.cjs');
 const {createDemoFixture}=require('./scripts/proposals/mwd-offline-financial-fixture.manual.cjs');
 
 // Separate, read-only arithmetic previews. No account data, network, real reserves,
 // price feed, wallet balances, minting, settlement, or redemption operations.
 export default function OfflineDigitalAssetsPreview({locale='es'}){
  const es=locale==='es';
- let data;
+ let data,scenario;
  try {
   if(!es&&locale!=='en') throw new Error('unsupported locale');
   const fixture=createDemoFixture();
-  data=buildDigitalAssetsView(fixture.stable.before,fixture.variable.before);
+  scenario=buildDigitalAssetsScenario(fixture.stable,fixture.variable);
+  if(scenario.mode!=='SYNTHETIC'||scenario.stableExecuted!==false||scenario.variableExecuted!==false)throw new Error('unsafe scenario');
+  data=scenario.after;
   if(data.mode!=='SYNTHETIC'||data.stable.reserveVerified!==false||
      data.stable.issuanceAuthorized!==false||data.stable.redemptionAuthorized!==false||
      data.variable.issuanceAuthorized!==false||data.variable.marketPriceVerified!==false)
@@ -25,11 +27,13 @@ export default function OfflineDigitalAssetsPreview({locale='es'}){
    <Text style={s.heading}>Moneda Mundial Digital</Text>
    <Text style={s.text}>{es?'Cobertura aritmética del ejemplo':'Example arithmetic coverage'}: {data.stable.arithmeticCovered?(es?'Suficiente en el ejemplo':'Sufficient in example'):(es?'Insuficiente en el ejemplo':'Insufficient in example')}</Text>
    <Text style={s.text}>{es?'Déficit ficticio (centavos USD)':'Fictional shortfall (USD cents)'}: {data.stable.shortfallUsdMinor}</Text>
+   <Text style={s.text}>{es?'Redención pendiente del ejemplo (centavos USD)':'Example pending redemption (USD cents)'}: {scenario.stablePendingBeforeMinor} → {scenario.stablePendingAfterMinor}</Text>
    <Text style={s.notice}>{es?'Reservas reales no verificadas; emisión y redención no autorizadas.':'Real reserves not verified; issuance and redemption not authorized.'}</Text>
   </View>
   <View style={s.card}>
    <Text style={s.heading}>{es?'Criptomoneda de valor variable (DEMO)':'Variable-value cryptocurrency (DEMO)'}</Text>
-   <Text style={s.text}>{es?'Unidades no asignadas del ejemplo':'Unallocated example units'}: {data.variable.unallocatedUnits}</Text>
+   <Text style={s.text}>{es?'Unidades no asignadas del ejemplo':'Unallocated example units'}: {scenario.before.variable.unallocatedUnits} → {data.variable.unallocatedUnits}</Text>
+   <Text style={s.text}>{es?'Unidades reservadas del ejemplo':'Example reserved units'}: {scenario.variableReservedBeforeUnits} → {scenario.variableReservedAfterUnits}</Text>
    <Text style={s.notice}>{es?'Sin emisión autorizada ni precio de mercado verificado.':'No authorized issuance or verified market price.'}</Text>
   </View>
   <Text style={s.notice}>{es?'Datos ficticios; no son saldos y no afectan las remesas.':'Fictional data; not balances and do not affect remittances.'}</Text>

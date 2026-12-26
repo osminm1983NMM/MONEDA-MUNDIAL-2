@@ -9,9 +9,10 @@ const successors=Object.freeze({
  SIMULATED_REFUNDED:Object.freeze([]),CANCELLED:Object.freeze([]),EXPIRED:Object.freeze([])
 });
 const fields=['principalMinor','feeMinor','totalMinor','destinationMinor'];
-function validId(value){return typeof value==='string'&&/^demo-[a-z0-9]{16,64}$/.test(value);}
+const eventCounts=Object.freeze({CONFIRMED:[1],SIMULATED_PAID:[2],SIMULATED_REFUNDED:[3],CANCELLED:[1,2],EXPIRED:[1]});
+function validId(value){return typeof value==='string'&&value.trim()===value&&/^demo-[a-z0-9]{16,64}$/.test(value);}
 function minor(value){
- if(typeof value!=='string'||!/^(0|[1-9][0-9]{0,8})$/.test(value))throw new TypeError('invalid amount');
+ if(typeof value!=='string'||value.trim()!==value||!/^(0|[1-9][0-9]{0,8})$/.test(value))throw new TypeError('invalid amount');
  const amount=BigInt(value);
  if(amount>100000000n)throw new RangeError('amount outside fixture boundary');
  return amount;
@@ -20,7 +21,7 @@ function snapshot(view){
  if(!view||view.mode!=='SYNTHETIC'||!validId(view.orderId)||!statusSet.has(view.status)||
     view.sourceCurrency!=='USD'||view.destinationCurrency!=='HNL'||
     view.settlementAuthorized!==false||view.refundAuthorized!==false||view.providerVerified!==false||
-    !Number.isSafeInteger(view.uniqueEvents)||view.uniqueEvents<1||view.uniqueEvents>32||
+    !Number.isSafeInteger(view.uniqueEvents)||!eventCounts[view.status].includes(view.uniqueEvents)||
     !Number.isSafeInteger(view.lastEventAtMs)||view.lastEventAtMs<0)throw new TypeError('not an eligible synthetic receipt');
  const principal=minor(view.principalMinor),fee=minor(view.feeMinor),total=minor(view.totalMinor),destination=minor(view.destinationMinor);
  if(principal===0n||destination===0n||principal+fee!==total)throw new Error('quote mismatch');
