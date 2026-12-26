@@ -1,0 +1,103 @@
+name: MWD integrated draft six isolated accounting regressions
+on:
+  push:
+    branches: [draft/mwd-tracking-integrated-review-20261225]
+    paths: ['docs/authorizations/mwd-tracking-integrated-accounting-6-20261225.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-integrated-accounting-6-20261225
+  cancel-in-progress: false
+jobs:
+  isolated-accounting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f3e17221a8398a784d5b2c1bc9d02525df2cf2ad
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify separate owner approval and exact accounting dependency closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/mwd-tracking-integrated-review-20261225
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = f3e17221a8398a784d5b2c1bc9d02525df2cf2ad
+          git merge-base --is-ancestor f3e17221a8398a784d5b2c1bc9d02525df2cf2ad "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-integrated-accounting-6-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_INTEGRATED_ACCOUNTING_6_AUTHORIZED f3e17221a8398a784d5b2c1bc9d02525df2cf2ad)
+          while read -r digest file; do
+            test -f "$file" && test ! -L "$file"
+            test "$(git hash-object --no-filters "$file")" = "$digest"
+          done <<'PINS'
+          96a3247784a5b8b8a65018dbb0e08db4ff189b51 scripts/proposals/check-mwd-tracking-scenario-accounting.manual.cjs
+          8508a99639ae7d8be46ecadf867c7839f15122a5 scripts/proposals/mwd-tracking-decimal-quote.manual.cjs
+          02d9e0a42f27c9aeaa2bf85689c94ea644a4d11d scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs
+          1ef4522d705bf2d9cdb7c7391fb5e6b8fd88ff41 scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs
+          cf5b9490b67db9401e8518909ddcc4522c29a7b5 scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs
+          7943e0b04b654aede686505315fa79aae28fbb7d scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs
+          1ca10b376c5d758576966552ad91a11994e164dc scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs
+          19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs
+          2774e7b780ab3e1d7160ce5fc8b1705ffe141b90 scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs
+          73aacbdd5130fdc21a02febb6094d36ef7183a97 scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs
+          0052376b7637fa3bfba5b5be75b925bf3bf69034 scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs
+          73466ffb8b98d1a1c5de83b637e4163b479fefe3 scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs
+          6477f994bd8007ae8230d94ce570bbc96cb1afd2 scripts/proposals/mwd-verify-private-sysfs.manual.py
+          a1098a84a877b7dbb017244b0b896f0a268284b7 scripts/proposals/diagnose-mwd-isolation-views.manual.py
+          PINS
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.14.0'
+          check-latest: false
+      - name: Private network and mount isolation then exactly six synthetic accounting tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          test "$(node --version)" = v22.14.0
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-accounting-6.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          parent_net="$(readlink /proc/self/ns/net)"
+          parent_mnt="$(readlink /proc/self/ns/mnt)"
+          node="$(realpath "$(command -v node)")"
+          # As in the earlier verified 14-case workflow: only private mounts,
+          # no host device paths, no host permission changes or production access.
+          timeout 240s sudo -n /usr/bin/unshare --net --mount --propagation private -- \
+            /usr/bin/bash --noprofile --norc -c '
+              set -euo pipefail
+              [[ $# == 7 && "$1" != 0 ]]
+              [[ "$(readlink /proc/self/ns/net)" != "$3" ]]
+              [[ "$(readlink /proc/self/ns/mnt)" != "$4" ]]
+              [[ "$(findmnt -n -o PROPAGATION --target /)" == private ]]
+              /usr/bin/mount -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys
+              [[ "$(findmnt -n -o PROPAGATION --target /dev)" == private ]]
+              /usr/bin/mount -t tmpfs -o mode=0755,size=1m,nosuid,noexec,dev tmpfs /dev
+              /usr/bin/mknod -m 666 /dev/null c 1 3
+              /usr/bin/mknod -m 666 /dev/zero c 1 5
+              /usr/bin/mknod -m 666 /dev/full c 1 7
+              /usr/bin/mknod -m 666 /dev/random c 1 8
+              /usr/bin/mknod -m 666 /dev/urandom c 1 9
+              /usr/bin/ln -s /proc/self/fd /dev/fd
+              /usr/bin/ln -s /proc/self/fd/0 /dev/stdin
+              /usr/bin/ln -s /proc/self/fd/1 /dev/stdout
+              /usr/bin/ln -s /proc/self/fd/2 /dev/stderr
+              /usr/bin/mount -o remount,ro,nosuid,noexec,dev /dev
+              cd "$5"
+              exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
+                --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+                /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/bin HOME="$6" LC_ALL=C.UTF-8 \
+                /usr/bin/bash --noprofile --norc -c "
+                  set -euo pipefail
+                  /usr/bin/python3 -I -B scripts/proposals/mwd-verify-private-sysfs.manual.py MWD_PRIVATE_SYSFS_PREFLIGHT_AUTHORIZED --parent-netns \"\$1\" --parent-mountns \"\$2\" --confirm-disposable-host
+                  /usr/bin/timeout 90s \"\$3\" --test --test-reporter=tap scripts/proposals/check-mwd-tracking-scenario-accounting.manual.cjs > \"\$HOME/accounting.tap\" 2>&1 || { cat \"\$HOME/accounting.tap\"; exit 1; }
+                  cat \"\$HOME/accounting.tap\"
+                  for line in \"# tests 6\" \"# pass 6\" \"# fail 0\" \"# cancelled 0\" \"# skipped 0\" \"# todo 0\"; do grep -Fxq \"\$line\" \"\$HOME/accounting.tap\"; done
+                  echo \"PASS: six synthetic accounting regression cases only. No real funds or Android UI validation.\"
+                " mwd-accounting "$3" "$4" "$7"
+            ' mwd-private "$(id -u)" "$(id -g)" "$parent_net" "$parent_mnt" "$GITHUB_WORKSPACE" "$work" "$node"
+          test -z "$(git status --porcelain --untracked-files=all)"
