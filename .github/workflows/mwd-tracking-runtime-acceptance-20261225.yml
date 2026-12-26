@@ -1,0 +1,101 @@
+name: MWD frozen offline tracking candidate runtime acceptance
+# Requires a new, explicit owner authorization marker. No workflow_dispatch or schedule.
+on:
+  push:
+    branches: [dev/remittance-demo-tracking-20261225]
+    paths: ['docs/authorizations/mwd-tracking-runtime-acceptance-20261225.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-tracking-runtime-acceptance-20261225
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm exact runtime approval, frozen source, and previous verified build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/dev/remittance-demo-tracking-20261225
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3
+          # Reviewed scripts are pinned independently of the frozen application.
+          review=40889aea02e2a0ca7fe6a05fe700fe23ea03774b
+          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-runtime-acceptance-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_RUNTIME_AUTHORIZED "$source" "$review" 51874156007)
+          git merge-base --is-ancestor "$review" "$GITHUB_SHA"
+          git merge-base --is-ancestor "$source" "$review"
+          test "$(git rev-parse "$review:scripts/proposals/mwd-tracking-runtime-acceptance.manual.py")" = 68e1baf9aa3fcdcac1bf8eb05a70eba20be36587
+          test "$(git rev-parse "$review:scripts/proposals/run-mwd-tracking-runtime.manual.sh")" = 7a07ab14e0e33d5acb37c9dc8cf30463f4925776
+          test "$(git rev-parse "$source:scripts/proposals/build-mwd-tracking-internal.manual.sh")" = b08af674853fb7a30b300a80a4e2ea8ce275e20e
+          previous=3b54ee896680cc7e7b97f21159c90ebc7027a4db
+          git merge-base --is-ancestor "$previous" "$review"
+          test "$(git rev-parse "$previous:.github/workflows/mwd-tracking-internal-build-20261225.yml")" = 43fd0639054b1467bbcf96ea943517d1185e025d
+          test "$(git rev-parse "$previous:docs/authorizations/mwd-tracking-internal-build-20261225.txt")" = cadb1de18e5f5c2e3bb3487d5d0dac0886eafcbc
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51874156007" | jq -e --arg sha "$previous" '
+            .head_sha == $sha and .head_branch == "dev/remittance-demo-tracking-20261225" and
+            .path == ".github/workflows/mwd-tracking-internal-build-20261225.yml" and
+            .event == "push" and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51874156007/jobs" | jq -e '
+            .total_count == 1 and ([.jobs[].id] == [160378083579]) and
+            all(.jobs[]; .name == "internal" and .status == "completed" and .conclusion == "success")' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51873602230" | jq -e '
+            .head_sha == "1eac74a04a887614ef03dd2907941d8528c5d5e7" and
+            .head_branch == "dev/remittance-demo-tracking-20261225" and
+            .path == ".github/workflows/mwd-tracking-14-private-dev-retry-20261225.yml" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Read-only emulator infrastructure preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          : "${ANDROID_HOME:?}"
+          test -c /dev/kvm && test -r /dev/kvm && test -w /dev/kvm || { echo 'BLOCKED: KVM inaccessible. No permission changes attempted.' >&2; exit 3; }
+          test -x "$ANDROID_HOME/emulator/emulator"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fresh protected build and disposable Android runtime acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          source=682951d52e6a3ccc03c4b4b4ab69b1343e70e6a3
+          review=40889aea02e2a0ca7fe6a05fe700fe23ea03774b
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          control="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-control.XXXXXXXX")"
+          trap 'rm -rf -- "$work" "$control"' EXIT
+          for file in mwd-tracking-runtime-acceptance.manual.py run-mwd-tracking-runtime.manual.sh; do
+            git show "$review:scripts/proposals/$file" > "$control/$file"
+          done
+          test "$(git hash-object --no-filters "$control/mwd-tracking-runtime-acceptance.manual.py")" = 68e1baf9aa3fcdcac1bf8eb05a70eba20be36587
+          test "$(git hash-object --no-filters "$control/run-mwd-tracking-runtime.manual.sh")" = 7a07ab14e0e33d5acb37c9dc8cf30463f4925776
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach "$source"
+          git remote remove origin
+          test "$(git hash-object --no-filters scripts/proposals/build-mwd-tracking-internal.manual.sh)" = b08af674853fb7a30b300a80a4e2ea8ce275e20e
+          bash scripts/proposals/build-mwd-tracking-internal.manual.sh MWD_TRACKING_BUILD_AUTHORIZED
+          sha256sum --check --strict apk.sha256
+          actual_hash="$(cut -d ' ' -f 1 apk.sha256)"
+          bash "$control/run-mwd-tracking-runtime.manual.sh" MWD_TRACKING_RUNTIME_AUTHORIZED "$work/internal.apk" "$actual_hash" "$control/mwd-tracking-runtime-acceptance.manual.py"
+          # No artifacts, releases, physical device, deployment, hosted credentials or live funds.
