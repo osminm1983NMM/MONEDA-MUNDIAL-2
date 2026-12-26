@@ -1,0 +1,5 @@
+MWD_37_SYNTHETIC_AUTHORIZED
+local-boundaries 906aba42274d20e8cebe60af07962b4762a7a84b 18
+reconciliation 97fcf540af08a3ab95ef22ebf68ec1ec4aedec94 10
+digital-assets 53ca467e9c56e762c701ab90c2cd5c6c41cdc145 9
+control 1e33d40c078fd3ea8ee9771e058a5e1c00703aed
