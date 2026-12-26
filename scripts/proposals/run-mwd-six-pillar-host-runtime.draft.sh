@@ -12,11 +12,11 @@ inner="$(realpath "$2")"
 apk="$(realpath "$3")"
 digest="$4"
 harness="$(realpath "$5")"
-test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$inner")" = 61c1f6f84826cf02038d4ca2c04da1e08a43cbe0
+test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$inner")" = 3a1586d41d175c8ece0c5680a64ed9eb44b67c83
 test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$harness")" = 01d6546234a5466d56b2ecf4c17450b61aadb3ff
 [[ "$apk" == "$(realpath "$RUNNER_TEMP")"/mwd-tracking-build.*/internal.apk && -s "$apk" && ! -L "$3" ]] || exit 2
 [[ "$digest" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$apk" | cut -d ' ' -f 1)" == "$digest" ]] || exit 2
-git -C "$GITHUB_WORKSPACE" show "$GITHUB_SHA:docs/authorizations/mwd-six-pillar-host-runtime-20261226.txt" | cmp - <(printf '%s\n' MWD_SIX_PILLAR_HOST_RUNTIME_AUTHORIZED c8ae6a0d250c0f33d2c44bdb8b551d3c1c71ed6d 61c1f6f84826cf02038d4ca2c04da1e08a43cbe0 01d6546234a5466d56b2ecf4c17450b61aadb3ff 51987449421 51989178343 25)
+git -C "$GITHUB_WORKSPACE" show "$GITHUB_SHA:docs/authorizations/mwd-six-pillar-host-runtime-20261226.txt" | cmp - <(printf '%s\n' MWD_SIX_PILLAR_HOST_RUNTIME_AUTHORIZED c8ae6a0d250c0f33d2c44bdb8b551d3c1c71ed6d 3a1586d41d175c8ece0c5680a64ed9eb44b67c83 01d6546234a5466d56b2ecf4c17450b61aadb3ff 51987449421 51989178343 25)
 work="$(mktemp -d "$RUNNER_TEMP/mwd-host-avd.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
