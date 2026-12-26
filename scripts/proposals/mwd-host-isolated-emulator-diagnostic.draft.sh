@@ -14,6 +14,7 @@ export ANDROID_SERIAL=emulator-5554
 avd=mwd_host_isolation_diagnostic
 pid=""
 started=false
+private_confirmed=false
 cleanup(){
   rc=$?
   trap - EXIT
@@ -22,7 +23,7 @@ cleanup(){
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
   fi
-  timeout 15s "$adb" kill-server >/dev/null 2>&1 || true
+  if [[ "$private_confirmed" == true ]]; then timeout 15s "$adb" kill-server >/dev/null 2>&1 || true; fi
   if [[ "$rc" != 0 && -f "$HOME/emulator.log" ]]; then tail -n 25 "$HOME/emulator.log"; fi
   exit "$rc"
 }
@@ -40,7 +41,7 @@ check_namespace(){
   [[ "${#sysif[@]}" == 1 && "${sysif[0]}" == lo ]]
   awk 'NR>1 && $1!="lo"{exit 1}' /proc/net/route
   awk 'NF && $NF!="lo"{exit 1}' /proc/net/ipv6_route
-  for fd in /proc/self/fd/*; do
+  for fd in /proc/$/fd/*; do
     dest="$(readlink "$fd" || true)"
     [[ "$dest" != socket:* ]] || exit 3
   done
@@ -51,6 +52,7 @@ same_namespace(){
   [[ "$(readlink "/proc/$1/ns/mnt")" == "$(readlink /proc/self/ns/mnt)" ]]
 }
 check_namespace
+private_confirmed=true
 test -x "$adb" && test -x "$emulator"
 grep -Eq '^image\.sysdir\.1=(.*/)?system-images/android-35/google_apis/x86_64/?$' "$ANDROID_AVD_HOME/$avd.avd/config.ini"
 "$adb" start-server
