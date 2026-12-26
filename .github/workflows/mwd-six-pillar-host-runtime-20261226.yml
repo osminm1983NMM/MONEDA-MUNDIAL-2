@@ -1,0 +1,85 @@
+name: Six-pillar 25 UI checks in private host namespaces
+on:
+  push:
+    branches: [draft/six-pillar-offline-convergence-20261226]
+    paths: ['docs/authorizations/mwd-six-pillar-host-runtime-20261226.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-six-pillar-host-runtime-20261226
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify owner-approved host-isolated runtime and exact successful predecessor evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/six-pillar-offline-convergence-20261226
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=c8ae6a0d250c0f33d2c44bdb8b551d3c1c71ed6d
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-six-pillar-host-runtime-20261226.txt" | cmp - <(printf '%s\n' MWD_SIX_PILLAR_HOST_RUNTIME_AUTHORIZED "$source" 61c1f6f84826cf02038d4ca2c04da1e08a43cbe0 01d6546234a5466d56b2ecf4c17450b61aadb3ff 51987449421 51989178343 25)
+          test "$(git rev-parse "$source:scripts/proposals/build-mwd-six-pillar-offline-internal.draft.sh")" = b808c10bb75d52cb71a37190e81c4a17c6158d09
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-six-pillar-host-runtime.draft.sh)" = 318b7c23055f9a69c05a213848192944f9e87c6f
+          test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime-inner.draft.sh)" = 61c1f6f84826cf02038d4ca2c04da1e08a43cbe0
+          test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime.draft.py)" = 01d6546234a5466d56b2ecf4c17450b61aadb3ff
+          bash -n scripts/proposals/run-mwd-six-pillar-host-runtime.draft.sh
+          bash -n scripts/proposals/mwd-six-pillar-host-runtime-inner.draft.sh
+          python3 -I -B -c 'import ast,pathlib; ast.parse(pathlib.Path("scripts/proposals/mwd-six-pillar-host-runtime.draft.py").read_text(encoding="utf-8"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51987449421" | jq -e '
+            .head_sha == "5801f849eab8dfd892709f4ea913218eea0e47e8" and
+            .head_branch == "draft/six-pillar-offline-convergence-20261226" and
+            .path == ".github/workflows/mwd-six-pillar-offline-build-20261226.yml" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51987449421/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 160737694094 and .jobs[0].conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51989178343" | jq -e '
+            .head_sha == "76c54504639ece8b51f14d2502b1ede3faf72d35" and
+            .head_branch == "draft/tracking-telephony-diagnostic-20261225" and
+            .path == ".github/workflows/mwd-host-isolated-emulator-diagnostic-20261226.yml" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51989178343/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 160743180414 and .jobs[0].conclusion == "success"' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Rebuild statically inspect then execute 25 checks only under freshly verified host isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          git -C "$work" checkout --detach c8ae6a0d250c0f33d2c44bdb8b551d3c1c71ed6d
+          git -C "$work" remote remove origin
+          (
+            cd "$work"
+            test "$(git hash-object --no-filters scripts/proposals/build-mwd-six-pillar-offline-internal.draft.sh)" = b808c10bb75d52cb71a37190e81c4a17c6158d09
+            bash scripts/proposals/build-mwd-six-pillar-offline-internal.draft.sh MWD_SIX_PILLAR_OFFLINE_BUILD_AUTHORIZED
+          )
+          digest="$(sha256sum "$work/internal.apk" | cut -d ' ' -f 1)"
+          test "$digest" = "$(cut -d ' ' -f 1 "$work/apk.sha256")"
+          bash scripts/proposals/run-mwd-six-pillar-host-runtime.draft.sh MWD_SIX_PILLAR_HOST_RUNTIME_AUTHORIZED scripts/proposals/mwd-six-pillar-host-runtime-inner.draft.sh "$work/internal.apk" "$digest" scripts/proposals/mwd-six-pillar-host-runtime.draft.py
+          # The protected APK, signer and AVD are temporary; no artifact upload or publication.
