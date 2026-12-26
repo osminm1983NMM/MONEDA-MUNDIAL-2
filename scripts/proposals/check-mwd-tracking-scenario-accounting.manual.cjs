@@ -43,3 +43,27 @@ test('invalid lifecycle or real mode is rejected; authorization always false',()
  const v=buildSyntheticScenarioAccounting(order(['CONFIRMED','SIMULATED_PAID']));
  assert.equal(v.realMoneyEnabled,false);assert.equal(v.settlementAuthorized,false);assert.equal(v.refundAuthorized,false);assert.equal(v.providerVerified,false);
 });
+
+test('rejects noncanonical fee even when generic USD total balances',()=>{
+ const x=order(['CONFIRMED','SIMULATED_PAID']);
+ const q={...x.quote,feeMinor:'201',totalMinor:'1435'};
+ assert.throws(()=>buildSyntheticScenarioAccounting({...x,quote:q}),/fixed DEMO policy/);
+});
+test('rejects noncanonical HNL amount even if lifecycle accepts fixture',()=>{
+ const x=order(['CONFIRMED','SIMULATED_PAID']);
+ const q={...x.quote,destinationMinor:'30851'};
+ assert.throws(()=>buildSyntheticScenarioAccounting({...x,quote:q}),/fixed DEMO policy/);
+});
+test('rejects principal outside fixed tracking amount bounds',()=>{
+ const x=order([]);
+ for(const principal of [99n,100001n]){
+  const q={...x.quote,principalMinor:String(principal),feeMinor:'200',
+   totalMinor:String(principal+200n),destinationMinor:String(principal*25n)};
+  assert.throws(()=>buildSyntheticScenarioAccounting({...x,quote:q}),/invalid DEMO quote input/);
+ }
+});
+test('rejects quote expiry different from canonical tracking fixture',()=>{
+ const x=order([]);
+ const q={...x.quote,expiresAtMs:x.quote.expiresAtMs+1};
+ assert.throws(()=>buildSyntheticScenarioAccounting({...x,quote:q}),/fixed DEMO policy/);
+});
