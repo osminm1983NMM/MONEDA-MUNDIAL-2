@@ -12,7 +12,7 @@ test "$(git -C "$source_dir" rev-parse HEAD)" = 682951d52e6a3ccc03c4b4b4ab69b134
 test -z "$(git -C "$source_dir" remote)"
 test -z "$(git -C "$source_dir" status --porcelain --untracked-files=all)"
 test "$(git -C "$source_dir" hash-object --no-filters "$source_dir/scripts/proposals/build-mwd-tracking-internal.manual.sh")" = b08af674853fb7a30b300a80a4e2ea8ce275e20e
-test "$(git -C "$source_dir" hash-object --no-filters "$harness")" = 75ba06d17bc54f5199e5acfbad05d265f20ef63a
+test "$(git -C "$source_dir" hash-object --no-filters "$harness")" = 5841e9ce014b7eff169c6ee1b12fd335009fc550
 
 work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-software.XXXXXXXX")"
 pid=""
