@@ -10,10 +10,10 @@ export default function OfflineTrackingApp(){
   <SafeAreaView style={s.root}>
    <StatusBar barStyle="light-content" backgroundColor="#07111f"/>
    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-    <Text accessibilityRole="header" style={s.title}>MONEDA MUNDIAL 2.0</Text>
-    <Text style={s.tag}>DEMO • OFFLINE</Text>
+    <Text testID="mwd_title" accessibilityRole="header" style={s.title}>MONEDA MUNDIAL 2.0</Text>
+    <Text testID="mwd_offline_banner" style={s.tag}>DEMO • OFFLINE</Text>
     <OfflineRemittanceTracking/>
-    <Text style={s.notice}>Pendiente de validación Android / Android validation pending.</Text>
+    <Text testID="mwd_validation_notice" style={s.notice}>Pendiente de validación Android / Android validation pending.</Text>
    </ScrollView>
   </SafeAreaView>
  </SafeAreaProvider>;
