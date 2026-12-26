@@ -14,6 +14,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import PartnerRegistryScreen from './PartnerRegistryScreen';
+import RemittanceFlowScreen from './remittances/RemittanceFlowScreen';
 
 // CLAVE PUBLICABLE de Supabase. Nunca coloques claves secret/service_role en App.js.
 const SUPABASE_URL = 'https://egrsdrlpavrtbgxoyxvg.supabase.co';
@@ -436,6 +437,7 @@ export default function App() {
               <Btn title="Registrar aportación ficticia" onPress={() => navigate('Aportar')} disabled={!wallet} />
               <Btn title="Mis movimientos" secondary onPress={() => navigate('Historial')} />
               <Btn title="Remesas y retiros ficticios" secondary onPress={() => navigate("Retiros")} />
+              <Btn title="Simular remesa USD–HNL" secondary onPress={() => navigate('RemesaPreview')} disabled={busy} />
               <Btn title="Mis retiros ficticios" secondary onPress={() => navigate("MisRetiros")} />
               <Btn title="Coin / Digital (simulador)" secondary onPress={() => navigate('Convertir')} />
               <Btn title="Mi cuenta / recibir" secondary onPress={() => navigate('Cuenta')} />
@@ -445,6 +447,7 @@ export default function App() {
               <Btn title="Cerrar sesión" secondary onPress={logout} />
             </>}
 
+            {screen === 'RemesaPreview' && <View style={{backgroundColor:'#ffffff',padding:16,borderRadius:12}}><RemittanceFlowScreen illustrativeRate={{numerator:26,denominator:1}} createRequestId={uniqueRequestId} /></View>}
             {screen === 'MisRetiros' && <View style={styles.card}>
               <Text style={styles.heading}>Mis retiros ficticios</Text>
               <Text style={styles.muted}>Solo aparecen las órdenes de tu cuenta. No se entrega dinero real.</Text>
