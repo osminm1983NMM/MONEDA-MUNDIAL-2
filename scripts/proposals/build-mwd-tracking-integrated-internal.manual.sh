@@ -10,7 +10,7 @@ work="$(pwd -P)"
 [[ "$(id -u)" != 0 && -z "$(git remote)" && -z "$(git status --porcelain --untracked-files=all)" ]] || exit 2
 [[ "$(node --version)" == v22.24.0 ]] || exit 2
 src=scripts/proposals
-test "$(git hash-object --no-filters "$src/mwd-tracking-integrated-source-gate.manual.cjs")" = 4dd68cd285a7a58fc6e1b4d26fae154e2178eaa4
+test "$(git hash-object --no-filters "$src/mwd-tracking-integrated-source-gate.manual.cjs")" = 9db5e203b23e77b833eb6be429cb986a5bd4970e
 node "$src/mwd-tracking-integrated-source-gate.manual.cjs" MWD_TRACKING_INTEGRATED_SOURCE_GATE_AUTHORIZED
 test "$(git hash-object --no-filters "$src/adapt-expo54-tar8.manual.cjs")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
 test "$(git hash-object --no-filters "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs")" = d08a14fa099018bd373add3140d584e08241de8b
