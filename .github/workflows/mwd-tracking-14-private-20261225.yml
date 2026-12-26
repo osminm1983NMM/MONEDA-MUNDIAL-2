@@ -1,0 +1,78 @@
+name: MWD tracking 14 isolated regressions (separate authorization)
+# Never starts on ordinary pushes. The owner must separately authorize
+# disposable hosted-runner private namespace provisioning and these 14 cases.
+on:
+  push:
+    branches: [dev/remittance-demo-tracking-20261225]
+    paths: ['docs/authorizations/mwd-tracking-14-private-20261225.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-tracking-14-private-20261225
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 682f45fdd0111a497cb53de00c5c8b6b5e1dad4a
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify explicit authorization and frozen source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/dev/remittance-demo-tracking-20261225
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 682f45fdd0111a497cb53de00c5c8b6b5e1dad4a
+          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-14-private-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_14_PRIVATE_ISOLATION_AUTHORIZED 682f45fdd0111a497cb53de00c5c8b6b5e1dad4a)
+          while read -r digest file; do
+            test -f "$file" && test ! -L "$file"
+            test "$(git hash-object --no-filters "$file")" = "$digest"
+          done <<'PINS'
+          a1098a84a877b7dbb017244b0b896f0a268284b7 scripts/proposals/diagnose-mwd-isolation-views.manual.py
+          0843a1961f838d073779ab42a517313c8b6df9b5 scripts/proposals/mwd-verify-private-sysfs.manual.py
+          bc2c75c3e7662f8843a3b7505fccbbeb93ba0d16 scripts/proposals/run-mwd-tracking-14-private.manual.sh
+          5b394523d3dd961b296ac35604290c8430199991 scripts/proposals/mwd-tracking-offline-source-gate.manual.cjs
+          54302ede6ec36316281136679d9e06bd76b7f6a0 scripts/proposals/check-mwd-tracking-decimal-receipts-assets.manual.cjs
+          PINS
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.14.0'
+          check-latest: false
+      - name: Provision private namespaces and run only if all isolation gates pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          test "$(node --version)" = v22.14.0
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-14.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          parent_net="$(readlink /proc/self/ns/net)"
+          parent_mnt="$(readlink /proc/self/ns/mnt)"
+          node="$(realpath "$(command -v node)")"
+          # Never modify a shared or outer mount. Stop if private namespaces or
+          # the hardened fresh sysfs mount are not available on this runner.
+          # No group changes, SDK setup, npm install, deployment or device access.
+          timeout 240s sudo -n /usr/bin/unshare --net --mount --propagation private -- \
+            /usr/bin/bash --noprofile --norc -c '
+              set -euo pipefail
+              [[ $# == 7 && "$1" != 0 ]]
+              [[ "$(readlink /proc/self/ns/net)" != "$3" ]]
+              [[ "$(readlink /proc/self/ns/mnt)" != "$4" ]]
+              [[ "$(findmnt -n -o PROPAGATION --target /)" == private ]]
+              /usr/bin/mount -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys
+              cd "$5"
+              exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
+                --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+                /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/bin HOME="$6" LC_ALL=C.UTF-8 \
+                /usr/bin/bash --noprofile --norc scripts/proposals/run-mwd-tracking-14-private.manual.sh \
+                  MWD_TRACKING_14_PRIVATE_AUTHORIZED "$3" "$4" "$7"
+            ' mwd-private "$(id -u)" "$(id -g)" "$parent_net" "$parent_mnt" "$GITHUB_WORKSPACE" "$work" "$node"
+          test -z "$(git status --porcelain --untracked-files=all)"
