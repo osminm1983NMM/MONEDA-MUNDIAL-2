@@ -1,0 +1,2 @@
+# Isolated remittance flow
+RemittanceFlowScreen joins beneficiary input, illustrative quote entry and transfer review. No submission endpoint exists. Request ID factory is injected and must provide a secure UUID v4. Review pending: validate recipient before transition, preserve form state when returning, invalidate stale rates, verify navigation and accessibility. The screen is not mounted in App.js. No tests executed.
