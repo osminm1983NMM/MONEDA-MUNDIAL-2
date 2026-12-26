@@ -1,9 +1,33 @@
 import React, {useState} from 'react';
-import {View, Text, Button, TextInput} from 'react-native';
+import {View, Text, Pressable, TextInput, StyleSheet} from 'react-native';
 import OfflineDigitalAssetsPreview from './OfflineDigitalAssetsPreview';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const {parseDemoAmount,formatDemoMinor,buildTrackingQuote}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
 const {saveSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
+// Presentation-only control. Stable identifiers are independent of language and
+// labels. The native disabled state and accessibility state remain synchronized.
+function DemoAction({id,title,onPress,disabled=false,selected,accessibilityLabel,accessibilityHint}){
+ return <Pressable
+  testID={id}
+  accessible={true}
+  accessibilityRole="button"
+  accessibilityLabel={accessibilityLabel||title}
+  accessibilityHint={accessibilityHint}
+  accessibilityState={typeof selected==='boolean'?{disabled,selected}:{disabled}}
+  disabled={disabled}
+  onPress={onPress}
+  style={({pressed})=>[controls.action,selected&&controls.selected,disabled&&controls.disabled,pressed&&!disabled&&controls.pressed]}>
+   <Text style={[controls.actionText,disabled&&controls.disabledText]}>{title}</Text>
+ </Pressable>;
+}
+const controls=StyleSheet.create({
+ action:{minHeight:48,paddingVertical:12,paddingHorizontal:14,borderWidth:1,borderColor:'#5384b4',borderRadius:8,backgroundColor:'#235991',justifyContent:'center',alignItems:'center'},
+ selected:{borderWidth:2,borderColor:'#b0d8ff'},
+ disabled:{backgroundColor:'#38485d',borderColor:'#8293a9'},
+ pressed:{backgroundColor:'#19426d'},
+ actionText:{color:'#fff',fontWeight:'700',textAlign:'center',fontSize:15},
+ disabledText:{color:'#e2e8f0'}
+});
 const orderId='demo-order000000000000';
 const createdAtMs=1000;
 const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','Confirmation'],SIMULATED_PAID:['Entrega simulada','Simulated delivery'],SIMULATED_REFUNDED:['Reembolso simulado','Simulated refund'],CANCELLED:['Cancelación','Cancellation'],EXPIRED:['Vencimiento','Expiry']};
@@ -42,7 +66,7 @@ export default function OfflineRemittanceTracking(){
    mode:'SYNTHETIC',eventId:'demo-event00000000000'+revision+'x'+i,orderId:activeOrderId,to,atMs:to==='EXPIRED'?fixture.quote.expiresAtMs:2000+i
   }))},locale);
  } catch {
-  return <Text style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
+  return <Text testID="mwd_remit_unavailable" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
  }
  const money=formatDemoMinor;
  const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
@@ -56,41 +80,41 @@ export default function OfflineRemittanceTracking(){
   REMOVED:['Comprobante local eliminado.','Local receipt removed.']
  };
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
-  <Text style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
+  <Text testID="mwd_remit_banner" accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
   <Text style={{color:'#fff'}}>{es?'Cotización ficticia: 25 HNL por USD; comisión fija USD 2':'Fictional quote: 25 HNL per USD; fixed USD 2 fee'}</Text>
   <Text style={{color:'#fff'}}>{es?'Monto personalizado (USD 1.00–1000.00; punto o coma decimal)':'Custom amount (USD 1.00–1000.00; decimal point or comma)'}</Text>
-  <TextInput accessibilityLabel={es?'Monto en dólares':'Amount in dollars'} keyboardType="decimal-pad" maxLength={12} value={draft} onChangeText={setDraft} style={{backgroundColor:'#fff',color:'#111',padding:10,borderRadius:6}}/>
-  {!validDraft&&<Text style={{color:'#ffb4a9'}}>{es?'Introduce un monto válido':'Enter a valid amount'}</Text>}
-  <Button title={es?'Calcular cotización DEMO':'Calculate DEMO quote'} disabled={!validDraft||!quoteInputPending} onPress={()=>changeAmount(draft)}/>
+  <TextInput testID="mwd_remit_amount" accessibilityLabel={es?'Monto en dólares':'Amount in dollars'} accessibilityHint={es?'Monto ficticio de uno a mil dólares; no mueve dinero.':'Fictional amount from one to one thousand dollars; no money is moved.'} keyboardType="decimal-pad" maxLength={12} value={draft} onChangeText={setDraft} style={{backgroundColor:'#fff',color:'#111',minHeight:48,padding:10,borderRadius:6}}/>
+  {!validDraft&&<Text testID="mwd_remit_amount_error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffb4a9'}}>{es?'Introduce un monto válido':'Enter a valid amount'}</Text>}
+  <DemoAction id="mwd_remit_calculate" title={es?'Calcular cotización DEMO':'Calculate DEMO quote'} disabled={!validDraft||!quoteInputPending} onPress={()=>changeAmount(draft)}/>
   {quoteInputPending&&<View style={{gap:6}}>
-   <Text accessibilityRole="alert" style={{color:'#ffdc91'}}>{es?'Monto sin aplicar. Se muestra la última cotización; recalcula o restaura el monto antes de continuar.':'Unapplied amount. The previous quote is shown; recalculate or restore the amount before continuing.'}</Text>
-   <Button title={es?'Restaurar monto cotizado':'Restore quoted amount'} onPress={()=>setDraft(amount)}/>
+   <Text testID="mwd_remit_pending_amount" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{es?'Monto sin aplicar. Se muestra la última cotización; recalcula o restaura el monto antes de continuar.':'Unapplied amount. The previous quote is shown; recalculate or restore the amount before continuing.'}</Text>
+   <DemoAction id="mwd_remit_restore_amount" title={es?'Restaurar monto cotizado':'Restore quoted amount'} onPress={()=>setDraft(amount)}/>
   </View>}
-  {['25','50','100','200','500'].map(value=><Button key={value} title={'USD '+value+(parseDemoAmount(value)===appliedMinor?' ✓':'')} disabled={!quoteInputPending&&parseDemoAmount(value)===appliedMinor} onPress={()=>changeAmount(value)}/>)}
-  <Text style={{color:'#fff'}}>USD → HNL | {data.statusLabel}</Text>
-  <Text style={{color:'#fff'}}>{es?'Envío':'Send'}: USD {money(data.principalMinor)}</Text>
-  <Text style={{color:'#fff'}}>{es?'Comisión':'Fee'}: USD {money(data.feeMinor)}</Text>
-  <Text style={{color:'#fff'}}>{es?'Total':'Total'}: USD {money(data.totalMinor)}</Text>
-  <Text style={{color:'#fff'}}>{es?'Importe HNL cotizado (ficticio)':'Quoted HNL amount (fictional)'}: HNL {money(data.destinationMinor)}</Text>
-  <Text style={{color:'#fff'}}>{es?'Escenario de demostración':'Demo scenario'}: {scenario==='delivery'?(es?'Entrega y reembolso':'Delivery and refund'):scenario==='cancel'?(es?'Cancelación':'Cancellation'):(es?'Vencimiento':'Expiry')}</Text>
-  <Button title={es?'Entrega y reembolso':'Delivery and refund'} disabled={quoteInputPending} onPress={()=>choose('delivery')}/>
-  <Button title={es?'Cancelación':'Cancellation'} disabled={quoteInputPending} onPress={()=>choose('cancel')}/>
-  <Button title={es?'Vencimiento':'Expiry'} disabled={quoteInputPending} onPress={()=>choose('expiry')}/>
-  <Button title={es?'Siguiente estado simulado':'Next simulated status'} disabled={quoteInputPending||step>=states.length} onPress={()=>{if(!quoteInputPending)setStep(s=>Math.min(s+1,states.length));}}/>
-  <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Historial de la remesa DEMO':'DEMO remittance history'}</Text>
-  {['QUOTED',...states.slice(0,step)].map((status,index)=><Text key={status} style={{color:'#fff'}}> {index+1}. {statusLabels[status][es?0:1]} {status===data.status?'•':''}</Text>)}
-  <Text style={{color:'#fff'}}>{es?'Referencia ficticia':'Fictional reference'}: {data.orderId}</Text>
-  <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
-  <Button title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={quoteInputPending||data.status==='QUOTED'} onPress={saveReceipt}/>
-  <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
-  <Text style={{color:'#fff'}}>{es?'Comprobantes guardados':'Saved receipts'}: {receipts.length}/{MAX_RECEIPTS}</Text>
-  {receiptMessages[receiptSession.outcome]&&<Text accessibilityRole="alert" style={{color:'#ffdc91'}}>{receiptMessages[receiptSession.outcome][es?0:1]}</Text>}
-  <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><Button key={status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]+' ('+(receiptCounts[status]||0)+')'} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
-  {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
-  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text><Button title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
-  <Button title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
-  <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>{setDraft(amount);reset();}}/>
+  {['25','50','100','200','500'].map(value=><DemoAction key={value} id={'mwd_remit_preset_'+value} title={'USD '+value+(parseDemoAmount(value)===appliedMinor?' ✓':'')} selected={parseDemoAmount(value)===appliedMinor} disabled={!quoteInputPending&&parseDemoAmount(value)===appliedMinor} onPress={()=>changeAmount(value)}/>)}
+  <Text testID="mwd_remit_status" accessibilityLiveRegion="polite" style={{color:'#fff'}}>USD → HNL | {data.statusLabel}</Text>
+  <Text testID="mwd_remit_principal" style={{color:'#fff'}}>{es?'Envío':'Send'}: USD {money(data.principalMinor)}</Text>
+  <Text testID="mwd_remit_fee" style={{color:'#fff'}}>{es?'Comisión':'Fee'}: USD {money(data.feeMinor)}</Text>
+  <Text testID="mwd_remit_total" style={{color:'#fff'}}>{es?'Total':'Total'}: USD {money(data.totalMinor)}</Text>
+  <Text testID="mwd_remit_destination" style={{color:'#fff'}}>{es?'Importe HNL cotizado (ficticio)':'Quoted HNL amount (fictional)'}: HNL {money(data.destinationMinor)}</Text>
+  <Text testID="mwd_remit_scenario" style={{color:'#fff'}}>{es?'Escenario de demostración':'Demo scenario'}: {scenario==='delivery'?(es?'Entrega y reembolso':'Delivery and refund'):scenario==='cancel'?(es?'Cancelación':'Cancellation'):(es?'Vencimiento':'Expiry')}</Text>
+  <DemoAction id="mwd_remit_scenario_delivery" selected={scenario==='delivery'} title={es?'Entrega y reembolso':'Delivery and refund'} disabled={quoteInputPending} onPress={()=>choose('delivery')}/>
+  <DemoAction id="mwd_remit_scenario_cancel" selected={scenario==='cancel'} title={es?'Cancelación':'Cancellation'} disabled={quoteInputPending} onPress={()=>choose('cancel')}/>
+  <DemoAction id="mwd_remit_scenario_expiry" selected={scenario==='expiry'} title={es?'Vencimiento':'Expiry'} disabled={quoteInputPending} onPress={()=>choose('expiry')}/>
+  <DemoAction id="mwd_remit_advance" title={es?'Siguiente estado simulado':'Next simulated status'} disabled={quoteInputPending||step>=states.length} onPress={()=>{if(!quoteInputPending)setStep(s=>Math.min(s+1,states.length));}}/>
+  <Text testID="mwd_remit_history" accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Historial de la remesa DEMO':'DEMO remittance history'}</Text>
+  {['QUOTED',...states.slice(0,step)].map((status,index)=><Text key={status} testID={'mwd_remit_history_'+status} accessibilityState={{selected:status===data.status}} style={{color:'#fff'}}> {index+1}. {statusLabels[status][es?0:1]} {status===data.status?'•':''}</Text>)}
+  <Text testID="mwd_remit_reference" style={{color:'#fff'}}>{es?'Referencia ficticia':'Fictional reference'}: {data.orderId}</Text>
+  <Text testID="mwd_remit_event_count" style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
+  <DemoAction id="mwd_remit_receipt_save" title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={quoteInputPending||data.status==='QUOTED'} onPress={saveReceipt}/>
+  <Text testID="mwd_remit_receipts" accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
+  <Text testID="mwd_remit_receipt_count" accessibilityLiveRegion="polite" style={{color:'#fff'}}>{es?'Comprobantes guardados':'Saved receipts'}: {receipts.length}/{MAX_RECEIPTS}</Text>
+  {receiptMessages[receiptSession.outcome]&&<Text testID="mwd_remit_receipt_message" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{receiptMessages[receiptSession.outcome][es?0:1]}</Text>}
+  <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><DemoAction key={status} id={'mwd_remit_filter_'+status} selected={receiptFilter===status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]+' ('+(receiptCounts[status]||0)+')'} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
+  {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text testID="mwd_remit_receipts_empty" style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
+  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} testID={'mwd_remit_receipt_'+item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text><DemoAction id={'mwd_remit_remove_'+item.orderId} accessibilityLabel={(es?'Eliminar comprobante local ':'Remove local receipt ')+item.orderId} title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
+  <DemoAction id="mwd_remit_receipt_clear" title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
+  <DemoAction id="mwd_remit_reset" title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>{setDraft(amount);reset();}}/>
   <OfflineDigitalAssetsPreview locale={locale}/>
-  <Button title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
+  <DemoAction id="mwd_remit_language" title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
  </View>;
 }
