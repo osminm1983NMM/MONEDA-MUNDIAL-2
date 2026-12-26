@@ -1,0 +1,92 @@
+name: MWD tracking 14 isolated regressions (private device corrective retry)
+# Corrective continuation of explicit owner authorization for the same 14 cases.
+# Run 51873293922 stopped before tests; the new private device mount strengthens isolation.
+on:
+  push:
+    branches: [dev/remittance-demo-tracking-20261225]
+    paths: ['docs/authorizations/mwd-tracking-14-private-dev-retry-20261225.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-tracking-14-private-20261225
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 931a14a7863ffb66bafac583a8a937053a6f0ed2
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify explicit authorization and frozen source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/dev/remittance-demo-tracking-20261225
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 931a14a7863ffb66bafac583a8a937053a6f0ed2
+          git show "$GITHUB_SHA:docs/authorizations/mwd-tracking-14-private-dev-retry-20261225.txt" | cmp - <(printf '%s\n' MWD_TRACKING_14_PRIVATE_DEV_CORRECTIVE_AUTHORIZED 931a14a7863ffb66bafac583a8a937053a6f0ed2)
+          while read -r digest file; do
+            test -f "$file" && test ! -L "$file"
+            test "$(git hash-object --no-filters "$file")" = "$digest"
+          done <<'PINS'
+          a1098a84a877b7dbb017244b0b896f0a268284b7 scripts/proposals/diagnose-mwd-isolation-views.manual.py
+          6477f994bd8007ae8230d94ce570bbc96cb1afd2 scripts/proposals/mwd-verify-private-sysfs.manual.py
+          bc2c75c3e7662f8843a3b7505fccbbeb93ba0d16 scripts/proposals/run-mwd-tracking-14-private.manual.sh
+          5b394523d3dd961b296ac35604290c8430199991 scripts/proposals/mwd-tracking-offline-source-gate.manual.cjs
+          54302ede6ec36316281136679d9e06bd76b7f6a0 scripts/proposals/check-mwd-tracking-decimal-receipts-assets.manual.cjs
+          PINS
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.14.0'
+          check-latest: false
+      - name: Provision private namespaces and run only if all isolation gates pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          test "$(node --version)" = v22.14.0
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-14.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          parent_net="$(readlink /proc/self/ns/net)"
+          parent_mnt="$(readlink /proc/self/ns/mnt)"
+          node="$(realpath "$(command -v node)")"
+          # Never modify a shared or outer mount. Stop if private namespaces or
+          # the hardened fresh sysfs mount are not available on this runner.
+          # No group changes, SDK setup, npm install, deployment or device access.
+          timeout 240s sudo -n /usr/bin/unshare --net --mount --propagation private -- \
+            /usr/bin/bash --noprofile --norc -c '
+              set -euo pipefail
+              [[ $# == 7 && "$1" != 0 ]]
+              [[ "$(readlink /proc/self/ns/net)" != "$3" ]]
+              [[ "$(readlink /proc/self/ns/mnt)" != "$4" ]]
+              [[ "$(findmnt -n -o PROPAGATION --target /)" == private ]]
+              /usr/bin/mount -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys
+              [[ "$(findmnt -n -o PROPAGATION --target /dev)" == private ]]
+              # A fresh private device view excludes all host device paths.
+              # Only standard Linux pseudo-devices are created on this tmpfs.
+              /usr/bin/mount -t tmpfs -o mode=0755,size=1m,nosuid,noexec,dev tmpfs /dev
+              /usr/bin/mknod -m 666 /dev/null c 1 3
+              /usr/bin/mknod -m 666 /dev/zero c 1 5
+              /usr/bin/mknod -m 666 /dev/full c 1 7
+              /usr/bin/mknod -m 666 /dev/random c 1 8
+              /usr/bin/mknod -m 666 /dev/urandom c 1 9
+              /usr/bin/ln -s /proc/self/fd /dev/fd
+              /usr/bin/ln -s /proc/self/fd/0 /dev/stdin
+              /usr/bin/ln -s /proc/self/fd/1 /dev/stdout
+              /usr/bin/ln -s /proc/self/fd/2 /dev/stderr
+              /usr/bin/mount -o remount,ro,nosuid,noexec,dev /dev
+              cd "$5"
+              exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
+                --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+                /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/bin HOME="$6" LC_ALL=C.UTF-8 \
+                /usr/bin/bash --noprofile --norc scripts/proposals/run-mwd-tracking-14-private.manual.sh \
+                  MWD_TRACKING_14_PRIVATE_AUTHORIZED "$3" "$4" "$7"
+            ' mwd-private "$(id -u)" "$(id -g)" "$parent_net" "$parent_mnt" "$GITHUB_WORKSPACE" "$work" "$node"
+          test -z "$(git status --porcelain --untracked-files=all)"
