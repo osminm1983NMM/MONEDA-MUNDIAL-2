@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {View, Text, Pressable, TextInput, StyleSheet} from 'react-native';
 import OfflineDigitalAssetsPreview from './OfflineDigitalAssetsPreview';
-import OfflineThreePillarPreviews from './OfflineThreePillarPreviews.draft';
+import OfflineThreePillarPreviews from './OfflineThreePillarPreviews.draft.jsx';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const {buildSyntheticScenarioAccounting}=require('./scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs');
 const {parseDemoAmount,formatDemoMinor,buildTrackingQuote}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
@@ -36,7 +36,7 @@ const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','C
 const scenarios={delivery:['CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED'],cancel:['CANCELLED'],cancelAfterConfirm:['CONFIRMED','CANCELLED'],expiry:['EXPIRED']};
 const scenarioLabels={delivery:['Entrega y reembolso','Delivery and refund'],cancel:['Cancelación antes de confirmar','Cancellation before confirmation'],cancelAfterConfirm:['Cancelación tras confirmar','Cancellation after confirmation'],expiry:['Vencimiento','Expiry']};
 const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs};
-// DRAFT composition only; not imported by the frozen application entry.
+// Separate six-pillar draft composition; the prior frozen candidate is unchanged.
 export default function OfflineSixPillarRemittanceTracking(){
  const [step,setStep]=useState(0);
  const [amount,setAmount]=useState('100.00');
