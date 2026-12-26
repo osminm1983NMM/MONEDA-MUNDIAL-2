@@ -95,40 +95,7 @@ grep -Eiq '(^|[[:space:]])off([[:space:][:punct:]]|$)' <<< "$help"
 printf 'no\n' | "$avdmanager" create avd --name mwd_tracking_telephony_alternate --package "$image" --force
 config="$ANDROID_AVD_HOME/mwd_tracking_telephony_alternate.avd/config.ini"
 test -f "$config"
-grep -Eq '^image\.sysdir\.1=(.*/)?system-images/android-35/google_apis/x86_64/?
-# Emulator 37.3.10.0 reports that ordinary -accel off is unsupported unless
-# its explicit TCG opt-in is set. Scope it only to the AVD process.
-ANDROID_I_WANT_MY_TCG=yes LD_LIBRARY_PATH="$emulator_libs" "$emulator" -avd mwd_tracking_telephony_alternate -port 5554 -accel off -no-metrics -no-window -no-audio \
-  -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect -memory 2048 \
-  >"$work/emulator.log" 2>&1 &
-pid=$!
-started=true
-connected=false
-deadline=$((SECONDS+300))
-while (( SECONDS < deadline )); do
-  kill -0 "$pid" 2>/dev/null || { echo 'BLOCKED: TCG emulator exited before ADB connection' >&2; exit 4; }
-  if [[ "$(timeout 5 "$adb" -s "$ANDROID_SERIAL" get-state 2>/dev/null || true)" == device ]]; then
-    connected=true
-    break
-  fi
-  sleep 3
-done
-[[ "$connected" == true ]] || { echo 'BLOCKED: TCG AVD did not connect within 5m' >&2; exit 4; }
-ready=false
-for _ in $(seq 1 90); do
-  kill -0 "$pid" 2>/dev/null || { echo 'BLOCKED: software AVD exited' >&2; exit 4; }
-  if [[ "$(timeout 10 "$adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
-    ready=true
-    break
-  fi
-  sleep 5
-done
-[[ "$ready" == true ]] || { echo 'BLOCKED: software AVD boot deadline reached; no APK rebuilt' >&2; exit 4; }
-"$adb" -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
-"$adb" -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
-echo 'ALTERNATE_TCG_AVD_BOOT_OK: official alternate image booted; no build or installation'
-timeout 5m bash "$harness" MWD_TELEPHONY_ALTERNATE_AUTHORIZED
- "$config" || { echo "BLOCKED: alternate image identity mismatch" >&2; exit 3; }
+grep -Eq '^image\.sysdir\.1=(.*/)?system-images/android-35/google_apis/x86_64/?$' "$config" || { echo "BLOCKED: alternate image identity mismatch" >&2; exit 3; }
 # Emulator 37.3.10.0 reports that ordinary -accel off is unsupported unless
 # its explicit TCG opt-in is set. Scope it only to the AVD process.
 ANDROID_I_WANT_MY_TCG=yes LD_LIBRARY_PATH="$emulator_libs" "$emulator" -avd mwd_tracking_telephony_alternate -port 5554 -accel off -no-metrics -no-window -no-audio \
