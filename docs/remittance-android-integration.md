@@ -1,0 +1,2 @@
+# Isolated Android remittance entry
+RemittanceEntryScreen collects illustrative principal and fee as decimal strings, converts to integer cents and renders RemittanceDraftScreen. The rate is injected as an illustrative rational value; no default live rate. Editing either amount invalidates the draft. Pending: navigation integration, invalid rate handling review, accessibility and Android compilation/testing with authorization. No payment endpoint is connected. Production fees and rates must originate on the server, not user inputs.
