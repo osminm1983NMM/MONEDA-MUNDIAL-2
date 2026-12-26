@@ -2,12 +2,14 @@ import React, {useState} from 'react';
 import {View, Text, Button, TextInput} from 'react-native';
 import OfflineDigitalAssetsPreview from './OfflineDigitalAssetsPreview';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
+const {buildSyntheticScenarioAccounting}=require('./scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs');
 const {parseDemoAmount,formatDemoMinor,buildTrackingQuote}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
 const {saveSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
 const orderId='demo-order000000000000';
 const createdAtMs=1000;
 const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','Confirmation'],SIMULATED_PAID:['Entrega simulada','Simulated delivery'],SIMULATED_REFUNDED:['Reembolso simulado','Simulated refund'],CANCELLED:['Cancelación','Cancellation'],EXPIRED:['Vencimiento','Expiry']};
-const scenarios={delivery:['CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED'],cancel:['CANCELLED'],expiry:['EXPIRED']};
+const scenarios={delivery:['CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED'],cancel:['CANCELLED'],cancelAfterConfirm:['CONFIRMED','CANCELLED'],expiry:['EXPIRED']};
+const scenarioLabels={delivery:['Entrega y reembolso','Delivery and refund'],cancel:['Cancelación antes de confirmar','Cancellation before confirmation'],cancelAfterConfirm:['Cancelación tras confirmar','Cancellation after confirmation'],expiry:['Vencimiento','Expiry']};
 const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs};
 export default function OfflineRemittanceTracking(){
  const [step,setStep]=useState(0);
@@ -35,12 +37,15 @@ export default function OfflineRemittanceTracking(){
  const choose=(value)=>{if(quoteInputPending)return;reset();setScenario(value);};
  const [locale,setLocale]=useState('es');
  const es=locale==='es';
- let data;
+ let data,accounting;
  try {
   const fixture={...baseFixture,quote:buildTrackingQuote(amount,createdAtMs)};
-  data=buildRemittanceTracking({...fixture,orderId:activeOrderId,events:states.slice(0,step).map((to,i)=>({
+  const order={...fixture,orderId:activeOrderId,events:states.slice(0,step).map((to,i)=>({
    mode:'SYNTHETIC',eventId:'demo-event00000000000'+revision+'x'+i,orderId:activeOrderId,to,atMs:to==='EXPIRED'?fixture.quote.expiresAtMs:2000+i
-  }))},locale);
+  }))};
+  data=buildRemittanceTracking(order,locale);
+  accounting=buildSyntheticScenarioAccounting(order);
+  if(accounting.orderId!==data.orderId||accounting.status!==data.status||accounting.realMoneyEnabled!==false)throw new Error('scenario mismatch');
  } catch {
   return <Text style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
  }
@@ -72,22 +77,34 @@ export default function OfflineRemittanceTracking(){
   <Text style={{color:'#fff'}}>{es?'Comisión':'Fee'}: USD {money(data.feeMinor)}</Text>
   <Text style={{color:'#fff'}}>{es?'Total':'Total'}: USD {money(data.totalMinor)}</Text>
   <Text style={{color:'#fff'}}>{es?'Importe HNL cotizado (ficticio)':'Quoted HNL amount (fictional)'}: HNL {money(data.destinationMinor)}</Text>
-  <Text style={{color:'#fff'}}>{es?'Escenario de demostración':'Demo scenario'}: {scenario==='delivery'?(es?'Entrega y reembolso':'Delivery and refund'):scenario==='cancel'?(es?'Cancelación':'Cancellation'):(es?'Vencimiento':'Expiry')}</Text>
+  <Text style={{color:'#fff'}}>{es?'Escenario de demostración':'Demo scenario'}: {scenarioLabels[scenario][es?0:1]}</Text>
   <Button title={es?'Entrega y reembolso':'Delivery and refund'} disabled={quoteInputPending} onPress={()=>choose('delivery')}/>
-  <Button title={es?'Cancelación':'Cancellation'} disabled={quoteInputPending} onPress={()=>choose('cancel')}/>
+  <Button title={scenarioLabels.cancel[es?0:1]} disabled={quoteInputPending} onPress={()=>choose('cancel')}/>
+  <Button title={scenarioLabels.cancelAfterConfirm[es?0:1]} disabled={quoteInputPending} onPress={()=>choose('cancelAfterConfirm')}/>
   <Button title={es?'Vencimiento':'Expiry'} disabled={quoteInputPending} onPress={()=>choose('expiry')}/>
   <Button title={es?'Siguiente estado simulado':'Next simulated status'} disabled={quoteInputPending||step>=states.length} onPress={()=>{if(!quoteInputPending)setStep(s=>Math.min(s+1,states.length));}}/>
   <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Historial de la remesa DEMO':'DEMO remittance history'}</Text>
   {['QUOTED',...states.slice(0,step)].map((status,index)=><Text key={status} style={{color:'#fff'}}> {index+1}. {statusLabels[status][es?0:1]} {status===data.status?'•':''}</Text>)}
   <Text style={{color:'#fff'}}>{es?'Referencia ficticia':'Fictional reference'}: {data.orderId}</Text>
   <Text style={{color:'#fff'}}>{es?'Eventos registrados en memoria':'Events recorded in memory'}: {data.uniqueEvents}</Text>
+  <View style={{gap:6,padding:12,borderWidth:1,borderColor:'#8293a9',borderRadius:8}}>
+   <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Conciliación aritmética del ejemplo':'Example arithmetic reconciliation'}</Text>
+   <Text style={{color:'#fff'}}>{es?'Cobro ficticio':'Fictional funding'}: USD {money(accounting.usdFundingMinor)}</Text>
+   <Text style={{color:'#fff'}}>{es?'Reembolso ficticio (política del ejemplo)':'Fictional refund (example policy)'}: USD {money(accounting.usdRefundMinor)}</Text>
+   <Text style={{color:'#fff'}}>{es?'Neto USD ficticio':'Fictional USD net'}: USD {money(accounting.usdNetMinor)}</Text>
+   <Text style={{color:'#fff'}}>{es?'Desembolso histórico bruto ficticio':'Fictional gross historical payout'}: HNL {money(accounting.hnlGrossPayoutMinor)}</Text>
+   {accounting.status==='SIMULATED_REFUNDED'&&<Text style={{color:'#ffdc91'}}>{es?'El reembolso USD del ejemplo no acredita recuperación del desembolso HNL.':'The example USD refund does not prove recovery of the HNL payout.'}</Text>}
+   {accounting.status==='CONFIRMED'&&<Text style={{color:'#ffdc91'}}>{es?'Confirmar no equivale a cobrar.':'Confirmation does not establish funding.'}</Text>}
+   {['CANCELLED','EXPIRED'].includes(accounting.status)&&<Text style={{color:'#ffdc91'}}>{es?'Este escenario no modela cobro ni desembolso; no es una liquidación.':'This scenario models no funding or payout; it is not a settlement.'}</Text>}
+   <Text style={{color:'#ffdc91'}}>{es?'Registros generados para este ejemplo. Sin proveedor, recuperación ni operaciones reales verificadas.':'Generated example records only. No verified provider, recovery, or real operations.'}</Text>
+  </View>
   <Button title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={quoteInputPending||data.status==='QUOTED'} onPress={saveReceipt}/>
   <Text accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
   <Text style={{color:'#fff'}}>{es?'Comprobantes guardados':'Saved receipts'}: {receipts.length}/{MAX_RECEIPTS}</Text>
   {receiptMessages[receiptSession.outcome]&&<Text accessibilityRole="alert" style={{color:'#ffdc91'}}>{receiptMessages[receiptSession.outcome][es?0:1]}</Text>}
   <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><Button key={status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]+' ('+(receiptCounts[status]||0)+')'} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
   {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
-  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Sin validez financiera':'No financial validity'}</Text><Button title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
+  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Solo cotización y estado de ejemplo; no acredita cobro, desembolso ni reembolso.':'Example quote and status only; no proof of funding, payout, or refund.'}</Text><Button title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
   <Button title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
   <Button title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>{setDraft(amount);reset();}}/>
   <OfflineDigitalAssetsPreview locale={locale}/>
