@@ -21,3 +21,9 @@ Supabase, balances, permissions in production, main, installed Samsung app and e
 
 - Parser: `scripts/proposals/review-six-pillar-recovery-evidence.manual.py`, exact blob `7cf3786742818bcca3f08cf84f4359f81ed82d72`. It reads the same trusted GitHub job metadata and decoded log; checks signed archive metadata, exact permission/ABI allowlist, exact ordered 25 named case markers, isolation/guest checkpoints and cleanup sequence; rejects incomplete evidence. It does not launch or install anything. Even a complete result requires independent provenance and owner review.
 - Actual read-only audit of historical run 51990992771, job 160748937721: status `BOOT_TIMEOUT_BEFORE_INSTALL_GATE`, job conclusion failure, protected build evidence true, boot marker false, 0/25 observed pass lines, runtime marker false, cleanup marker false. Exit 2 is expected for unaccepted evidence; this was an analysis of the existing log, not a new test. Temporary local scratch copies removed.
+
+## Owner-authorized recovery run started (2026-12-27)
+
+- Explicit owner approval received for a single protected rebuild/sign/inspection and same 25 isolated UI cases. Workflow registration `17edc6c0532ca1f8dbf8bb5c066aa89c4a87ae63`; authorization trigger `b31207b98f5a0e1230f6cf6363d24b3754a2795f`.
+- [Run 52122788221](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/52122788221), job `161171324105`. Latest observed status in progress; checkout, authorization/evidence gate, Node and Java setup completed successfully; protected rebuild/runtime step in progress. No runtime result or successful case count verified yet.
+- Do not create a second trigger or rerun without separate approval. After completion review the actual job conclusion and decoded logs with the read-only evidence reviewer, and stop if any gate fails. No hosted Supabase, production balance, main, phone installation, APK publication or retention authorized.
