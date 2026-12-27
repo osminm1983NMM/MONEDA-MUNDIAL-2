@@ -1,3 +1,3 @@
-// Independent six-pillar OFFLINE DEMO entry for this draft branch only.
-// Never import the connected candidate. No build or distribution without separate approval.
-export {default} from './OfflineSixPillarApp.draft.jsx';
+// FUTURE six-pillar OFFLINE DEMO entry for this independent build-preparation branch only.
+// No connected candidate import, distribution, compilation or runtime without separate owner approval.
+export {default} from './OfflineSixPillarWithReviewApp.draft.jsx';
