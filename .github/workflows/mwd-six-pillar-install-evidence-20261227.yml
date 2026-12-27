@@ -3,7 +3,7 @@ name: "Six-pillar APK install-evidence recovery: exact 25 UI checks"
 on:
   push:
     branches: [draft/six-pillar-install-evidence-20261227]
-    paths: ['docs/authorizations/mwd-six-pillar-install-evidence-20261227.txt']
+    paths: ['docs/authorizations/mwd-six-pillar-install-evidence-resume-20261227.txt']
 permissions:
   contents: read
   actions: read
@@ -88,12 +88,55 @@ jobs:
           # retained no installer output. Require that exact failed evidence.
           proof="$(mktemp "$RUNNER_TEMP/mwd-install-predecessor.XXXXXXXX")"
           trap 'rm -f -- "$proof"' EXIT
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/161200853034/logs" > "$proof"
-          grep -Fq 'TRACKING_APK_STATIC_INSPECTION_OK' "$proof"
-          grep -Fq 'PRIVATE_MOUNT_PROOF_BEFORE_ADB_OK' "$proof"
-          grep -Fq 'HOST_ISOLATED_RUNTIME_AVD_BOOT_OK' "$proof"
-          grep -Fq 'SIX_PILLAR_GUEST_RESTRICTIONS_OK: airplane=1 wifi=0' "$proof"
-          grep -Fq 'MWD_SIX_PILLAR_RUNTIME_NOT_ACCEPTED: 0/25 completed; APK installation failed' "$proof"
+          # GitHub CLI protects terminals from ANSI sequences. Write the raw
+          # response only into a private file, never echo/cat it into the job.
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/161200853034/logs" > "$proof"
+          python3 -I -B - "$proof" <<'PY'
+          import json, pathlib, re, sys
+          p=pathlib.Path(sys.argv[1])
+          if not (0 < p.stat().st_size <= 50_000_000):
+              raise SystemExit("Invalid predecessor log size")
+          result=[]
+          for line in p.read_text(encoding="utf-8",errors="replace").splitlines():
+              match=re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z (.*)",line)
+              if match and "\x1b" not in match[1]:
+                  result.append(match[1])
+          proofs=[]
+          for line in result:
+              if line.startswith("{") and "TRACKING_APK_STATIC_INSPECTION_OK" in line:
+                  item=json.loads(line)
+                  if item.get("status")=="TRACKING_APK_STATIC_INSPECTION_OK":
+                      proofs.append(item)
+          if len(proofs)!=1:
+              raise SystemExit("Missing unique actual static APK evidence")
+          item=proofs[0]
+          if not (item.get("package")=="com.monedamundial.app.reconcilelab" and
+                  item.get("archiveVerified") is True and item.get("installed") is False and
+                  item.get("runtimeVerified") is False):
+              raise SystemExit("Wrong predecessor APK evidence")
+          for expected in ("PRIVATE_MOUNT_PROOF_BEFORE_ADB_OK",
+                           "HOST_ISOLATED_RUNTIME_AVD_BOOT_OK: API35 emulator and ADB inside verified private namespaces",
+                           "MWD_SIX_PILLAR_RUNTIME_NOT_ACCEPTED: 0/25 completed; APK installation failed"):
+              if result.count(expected)!=1:
+                  raise SystemExit("Missing actual predecessor marker: "+expected)
+          if sum(bool(re.fullmatch(r"SIX_PILLAR_GUEST_RESTRICTIONS_OK: airplane=1 wifi=0 phone=(present|unavailable)",line)) for line in result)!=1:
+              raise SystemExit("Missing actual guest restriction evidence")
+          print("MWD_PREDECESSOR_INSTALL_FAILURE_EVIDENCE_OK")
+          PY
+          # Resume the same explicitly authorized installation attempt only
+          # because its earlier workflow failed before any setup/build/test.
+          git show "$GITHUB_SHA:docs/authorizations/mwd-six-pillar-install-evidence-resume-20261227.txt" | cmp - <(printf '%s\n' MWD_RESUME_UNEXECUTED_INSTALL_ATTEMPT 3bb2020d2235479e81da60cece4d1c005442f8cd 52134658900 161209301204 25)
+          git merge-base --is-ancestor 3bb2020d2235479e81da60cece4d1c005442f8cd "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52134658900" | jq -e '
+            .head_sha == "3bb2020d2235479e81da60cece4d1c005442f8cd" and
+            .head_branch == "draft/six-pillar-install-evidence-20261227" and
+            .path == ".github/workflows/mwd-six-pillar-install-evidence-20261227.yml" and
+            .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52134658900/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 161209301204 and .jobs[0].conclusion == "failure" and
+            ([.jobs[0].steps[] | select(.name == "Verify owner-approved host-isolated runtime and exact successful predecessor evidence" and .conclusion == "failure")] | length) == 1 and
+            ([.jobs[0].steps[] | select(.name == "Rebuild statically inspect then execute 25 checks only under freshly verified host isolation" and .conclusion == "skipped")] | length) == 1' >/dev/null
+          echo 'MWD_AUTHORIZED_ATTEMPT_NOT_PREVIOUSLY_EXECUTED'
           git merge-base --is-ancestor 48fc6522ff5d854c8fe1568dc2a60ce3627afe35 "$GITHUB_SHA"
           test -z "$(git status --porcelain --untracked-files=all)"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
