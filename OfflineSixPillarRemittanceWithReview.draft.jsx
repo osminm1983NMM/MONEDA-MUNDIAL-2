@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {View, Text, Pressable, TextInput, StyleSheet} from 'react-native';
 import OfflineDigitalAssetsPreview from './OfflineDigitalAssetsPreview';
-import OfflineThreePillarPreviews from './OfflineThreePillarPreviews.draft.jsx';
+import OfflineThreePillarScenarioLab from './OfflineThreePillarScenarioLab.draft.jsx';
 import OfflineRemittanceReviewPreview from './OfflineRemittanceReviewPreview.draft.jsx';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const {buildSyntheticScenarioAccounting}=require('./scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs');
@@ -158,7 +158,7 @@ export default function OfflineSixPillarRemittanceWithReview(){
   <DemoAction id="mwd_remit_receipt_clear" title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
   <DemoAction id="mwd_remit_reset" title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>{setDraft(amount);reset();}}/>
   <OfflineDigitalAssetsPreview locale={locale}/>
-  <OfflineThreePillarPreviews locale={locale}/>
+  <OfflineThreePillarScenarioLab locale={locale}/>
   <DemoAction id="mwd_remit_language" title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
  </View>;
 }
