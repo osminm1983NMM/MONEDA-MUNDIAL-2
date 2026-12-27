@@ -4,7 +4,7 @@ const states=new Set(['funding_pending','funding_failed','funded','payout_pendin
 const exact=(x,keys)=>!!x&&typeof x==='object'&&
  [Object.prototype,null].includes(Object.getPrototypeOf(x))&&
  Reflect.ownKeys(x).length===keys.length&&
- keys.every(k=>Object.hasOwn(Object.getOwnPropertyDescriptor(x,k)||{},'value'));
+ keys.every(k=>{const d=Object.getOwnPropertyDescriptor(x,k);return !!d&&d.enumerable===true&&Object.hasOwn(d,'value');});
 const idOk=x=>typeof x==='string'&&x.length===36&&
  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)&&x!=='00000000-0000-0000-0000-000000000000';
 const amount=x=>typeof x==='string'&&x.length>=1&&x.length<=19&&
