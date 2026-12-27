@@ -1,0 +1,11 @@
+# Next isolated mount verification — 2026-12-27
+
+[Authorized recovery run 52122788221](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/52122788221), job 161171324105, concluded failure after a successful protected APK rebuild and private AVD boot (467 seconds after ADB connected). No production change, installation or any of the 25 UI cases. Runtime guard stopped at `Expected private tmpfs mount missing: /run`. Actual mount type/record plurality was not logged. A path-only findmnt query may conflate hidden and visible mounts, but this is a hypothesis; an actual incorrect mount must still fail.
+
+## Proposed fail-closed correction
+- `scripts/proposals/mwd-six-pillar-host-runtime-mount-proof.draft.py` bc25407a7db4cf70f5e6f2891d00cd622aa61f00: opens each of /tmp, /run, /dev, /dev/shm without following symlinks, reads the actual kernel mount ID from fdinfo, locates that ID in mountinfo, checks exact mountpoint/root/fs type/device, required/forbidden mount flags and distinct private propagation. Emits each boolean proof, blocks on any missing evidence. Network, capability, no-new-privileges, socket and full-runtime ADB/emulator namespace gates retained. A separate mount-only mode cannot invoke ADB or install an APK. Original 25 UI case body byte-for-byte unchanged.
+- `scripts/proposals/run-mwd-six-pillar-mount-diagnostic.draft.sh` f823e5d8d72f3db32cd8150cae978a4d1da613e6: same transient unshare and mount settings as approved previous run, clean dropped-capability process, separate approval marker, no AVD, ADB, APK or UI operation.
+- `scripts/proposals/mwd-six-pillar-mount-diagnostic-20261227.draft.yml` f78388f46dc29e11d10d75af5ea4763eadcb0254: inactive workflow proposal outside .github/workflows; pins exact scripts and failed predecessor. No approval marker, no trigger.
+- Static syntax-only Bash, Python, YAML parse succeeded; original case count 25 and suite unchanged. No new diagnosis or runtime executed.
+
+Request owner authorization for one isolated mount-only check first. If that succeeds, preserve fresh mount-ID, namespace and guest restrictions before any future installation; a new protected rebuild/runtime execution would need its own explicit approval. If mount proof fails, stop and report which boolean condition fails, never waive it. Main, Supabase, balances and Samsung untouched.
