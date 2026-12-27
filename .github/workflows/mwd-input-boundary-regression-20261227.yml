@@ -1,0 +1,79 @@
+# Owner expressly authorized exactly 46 isolated source checks.
+name: "MWD isolated input boundary regression: exact 46 checks"
+on:
+  push:
+    branches: [draft/six-pillar-input-hardening-20261227]
+    paths: ['docs/authorizations/mwd-input-boundary-regression-20261227.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-input-boundary-regression-20261227
+  cancel-in-progress: false
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - name: Verify pinned source-only approval and run exactly 46 offline checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/six-pillar-input-hardening-20261227
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 0f539edb468ddc7259b9f49885d61f381454f630 "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-input-boundary-regression-20261227.txt" | cmp - <(printf '%s\n' MWD_INPUT_BOUNDARY_REGRESSION_AUTHORIZED 0f539edb468ddc7259b9f49885d61f381454f630 46)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-input-boundary-regression.draft.cjs)" = b501656bedffe354d94144bc2d977093ce5f3985
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(node --version)" = v22.24.0
+          node --check scripts/proposals/mwd-input-boundary-regression.draft.cjs
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-input-regression.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          # Fresh copy of only 14 pinned modules, one harness and the exact marker.
+          for rel in pay/recipientInput.js pay/transferIntent.js nexus/request.js remittances/transferDraft.js remittances/recipientDraft.js remittances/quoteReview.js remittances/quotePreview.js scripts/proposals/mwd-interactive-pillar-examples.draft.js nexus/commitment.js nexus/allocation.js nexus/consentPreview.js intelligence/goalPlan.js intelligence/scenario.js intelligence/budget.js scripts/proposals/mwd-input-boundary-regression.draft.cjs docs/authorizations/mwd-input-boundary-regression-20261227.txt; do
+            test -f "$rel" && test ! -L "$rel"
+            mkdir -p "$work/$(dirname "$rel")"
+            cp -- "$rel" "$work/$rel"
+          done
+          mkdir "$work/home"
+          nodebin="$(realpath "$(command -v node)")"
+          parent="$(readlink /proc/self/ns/net)"
+          # Disposable namespaces; isolated execution with no network interfaces
+          # except loopback, no inherited credentials or Linux capabilities.
+          timeout 2m sudo -n /usr/bin/unshare --net --mount --propagation private -- /usr/bin/bash --noprofile --norc -c '
+            set -euo pipefail
+            [[ $# == 6 && "$1" != 0 ]]
+            [[ "$(readlink /proc/self/ns/net)" != "$3" ]]
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+              /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/bin HOME="$4/home" LC_ALL=C.UTF-8 GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted MWD_PARENT_NET="$3" \
+              /usr/bin/bash --noprofile --norc -c '"'"'
+                set -euo pipefail
+                [[ "$(readlink /proc/self/ns/net)" != "$MWD_PARENT_NET" && "$(id -u)" != 0 ]]
+                mapfile -t ifaces < <(awk -F: "NR>2 {gsub(/[[:space:]]/,\"\",\$1); print \$1}" /proc/net/dev)
+                [[ "${#ifaces[@]}" == 1 && "${ifaces[0]}" == lo ]]
+                awk "NR>1 && \$1!=\"lo\"{exit 1}" /proc/net/route
+                awk "NF && \$NF!=\"lo\"{exit 1}" /proc/net/ipv6_route
+                grep -Eq "NoNewPrivs:[[:space:]]+1$" /proc/self/status
+                for cap in CapInh CapPrm CapEff CapBnd CapAmb; do grep -Eq "^${cap}:[[:space:]]+0+$" /proc/self/status; done
+                for fd in /proc/$$/fd/*; do
+                  dest="$(readlink "$fd" || true)"
+                  [[ "$dest" != socket:* ]]
+                done
+                cd "$1"
+                echo "MWD_INPUT_REGRESSION_OFFLINE_BOUNDARY_OK"
+                exec "$2" --experimental-vm-modules scripts/proposals/mwd-input-boundary-regression.draft.cjs MWD_INPUT_BOUNDARY_REGRESSION_AUTHORIZED
+              '"'"' mwd-offline-check "$4" "$5"
+          ' mwd-private-regression "$(id -u)" "$(id -g)" "$parent" "$work" "$nodebin" "$RUNNER_TEMP"
+          # No APK, emulators, package installs, hosted databases or real funds.
