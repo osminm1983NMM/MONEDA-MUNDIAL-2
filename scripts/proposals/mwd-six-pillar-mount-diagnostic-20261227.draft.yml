@@ -1,0 +1,50 @@
+# INACTIVE DRAFT: outside .github/workflows. Separate explicit owner approval required.
+name: "Six-pillar private mount identity diagnostic only"
+on:
+  push:
+    branches: [draft/six-pillar-mount-proof-20261227]
+    paths: ['docs/authorizations/mwd-six-pillar-mount-diagnostic-20261227.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-six-pillar-mount-diagnostic-20261227
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify distinct approval and exact failed recovery evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/six-pillar-mount-proof-20261227
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-six-pillar-mount-diagnostic-20261227.txt" | cmp - <(printf '%s\n' MWD_SIX_PILLAR_MOUNT_DIAGNOSTIC_AUTHORIZED bc25407a7db4cf70f5e6f2891d00cd622aa61f00 52122788221 161171324105)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime-mount-proof.draft.py)" = bc25407a7db4cf70f5e6f2891d00cd622aa61f00
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-six-pillar-mount-diagnostic.draft.sh)" = f823e5d8d72f3db32cd8150cae978a4d1da613e6
+          bash -n scripts/proposals/run-mwd-six-pillar-mount-diagnostic.draft.sh
+          python3 -I -B -c 'import ast,pathlib; ast.parse(pathlib.Path("scripts/proposals/mwd-six-pillar-host-runtime-mount-proof.draft.py").read_text())'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52122788221" | jq -e '
+            .head_sha == "b31207b98f5a0e1230f6cf6363d24b3754a2795f" and
+            .head_branch == "draft/six-pillar-technical-recovery-20261227" and
+            .path == ".github/workflows/mwd-six-pillar-recovery-20261227.yml" and
+            .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52122788221/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 161171324105 and .jobs[0].conclusion == "failure"' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Verify four visible private mounts and host boundary only
+        shell: bash
+        run: |
+          bash scripts/proposals/run-mwd-six-pillar-mount-diagnostic.draft.sh MWD_SIX_PILLAR_MOUNT_DIAGNOSTIC_AUTHORIZED
+          # No AVD, ADB, APK, financial or user interface case.
