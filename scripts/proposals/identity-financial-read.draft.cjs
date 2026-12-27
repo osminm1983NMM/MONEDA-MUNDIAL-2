@@ -7,14 +7,16 @@ const {validOrderStatus} = require('../../financial-sandbox/order-status-contrac
 const {validSyntheticWalletBalance} = require('./identity-wallet-balance.draft.cjs');
 const {validSyntheticCoinBalance,validSyntheticConversionReceipt} = require('./identity-coin-conversion-read.draft.cjs');
 const fixture = v => typeof v === 'string' && /^fixture:[A-Za-z0-9_-]{1,80}$/.test(v);
-const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
+const uuid = v => typeof v === 'string' && v.length === 36 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 // Only one exact read kind per bridge. Coin and terminal conversion receipt
 // reads require separate synthetic grants. No broad portfolio, DEMO or writes.
 // Remittance remains the default. Not an approval for production.
 const sourceOk = v => v === 'lab';
 const fail = code => Object.freeze({ok:false,code});
-const exact = (v,keys) => v !== null && typeof v === 'object' && !Array.isArray(v) &&
-  Object.keys(v).length === keys.length && keys.every(k=>Object.hasOwn(v,k));
+const exact = (v,keys) => !!v && typeof v === 'object' &&
+  [Object.prototype,null].includes(Object.getPrototypeOf(v)) &&
+  Reflect.ownKeys(v).length === keys.length &&
+  keys.every(k=>Object.hasOwn(Object.getOwnPropertyDescriptor(v,k)||{},'value'));
 function freeze(value) {
   if (value !== null && typeof value === 'object') {
     for (const child of Object.values(value)) freeze(child);
@@ -62,9 +64,12 @@ function createSyntheticFinancialRead({authorizer,fixtureStore,maxBytes,readKind
       const raw = readFixture(Object.freeze({environment:'synthetic',source,kind,resourceId}));
       // The trusted fixture store returns bounded JSON text, never promises,
       // mutable objects, real API responses or data from a hosted database.
-      if (typeof raw !== 'string' || raw.length > maxBytes ||
-          Buffer.byteLength(raw,'utf8') > maxBytes) return fail('UNAVAILABLE');
+      if (typeof raw !== 'string' || raw.length===0 || raw.length > maxBytes ||
+          Buffer.byteLength(raw,'utf8') > maxBytes || /[^\x20-\x7e]/.test(raw)) return fail('UNAVAILABLE');
       const envelope = JSON.parse(raw);
+      // Fixture producers use JSON.stringify. Reject ambiguous duplicate
+      // keys, alternate escapes and noncanonical whitespace before reading.
+      if (JSON.stringify(envelope)!==raw) return fail('UNAVAILABLE');
       if (!exact(envelope,['environment','source','kind','resourceId','ownerRoot','resourceVersion','value']) ||
           envelope.environment !== 'synthetic' || envelope.source !== source ||
           envelope.kind !== kind || envelope.resourceId !== resourceId ||
