@@ -1,5 +1,5 @@
 # DRAFT only: stored outside .github/workflows; do not activate or create approval marker without explicit owner approval.
-name: Six-pillar recovery: same 25 UI checks under corrected isolation
+name: "Six-pillar recovery: same 25 UI checks under corrected isolation"
 on:
   push:
     branches: [draft/six-pillar-technical-recovery-20261227]
