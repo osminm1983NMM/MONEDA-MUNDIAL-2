@@ -146,15 +146,20 @@ def result(name):
 def launch():
     component=shell("cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",PACKAGE).splitlines()[-1]
     require(component.startswith(PACKAGE+"/"),"Launcher activity could not be resolved")
-    verify_private_tmpfs_mounts()
-    attempt=subprocess.run(["adb","-s",SERIAL,"shell","am","start","-W","-n",component],text=True,capture_output=True,timeout=120)
+    verify_host_network()
+    try:
+        attempt=subprocess.run(["adb","-s",SERIAL,"shell","am","start","-W","-n",component],text=True,capture_output=True,timeout=120)
+    except subprocess.TimeoutExpired as exc:
+        verify_host_network()
+        print("MWD_ACTIVITY_LAUNCH_TIMEOUT "+json.dumps({"timeout":120,"stdout":str(exc.stdout or "")[-4096:],"stderr":str(exc.stderr or "")[-4096:]}),flush=True)
+        raise RuntimeError("Activity launch timed out; see bounded evidence") from exc
     print("MWD_ACTIVITY_LAUNCH_EVIDENCE "+json.dumps({"returncode":attempt.returncode,"stdout":attempt.stdout[-4096:],"stderr":attempt.stderr[-4096:]}),flush=True)
     if attempt.returncode!=0 or "Status: ok" not in attempt.stdout:
-        verify_private_tmpfs_mounts()
+        verify_host_network()
         crash=subprocess.run(["adb","-s",SERIAL,"logcat","-b","crash","-d","-t","100"],text=True,capture_output=True,timeout=30)
         print("MWD_ACTIVITY_CRASH_EVIDENCE "+json.dumps({"returncode":crash.returncode,"stdout":crash.stdout[-8192:],"stderr":crash.stderr[-1024:]}),flush=True)
         raise RuntimeError("Activity failed to launch; see bounded launch and crash evidence")
-    verify_private_tmpfs_mounts()
+    verify_host_network()
     time.sleep(3)
     visible("MONEDA MUNDIAL 2.0")
     visible("DEMO • OFFLINE")
