@@ -16,7 +16,7 @@ const fail = code => Object.freeze({ok:false,code});
 const exact = (v,keys) => !!v && typeof v === 'object' &&
   [Object.prototype,null].includes(Object.getPrototypeOf(v)) &&
   Reflect.ownKeys(v).length === keys.length &&
-  keys.every(k=>Object.hasOwn(Object.getOwnPropertyDescriptor(v,k)||{},'value'));
+  keys.every(k=>{const d=Object.getOwnPropertyDescriptor(v,k);return !!d&&d.enumerable===true&&Object.hasOwn(d,'value');});
 function freeze(value) {
   if (value !== null && typeof value === 'object') {
     for (const child of Object.values(value)) freeze(child);
