@@ -90,6 +90,9 @@ export default function OfflineSixPillarRemittanceWithReview(){
  } catch {
   accounting=null;
  }
+ // A quote review is local to an unapplied, still-QUOTED order. A status
+ // transition must invalidate an already acknowledged local review as well.
+ const quoteReviewBlocked=quoteInputPending||data.status!=='QUOTED';
  const money=formatDemoMinor;
  const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
  const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceiptSession(old=>saveSessionReceipt(old,data));};
@@ -118,7 +121,8 @@ export default function OfflineSixPillarRemittanceWithReview(){
   <Text testID="mwd_remit_fee" style={{color:'#fff'}}>{es?'Comisión':'Fee'}: USD {money(data.feeMinor)}</Text>
   <Text testID="mwd_remit_total" style={{color:'#fff'}}>{es?'Total':'Total'}: USD {money(data.totalMinor)}</Text>
   <Text testID="mwd_remit_destination" style={{color:'#fff'}}>{es?'Importe HNL cotizado (ficticio)':'Quoted HNL amount (fictional)'}: HNL {money(data.destinationMinor)}</Text>
-  <OfflineRemittanceReviewPreview key={activeOrderId+":"+String(quoteInputPending)} locale={locale} amountMinor={appliedMinor} revision={revision} quotePending={quoteInputPending}/>
+  {data.status!=='QUOTED'&&<Text testID="mwd_review_control_order_closed" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{es?'Esta orden ya avanzó. Inicia un ejemplo nuevo para revisar otra cotización.':'This order has advanced. Start a new example to review another quote.'}</Text>}
+  <OfflineRemittanceReviewPreview key={activeOrderId+":"+String(quoteReviewBlocked)} locale={locale} amountMinor={appliedMinor} revision={revision} quotePending={quoteReviewBlocked}/>
   <Text testID="mwd_remit_scenario" style={{color:'#fff'}}>{es?'Escenario de demostración':'Demo scenario'}: {scenarioLabels[scenario][es?0:1]}</Text>
   <DemoAction id="mwd_remit_scenario_delivery" selected={scenario==='delivery'} title={es?'Entrega y reembolso':'Delivery and refund'} disabled={quoteInputPending} onPress={()=>choose('delivery')}/>
   <DemoAction id="mwd_remit_scenario_cancel" selected={scenario==='cancel'} title={scenarioLabels.cancel[es?0:1]} disabled={quoteInputPending} onPress={()=>choose('cancel')}/>
