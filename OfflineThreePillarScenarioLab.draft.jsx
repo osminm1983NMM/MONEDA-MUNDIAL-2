@@ -26,7 +26,7 @@ function Item({id,name,children}){
 function SelectExample({group,value,setValue,es}){
  return <View style={s.options}>
   {options[group].map(([id,spanish,english])=>
-    <Pressable key={id} testID={'mwd_lab_'+group+'_'+id}
+    <Pressable key={id} testID={'mwd_lab_choice_'+group+'_'+id}
       accessibilityRole="button" accessibilityLabel={es?spanish:english}
       accessibilityState={{selected:value===id}}
       onPress={()=>setValue(id)} style={[s.button,value===id&&s.selected]}>
