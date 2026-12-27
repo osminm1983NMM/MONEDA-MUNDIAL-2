@@ -47,10 +47,11 @@ check_namespace(){
   [[ "${#sysif[@]}" == 1 && "${sysif[0]}" == lo ]]
   awk 'NR>1 && $1!="lo"{exit 1}' /proc/net/route
   awk 'NF && $NF!="lo"{exit 1}' /proc/net/ipv6_route
-  # $ expands to the runner shell PID. /proc/$/fd was a literal invalid path.
+  # $$ expands to the runner shell PID. /proc/$/fd was a literal invalid path.
   local fd dest
-  [[ -d "/proc/$/fd" ]] || { echo "BLOCKED: process descriptor directory absent" >&2; exit 3; }
-  for fd in "/proc/$/fd/"*; do
+  [[ -d "/proc/$$/fd" ]] || { echo "BLOCKED: process descriptor directory absent" >&2; exit 3; }
+  [[ -L "/proc/$$/fd/0" && -L "/proc/$$/fd/1" && -L "/proc/$$/fd/2" ]] || { echo "BLOCKED: standard descriptors absent" >&2; exit 3; }
+  for fd in "/proc/$$/fd/"*; do
     [[ -L "$fd" ]] || continue
     if ! dest="$(readlink -- "$fd")"; then
       [[ ! -L "$fd" ]] || { echo "BLOCKED: unreadable process descriptor" >&2; exit 3; }
@@ -97,8 +98,9 @@ next_report=$boot_start
 while (( SECONDS < boot_deadline )); do
   kill -0 "$pid" 2>/dev/null || { echo 'BLOCKED: emulator exited before boot' >&2; exit 4; }
   # A timed-out transient ADB command is not evidence of boot.
-  boot_property="$(timeout 10s "$adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-  if [[ "$boot_property" == 1 ]]; then ready=true; break; fi
+  if boot_property="$(timeout 10s "$adb" -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" && [[ "$boot_property" == 1 ]]; then
+    ready=true; break
+  fi
   if (( SECONDS >= next_report )); then
     same_namespace "$pid"
     same_namespace "$adbpid"
