@@ -1,4 +1,4 @@
-"""DRAFT six additional UI checks for the review-enhanced FUTURE candidate only.
+"""DRAFT seven additional UI checks for the review-enhanced FUTURE candidate only.
 Import only from a separately reviewed runtime harness after explicit owner approval.
 Not part of the active 25-case frozen six-pillar run and not invoked on import.
 The caller must already have verified host isolation, static APK inspection and launch.
@@ -53,3 +53,21 @@ def run_review_ui_checks(ui):
     ui.disabled_id("mwd_review_control_consume")
     ui.tap_id("mwd_remit_language")
     ui.result("English review preserves the exact USD/HNL quote and no-authorization boundary")
+
+
+    # An acknowledged quote must not survive a simulated status transition.
+    # This is a FUTURE candidate case, not an addition to the frozen 25.
+    ui.tap_id("mwd_review_control_open")
+    ui.tap_id("mwd_review_control_ack")
+    ui.tap_id("mwd_remit_advance")
+    ui.id_text("mwd_remit_status","USD → HNL | Orden confirmada (DEMO)")
+    ui.id_text("mwd_review_control_order_closed","Esta orden ya avanzó. Inicia un ejemplo nuevo para revisar otra cotización.")
+    ui.disabled_id("mwd_review_control_open")
+    ui.disabled_id("mwd_review_control_ack")
+    ui.disabled_id("mwd_review_control_consume")
+    ui.tap_id("mwd_remit_scenario_delivery")
+    ui.id_text("mwd_remit_status","USD → HNL | Cotización")
+    ui.tap_id("mwd_review_control_open")
+    ui.id_text("mwd_review_control_quote","USD 102.00 | HNL 2500.00")
+    ui.disabled_id("mwd_review_control_consume")
+    ui.result("Order transition invalidates prior review; a fresh order requires new acknowledgment")
