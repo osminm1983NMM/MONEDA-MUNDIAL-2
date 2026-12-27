@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FUTURE candidate draft build only after separate explicit owner approval.
+# HARDENED FUTURE candidate draft build only after separate explicit owner approval.
 # Does not invoke the frozen or additional UI harnesses.
 # No artifact upload, installation, publication, hosted credentials or funds.
 set -euo pipefail
@@ -12,7 +12,7 @@ work="$(pwd -P)"
 [[ "$(id -u)" != 0 && -z "$(git remote)" && -z "$(git status --porcelain --untracked-files=all)" ]] || exit 2
 [[ "$(node --version)" == v22.24.0 ]] || exit 2
 src=scripts/proposals
-test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = 4e04e68e0029746e3565398af608897b8187080f
+test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = 592a8c02032f07fe4d45fd4b51e53a7e523d99f0
 node "$src/mwd-future-offline-source-gate.draft.cjs" MWD_FUTURE_OFFLINE_SOURCE_GATE_AUTHORIZED
 test "$(git hash-object --no-filters "$src/adapt-expo54-tar8.manual.cjs")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
 test "$(git hash-object --no-filters "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs")" = d08a14fa099018bd373add3140d584e08241de8b
