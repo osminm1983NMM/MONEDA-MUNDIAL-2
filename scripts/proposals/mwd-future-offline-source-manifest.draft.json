@@ -1,0 +1,203 @@
+{
+  "schema": "MWD_FUTURE_OFFLINE_SOURCE_PINS_V1",
+  "entry": "App.js",
+  "sourcePins": {
+    "App.js": "0b70ca964e680125041a8ebb51c708f5941f5481",
+    "OfflineDigitalAssetScenarioLab.draft.jsx": "fa829709ab7c69c138c2c2b4d37c685a79848300",
+    "OfflineRemittanceReviewPreview.draft.jsx": "c2b9a2e62c3a4d518d5fb194f631152e45a46604",
+    "OfflineSixPillarRemittanceWithReview.draft.jsx": "74c947b2e9dda27a9421720e3c8b36ebf589ea40",
+    "OfflineSixPillarWithReviewApp.draft.jsx": "063b004a29c1c0f8a8e10c4a934935ed04ec589b",
+    "OfflineThreePillarScenarioLab.draft.jsx": "484ca4aaa315564f09cd9e9514c8a670f080695e",
+    "intelligence/budget.js": "59bb65953bf2bbd49d22ce13c8c3b329ed791df3",
+    "intelligence/goalPlan.js": "9413811a9719a82e2206f7f9fa370ae2ef4cf6d8",
+    "intelligence/scenario.js": "3b6baa27cc03580ab8b86bd6043814006374b608",
+    "nexus/allocation.js": "9bfdbc9ba634f07b351932796843733e7b9a7388",
+    "nexus/commitment.js": "aabaa8f6846c0784afe79bc85747c9c19314217d",
+    "nexus/consentPreview.js": "3989e4a93f9c5f690bb28f5dc6f3ac2327a6375f",
+    "nexus/request.js": "0d42eb693e8aded5325b1a94e4e08c4179d5fb8c",
+    "pay/recipientInput.js": "22c4892d6af2815952c2033c228218243e3a8013",
+    "pay/transferIntent.js": "5c55b797531f57faf13a8f267d8f606a4c88cf48",
+    "remittances/quoteConfirmation.js": "1acafe78cb00ef4c26f3470fc410551c3e8ee45f",
+    "remittances/quotePreview.js": "042a36282bfd09ed497aca1d196e404f33927467",
+    "remittances/quoteReview.js": "9e15fb081cc34a969707b611dea83be01e4ab85b",
+    "remittances/quoteReviewSession.draft.js": "7bd20f42fa6436a825422cfe57c0f70467c4fabe",
+    "remittances/recipientDraft.js": "528cc25fe1e7332db50174ebca0423ce2128efec",
+    "remittances/transferAcknowledgment.js": "0915026339139803eca35f2bbd38a1e9934b56ae",
+    "remittances/transferDraft.js": "de22491445bb58120734c94ec0bedf526f2819cb",
+    "scripts/proposals/mwd-asset-example-projection.draft.cjs": "5dd144f8eaedb3caa29af0f173e15a554166a6cf",
+    "scripts/proposals/mwd-interactive-pillar-examples.draft.js": "8f54dac6186701058f4ff2b16964397c8a227907",
+    "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": "19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b",
+    "scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs": "1ca10b376c5d758576966552ad91a11994e164dc",
+    "scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs": "2774e7b780ab3e1d7160ce5fc8b1705ffe141b90",
+    "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs": "cf5b9490b67db9401e8518909ddcc4522c29a7b5",
+    "scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs": "0052376b7637fa3bfba5b5be75b925bf3bf69034",
+    "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs": "1ef4522d705bf2d9cdb7c7391fb5e6b8fd88ff41",
+    "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs": "7943e0b04b654aede686505315fa79aae28fbb7d",
+    "scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs": "73466ffb8b98d1a1c5de83b637e4163b479fefe3",
+    "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": "c90dc426ad49c4e4e815ebc844a562994dfd6f02",
+    "scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs": "73aacbdd5130fdc21a02febb6094d36ef7183a97",
+    "scripts/proposals/mwd-remittance-tracking-view.manual.cjs": "0337dfd1c6f17705cd0910c649fbeeed840aad92",
+    "scripts/proposals/mwd-stable-redemption-transition.manual.cjs": "882c4df4f8a51e9e6c820a2b0750eb4b6f0e8cfc",
+    "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs": "8508a99639ae7d8be46ecadf867c7839f15122a5",
+    "scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs": "fc3e2ca41b01c08bbed7a11c020ec91bc40df051",
+    "scripts/proposals/mwd-variable-allocation-transition.manual.cjs": "f799951a31e9366bd8ddca45b297fb9d129235bf"
+  },
+  "graph": {
+    "App.js": [
+      "OfflineSixPillarWithReviewApp.draft.jsx"
+    ],
+    "OfflineDigitalAssetScenarioLab.draft.jsx": [
+      "scripts/proposals/mwd-asset-example-projection.draft.cjs"
+    ],
+    "OfflineRemittanceReviewPreview.draft.jsx": [
+      "remittances/quoteReviewSession.draft.js"
+    ],
+    "OfflineSixPillarRemittanceWithReview.draft.jsx": [
+      "OfflineDigitalAssetScenarioLab.draft.jsx",
+      "OfflineRemittanceReviewPreview.draft.jsx",
+      "OfflineThreePillarScenarioLab.draft.jsx",
+      "scripts/proposals/mwd-remittance-receipt-session.manual.cjs",
+      "scripts/proposals/mwd-remittance-tracking-view.manual.cjs",
+      "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs",
+      "scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs"
+    ],
+    "OfflineSixPillarWithReviewApp.draft.jsx": [
+      "OfflineSixPillarRemittanceWithReview.draft.jsx"
+    ],
+    "OfflineThreePillarScenarioLab.draft.jsx": [
+      "scripts/proposals/mwd-interactive-pillar-examples.draft.js"
+    ],
+    "intelligence/budget.js": [],
+    "intelligence/goalPlan.js": [
+      "intelligence/budget.js",
+      "intelligence/scenario.js"
+    ],
+    "intelligence/scenario.js": [],
+    "nexus/allocation.js": [
+      "nexus/commitment.js"
+    ],
+    "nexus/commitment.js": [],
+    "nexus/consentPreview.js": [
+      "nexus/commitment.js",
+      "nexus/request.js"
+    ],
+    "nexus/request.js": [],
+    "pay/recipientInput.js": [],
+    "pay/transferIntent.js": [
+      "pay/recipientInput.js"
+    ],
+    "remittances/quoteConfirmation.js": [
+      "remittances/quotePreview.js"
+    ],
+    "remittances/quotePreview.js": [],
+    "remittances/quoteReview.js": [
+      "remittances/quotePreview.js"
+    ],
+    "remittances/quoteReviewSession.draft.js": [
+      "remittances/transferAcknowledgment.js",
+      "remittances/transferDraft.js"
+    ],
+    "remittances/recipientDraft.js": [],
+    "remittances/transferAcknowledgment.js": [
+      "remittances/quoteConfirmation.js",
+      "remittances/transferDraft.js"
+    ],
+    "remittances/transferDraft.js": [
+      "remittances/quoteReview.js",
+      "remittances/recipientDraft.js"
+    ],
+    "scripts/proposals/mwd-asset-example-projection.draft.cjs": [
+      "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs",
+      "scripts/proposals/mwd-stable-redemption-transition.manual.cjs",
+      "scripts/proposals/mwd-variable-allocation-transition.manual.cjs"
+    ],
+    "scripts/proposals/mwd-interactive-pillar-examples.draft.js": [
+      "intelligence/goalPlan.js",
+      "nexus/allocation.js",
+      "nexus/commitment.js",
+      "nexus/consentPreview.js",
+      "nexus/request.js",
+      "pay/transferIntent.js"
+    ],
+    "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": [],
+    "scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs": [
+      "scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs",
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
+      "scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs"
+    ],
+    "scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs": [
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
+      "scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs",
+      "scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs"
+    ],
+    "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs": [],
+    "scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs": [
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
+      "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs"
+    ],
+    "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs": [
+      "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs",
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs"
+    ],
+    "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs": [
+      "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs"
+    ],
+    "scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs": [
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
+      "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs"
+    ],
+    "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": [],
+    "scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs": [
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
+      "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs"
+    ],
+    "scripts/proposals/mwd-remittance-tracking-view.manual.cjs": [
+      "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs"
+    ],
+    "scripts/proposals/mwd-stable-redemption-transition.manual.cjs": [
+      "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs"
+    ],
+    "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs": [
+      "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs"
+    ],
+    "scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs": [
+      "scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs",
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
+      "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs",
+      "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs"
+    ],
+    "scripts/proposals/mwd-variable-allocation-transition.manual.cjs": [
+      "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs"
+    ]
+  },
+  "externalImports": [
+    "react",
+    "react-native",
+    "react-native-safe-area-context"
+  ],
+  "configPins": {
+    "app.json": "5072ff8a09160e3dd9005823c0bcfaf4cc352ae6",
+    "package.json": "7bc12777e85d0c6bc94c6d223715faf7d092c865",
+    "package-lock.json": "4f5077ce746b0f042e7ce88b85d9212f0b81bb9b",
+    "eas.json": "d338997611e261bc328d9055db9eb387d60721dd"
+  },
+  "toolPins": {
+    "scripts/proposals/adapt-expo54-tar8.manual.cjs": "5958c79465d0d2162c8338bddb94623abc6adb8a",
+    "scripts/proposals/verify-mwd-expo-prebuild-package-transition.manual.cjs": "d08a14fa099018bd373add3140d584e08241de8b",
+    "scripts/proposals/inspect-mwd-tracking-apk.manual.py": "27a69e566587823394db187efeb199278325fe3d"
+  },
+  "validationPins": {
+    "scripts/proposals/mwd-six-pillar-host-runtime.draft.py": "01d6546234a5466d56b2ecf4c17450b61aadb3ff",
+    "scripts/proposals/mwd-future-remittance-review-ui-checks.draft.py": "db14d305df7946ff40a79bb40428c0bae6f99c58",
+    "scripts/proposals/mwd-interactive-pillar-ui-cases.draft.py": "e803dc00332bdd93728b1aa245beb1edc88540f1",
+    "scripts/proposals/mwd-asset-scenario-ui-cases.draft.py": "a92c0aa7a05b6286b7cc9959341d8b11a435f570"
+  },
+  "runtimeCasePlan": {
+    "frozenRegression": 25,
+    "futureRemittanceReview": 7,
+    "futurePayNexusIntelligence": 10,
+    "futureDigitalAsset": 9
+  },
+  "productionReady": false,
+  "compileAuthorized": false
+}
