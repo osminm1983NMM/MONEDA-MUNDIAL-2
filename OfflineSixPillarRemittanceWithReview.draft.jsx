@@ -1,6 +1,6 @@
 import React, {useState} from 'react';
 import {View, Text, Pressable, TextInput, StyleSheet} from 'react-native';
-import OfflineDigitalAssetsPreview from './OfflineDigitalAssetsPreview';
+import OfflineDigitalAssetScenarioLab from './OfflineDigitalAssetScenarioLab.draft.jsx';
 import OfflineThreePillarScenarioLab from './OfflineThreePillarScenarioLab.draft.jsx';
 import OfflineRemittanceReviewPreview from './OfflineRemittanceReviewPreview.draft.jsx';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
@@ -157,7 +157,7 @@ export default function OfflineSixPillarRemittanceWithReview(){
   {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} testID={'mwd_remit_receipt_'+item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Solo cotización y estado de ejemplo; sin validez financiera ni prueba de cobro, desembolso o reembolso.':'Example quote and status only; no financial validity or proof of funding, payout, or refund.'}</Text><DemoAction id={'mwd_remit_remove_'+item.orderId} accessibilityLabel={(es?'Eliminar comprobante local ':'Remove local receipt ')+item.orderId} title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
   <DemoAction id="mwd_remit_receipt_clear" title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
   <DemoAction id="mwd_remit_reset" title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>{setDraft(amount);reset();}}/>
-  <OfflineDigitalAssetsPreview locale={locale}/>
+  <OfflineDigitalAssetScenarioLab locale={locale}/>
   <OfflineThreePillarScenarioLab locale={locale}/>
   <DemoAction id="mwd_remit_language" title={es?'English':'Español'} onPress={()=>setLocale(es?'en':'es')}/>
  </View>;
