@@ -66,7 +66,7 @@ def run_review_ui_checks(ui):
     ui.disabled_id("mwd_review_control_ack")
     ui.disabled_id("mwd_review_control_consume")
     ui.tap_id("mwd_remit_scenario_delivery")
-    ui.id_text("mwd_remit_status","USD → HNL | Cotización")
+    ui.id_text("mwd_remit_status","USD → HNL | Cotización preparada")
     ui.tap_id("mwd_review_control_open")
     ui.id_text("mwd_review_control_quote","USD 102.00 | HNL 2500.00")
     ui.disabled_id("mwd_review_control_consume")
