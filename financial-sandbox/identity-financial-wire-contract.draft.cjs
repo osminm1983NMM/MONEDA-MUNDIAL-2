@@ -6,8 +6,8 @@ const {validOrderStatus}=require('./order-status-contract.cjs');
 const exact=(v,keys)=>!!v&&typeof v==='object'&&
   [Object.prototype,null].includes(Object.getPrototypeOf(v))&&
   Reflect.ownKeys(v).length===keys.length&&
-  keys.every(k=>Object.hasOwn(Object.getOwnPropertyDescriptor(v,k)||{},'value'));
-const uuid=v=>typeof v==='string'&&
+  keys.every(k=>{const d=Object.getOwnPropertyDescriptor(v,k);return !!d&&d.enumerable===true&&Object.hasOwn(d,'value');});
+const uuid=v=>typeof v==='string'&&v.length===36&&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v)&&
   v!=='00000000-0000-0000-0000-000000000000';
 const units=v=>typeof v==='string'&&/^(0|[1-9][0-9]{0,24})$/.test(v);
