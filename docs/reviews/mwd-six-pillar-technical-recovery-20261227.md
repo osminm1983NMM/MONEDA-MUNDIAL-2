@@ -16,3 +16,8 @@
 Ask owner for explicit authorization for a single new protected rebuild/sign/inspection and the same original 25 Android UI cases using the corrected namespace isolation and bounded boot logic. Keep the source SHA unchanged, pin the corrected blobs, preserve no publication/retention and no physical device. Recheck actual isolation before any install; stop if boot fails or any security gate fails. In the separate future candidate, seven UI review cases are draft only and require their own approval.
 
 Supabase, balances, permissions in production, main, installed Samsung app and existing original candidate branch were not modified in this recovery checkpoint.
+
+## Read-only run-evidence reviewer added in follow-up block
+
+- Parser: `scripts/proposals/review-six-pillar-recovery-evidence.manual.py`, exact blob `7cf3786742818bcca3f08cf84f4359f81ed82d72`. It reads the same trusted GitHub job metadata and decoded log; checks signed archive metadata, exact permission/ABI allowlist, exact ordered 25 named case markers, isolation/guest checkpoints and cleanup sequence; rejects incomplete evidence. It does not launch or install anything. Even a complete result requires independent provenance and owner review.
+- Actual read-only audit of historical run 51990992771, job 160748937721: status `BOOT_TIMEOUT_BEFORE_INSTALL_GATE`, job conclusion failure, protected build evidence true, boot marker false, 0/25 observed pass lines, runtime marker false, cleanup marker false. Exit 2 is expected for unaccepted evidence; this was an analysis of the existing log, not a new test. Temporary local scratch copies removed.
