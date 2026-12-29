@@ -31,10 +31,13 @@ export function buildPayExample(example='email'){
       amountCents:null,recipientVerified:false,submitted:false,executable:false,realMoney:false});
   }
   requireDemo(intent&&intent.mode==='DEMO'&&intent.asset==='MWD'&&intent.kind===f.kind&&
-    intent.requestId===payId&&intent.amountCents===f.expected&&money(intent.amountCents));
+    intent.requestId===payId&&intent.amountCents===f.expected&&money(intent.amountCents)&&
+    intent.recipientVerified===false&&intent.submitted===false&&intent.executable===false&&
+    intent.realMoney===false&&intent.requiresServerAuthorization===true);
   // Do not project the alias or any other recipient identifier into the view.
   return Object.freeze({mode:'DEMO',example,kind:f.kind,asset:'MWD',inputAccepted:true,
-    amountCents:intent.amountCents,recipientVerified:false,submitted:false,executable:false,realMoney:false});
+    amountCents:intent.amountCents,recipientVerified:intent.recipientVerified,submitted:intent.submitted,
+    executable:intent.executable,realMoney:intent.realMoney});
 }
 
 export function buildNexusExample(example='partial'){
@@ -45,25 +48,32 @@ export function buildNexusExample(example='partial'){
   const commitments=limits.map((limitCents,index)=>buildCommitment({
     memberId:'synthetic-example-member-'+index,limitCents,currency:'USD',consent:true
   }));
+  requireDemo(commitments.every(c=>c.mode==='DEMO'&&c.status==='DRAFT'&&c.revocable===true&&
+    c.executable===false&&c.realConsent===false&&c.requiresServerAuthorization===true));
   const allocation=previewAllocation({amountCents:request.amountCents,currency:request.currency,commitments});
-  requireDemo(request.executable===false&&allocation.mode==='DEMO'&&allocation.currency==='USD'&&allocation.executable===false&&money(allocation.uncoveredCents));
+  requireDemo(request.executable===false&&request.requiresServerAuthorization===true&&
+    allocation.mode==='DEMO'&&allocation.currency==='USD'&&allocation.executable===false&&
+    allocation.fundsReserved===false&&allocation.requiresServerAuthorization===true&&money(allocation.uncoveredCents));
   let proposedCents=0;
   const seen=new Set();
   for(const proposal of allocation.proposals){
     const commitment=commitments.find(c=>c.memberId===proposal.memberId);
-    requireDemo(commitment&&!seen.has(proposal.memberId)&&money(proposal.cents)&&proposal.cents>0&&proposal.cents<=commitment.limitCents);
+    requireDemo(commitment&&!seen.has(proposal.memberId)&&proposal.mode==='DEMO'&&proposal.currency===request.currency&&
+      proposal.executable===false&&proposal.fundsReserved===false&&proposal.requiresServerAuthorization===true&&
+      money(proposal.cents)&&proposal.cents>0&&proposal.cents<=commitment.limitCents);
     seen.add(proposal.memberId);proposedCents+=proposal.cents;
     // Fixture acknowledgement only. No person consents, and no funds are reserved.
     const preview=previewConsent({request,memberId:proposal.memberId,amountCents:proposal.cents,commitment,nowMs,accepted:true});
     requireDemo(preview.mode==='DEMO'&&preview.status==='PREVIEW_ONLY'&&preview.executable===false&&
-      preview.requiresServerAuthorization===true&&preview.amountCents===proposal.cents);
+      preview.requiresServerAuthorization===true&&preview.realConsent===false&&preview.fundsReserved===false&&
+      preview.expiresAtMs===request.expiresAtMs&&preview.amountCents===proposal.cents);
   }
   requireDemo(money(proposedCents)&&proposedCents+allocation.uncoveredCents===request.amountCents);
   const expected={partial:[6500,1000],covered:[7500,0],uncovered:[0,7500]}[example];
   requireDemo(proposedCents===expected[0]&&allocation.uncoveredCents===expected[1]);
   return Object.freeze({mode:'DEMO',example,currency:'USD',requestedCents:request.amountCents,
     proposedCents,uncoveredCents:allocation.uncoveredCents,participantCount:allocation.proposals.length,
-    realConsent:false,fundsReserved:false,executable:false,realMoney:false});
+    realConsent:false,fundsReserved:allocation.fundsReserved,executable:allocation.executable,realMoney:false});
 }
 
 export function buildIntelligenceExample(example='standard'){
