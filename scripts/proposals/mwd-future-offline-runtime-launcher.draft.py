@@ -15,9 +15,9 @@ from types import ModuleType
 
 AUTH = "MWD_HARDENED_FUTURE_OFFLINE_UI_SUITE_AUTHORIZED"
 ADAPTER = ("mwd-six-pillar-host-runtime-launch-evidence.draft.py",
-           "f018ee273a900b20f4b576f02e80f2bdddf4dddc")
+           "a451556d17988f65d62460c8d3a4fa3cdbaa9e14")
 SUITE = ("mwd-future-offline-ui-suite.draft.py",
-         "28c04bfb5ec61ac253e9886690faf092000eddcf")
+         "432b58653a6ddbffc18d1e7701c4d3be3da39486")
 PROPOSALS = Path(__file__).resolve().parent
 
 
