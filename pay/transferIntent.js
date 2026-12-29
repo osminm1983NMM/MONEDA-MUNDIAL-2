@@ -10,7 +10,8 @@ export function buildTransferIntent({ kind, recipient, amount, requestId }) {
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   if (!Number.isSafeInteger(cents) || cents < 1 || cents > 100000000) return null;
   if (typeof requestId !== 'string' || requestId.length !== 36 || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) return null;
-  return Object.freeze({ mode: 'DEMO', asset: 'MWD', kind, alias, amountCents: cents, requestId });
+  return Object.freeze({ mode: 'DEMO', asset: 'MWD', kind, alias, amountCents: cents, requestId,
+    recipientVerified:false,submitted:false,executable:false,realMoney:false,requiresServerAuthorization:true });
 }
 // Server must independently validate all fields, resolve verified recipient,
 // enforce limits and bind idempotency to the authenticated sender.
