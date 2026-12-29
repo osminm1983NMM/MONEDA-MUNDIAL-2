@@ -4,7 +4,7 @@
   "sourcePins": {
     "App.js": "0b70ca964e680125041a8ebb51c708f5941f5481",
     "OfflineDigitalAssetScenarioLab.draft.jsx": "fa829709ab7c69c138c2c2b4d37c685a79848300",
-    "OfflineRemittanceReviewPreview.draft.jsx": "c2b9a2e62c3a4d518d5fb194f631152e45a46604",
+    "OfflineRemittanceReviewPreview.draft.jsx": "37bf763e0d07e93df07cf39a6d1328be5130ee4e",
     "OfflineSixPillarRemittanceWithReview.draft.jsx": "74c947b2e9dda27a9421720e3c8b36ebf589ea40",
     "OfflineSixPillarWithReviewApp.draft.jsx": "063b004a29c1c0f8a8e10c4a934935ed04ec589b",
     "OfflineThreePillarScenarioLab.draft.jsx": "484ca4aaa315564f09cd9e9514c8a670f080695e",
@@ -20,7 +20,7 @@
     "remittances/quoteConfirmation.js": "1acafe78cb00ef4c26f3470fc410551c3e8ee45f",
     "remittances/quotePreview.js": "042a36282bfd09ed497aca1d196e404f33927467",
     "remittances/quoteReview.js": "9e15fb081cc34a969707b611dea83be01e4ab85b",
-    "remittances/quoteReviewSession.draft.js": "7bd20f42fa6436a825422cfe57c0f70467c4fabe",
+    "remittances/quoteReviewSession.draft.js": "abbaee39c82ad16e5908ddd432e1e72826e3f21c",
     "remittances/recipientDraft.js": "528cc25fe1e7332db50174ebca0423ce2128efec",
     "remittances/transferAcknowledgment.js": "0915026339139803eca35f2bbd38a1e9934b56ae",
     "remittances/transferDraft.js": "ba8b0c45b84f044f8a0ee5633d7650f26c7a5f3c",
