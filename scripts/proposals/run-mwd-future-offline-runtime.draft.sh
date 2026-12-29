@@ -7,7 +7,7 @@ umask 077
 [[ $# == 6 && "$1" == MWD_HARDENED_FUTURE_OFFLINE_UI_SUITE_AUTHORIZED ]] || exit 2
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted && "$(id -u)" != 0 ]] || exit 2
 : "${RUNNER_TEMP:?}" "${ANDROID_HOME:?}" "${JAVA_HOME:?}" "${GITHUB_WORKSPACE:?}" "${GITHUB_SHA:?}" "${GITHUB_REF:?}"
-[[ "$GITHUB_REF" == refs/heads/draft/six-pillar-future-forge-remediation-20261229 ]] || exit 2
+[[ "$GITHUB_REF" == refs/heads/draft/six-pillar-future-ui-diagnosis-20261229 ]] || exit 2
 test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
 inner="$(realpath "$2")"
 apk="$(realpath "$3")"
@@ -16,14 +16,18 @@ harness="$(realpath "$5")"
 launcher="$(realpath "$6")"
 [[ "$inner" == "$(realpath "$GITHUB_WORKSPACE")"/scripts/proposals/mwd-future-offline-runtime-inner.draft.sh ]]
 [[ "$harness" == "$(realpath "$GITHUB_WORKSPACE")"/scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py ]]
-test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$inner")" = 085b7f917b43c77a05f7499bd1cbd44e617c49d1
-test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$harness")" = f018ee273a900b20f4b576f02e80f2bdddf4dddc
+test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$inner")" = 212712a4bbb4ad3ee6b5593003bd864d091fd015
+test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$harness")" = a451556d17988f65d62460c8d3a4fa3cdbaa9e14
 [[ "$launcher" == "$(realpath "$GITHUB_WORKSPACE")"/scripts/proposals/mwd-future-offline-runtime-launcher.draft.py ]]
-test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$launcher")" = 2136edee92c0510f754f745b36176c462b37a24d
-test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$GITHUB_WORKSPACE/scripts/proposals/mwd-future-offline-ui-suite.draft.py")" = 28c04bfb5ec61ac253e9886690faf092000eddcf
+test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$launcher")" = 1890fff596cc6a8c6d4c2ca47562d331362f142b
+test "$(git -C "$GITHUB_WORKSPACE" hash-object --no-filters "$GITHUB_WORKSPACE/scripts/proposals/mwd-future-offline-ui-suite.draft.py")" = 432b58653a6ddbffc18d1e7701c4d3be3da39486
 [[ "$apk" == "$(realpath "$RUNNER_TEMP")"/mwd-tracking-build.*/internal.apk && -s "$apk" && ! -L "$3" ]] || exit 2
 [[ "$digest" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$apk" | cut -d ' ' -f 1)" == "$digest" ]] || exit 2
-git -C "$GITHUB_WORKSPACE" show "$GITHUB_SHA:docs/authorizations/mwd-future-forge-runtime-20261229.txt" | cmp - <(printf '%s\n' MWD_HARDENED_FUTURE_OFFLINE_UI_SUITE_AUTHORIZED bacaa60fa5887665058a7cabcb15c8b87ee9e7b9 085b7f917b43c77a05f7499bd1cbd44e617c49d1 f018ee273a900b20f4b576f02e80f2bdddf4dddc 2136edee92c0510f754f745b36176c462b37a24d 28c04bfb5ec61ac253e9886690faf092000eddcf 52130885559 161197224872 52134085720 161207522291 52528162824 162514445480 51)
+mapfile -t approval < <(git -C "$GITHUB_WORKSPACE" show "$GITHUB_SHA:docs/authorizations/mwd-future-forge-runtime-20261229.txt")
+[[ "${#approval[@]}" == 14 ]]
+original_run="${approval[10]}"; original_job="${approval[11]}"; original_sha="${approval[12]}"
+[[ "$original_run" =~ ^[1-9][0-9]{0,19}$ && "$original_job" =~ ^[1-9][0-9]{0,19}$ && "$original_sha" =~ ^[0-9a-f]{40}$ ]]
+git -C "$GITHUB_WORKSPACE" show "$GITHUB_SHA:docs/authorizations/mwd-future-forge-runtime-20261229.txt" | cmp - <(printf '%s\n' MWD_HARDENED_FUTURE_OFFLINE_UI_SUITE_AUTHORIZED bacaa60fa5887665058a7cabcb15c8b87ee9e7b9 212712a4bbb4ad3ee6b5593003bd864d091fd015 a451556d17988f65d62460c8d3a4fa3cdbaa9e14 1890fff596cc6a8c6d4c2ca47562d331362f142b 432b58653a6ddbffc18d1e7701c4d3be3da39486 52130885559 161197224872 52134085720 161207522291 "$original_run" "$original_job" "$original_sha" 51)
 work="$(mktemp -d "$RUNNER_TEMP/mwd-host-avd.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
