@@ -177,8 +177,8 @@
   ],
   "configPins": {
     "app.json": "5072ff8a09160e3dd9005823c0bcfaf4cc352ae6",
-    "package.json": "7bc12777e85d0c6bc94c6d223715faf7d092c865",
-    "package-lock.json": "4f5077ce746b0f042e7ce88b85d9212f0b81bb9b",
+    "package.json": "ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0",
+    "package-lock.json": "3f010d061b30c82d2220dbafa8a292d4965e6350",
     "eas.json": "d338997611e261bc328d9055db9eb387d60721dd"
   },
   "toolPins": {
