@@ -19,7 +19,7 @@ def snapshot():
     for line in _read(Path("/proc/self/cgroup")).splitlines():
         if not line.startswith("0::/"):
             continue
-        group = (root / line[4:]).resolve()
+        group = (root / line[4:].lstrip("/")).resolve()
         if not group.is_relative_to(root):
             break
         for name in ("memory.current", "memory.max"):
