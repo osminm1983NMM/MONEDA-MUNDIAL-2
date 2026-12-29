@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DRAFT install-evidence recovery: unchanged 25 UI cases, exact installed APK identity.
+"""DRAFT foreground UI diagnosis: unchanged 25 UI cases, exact installed APK identity.
 Not invoked by the app or an automated workflow. Requires separate owner approval.
 """
 import hashlib
@@ -34,7 +34,7 @@ def adb(*args, timeout=45, check=True):
 def shell(*args, **kwargs):
     return adb("shell", *args, **kwargs)[0]
 
-def dump(attempts=3,deadline=None):
+def dump(attempts=3,deadline=None,evidence=None):
     def budget(seconds):
         if deadline is None:
             return seconds
@@ -42,14 +42,36 @@ def dump(attempts=3,deadline=None):
         require(remaining>0,"UI proof deadline exceeded")
         return min(seconds,remaining)
     for _ in range(attempts):
+        stage="remove_stale"
         try:
             # Remove prior XML before asking Android for a new hierarchy.
             # A failed uiautomator dump must never reuse earlier evidence.
             shell("rm","-f",UI_XML,timeout=budget(10))
-            shell("uiautomator","dump",UI_XML,timeout=budget(35))
+            stage="uiautomator"
+            if evidence is None:
+                shell("uiautomator","dump",UI_XML,timeout=budget(35))
+            else:
+                result=subprocess.run(["adb","-s",SERIAL,"shell","uiautomator","dump",UI_XML],
+                                      text=True,encoding="utf-8",errors="replace",
+                                      capture_output=True,timeout=budget(35))
+                report=(result.stdout+"\n"+result.stderr).casefold()
+                evidence["dump_returncode"]=result.returncode
+                evidence["dump_idle_error"]="could not get idle state" in report
+                evidence["dump_root_error"]="null root node" in report
+                require(result.returncode==0,"UI dump command failed")
+            stage="read_fresh_xml"
             xml=adb("exec-out","cat",UI_XML,timeout=budget(15))[0]
-            return ET.fromstring(xml)
-        except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired):
+            stage="parse_fresh_xml"
+            root=ET.fromstring(xml)
+            require(root.tag=="hierarchy","Unexpected UI hierarchy root")
+            if evidence is not None:
+                evidence["dump_stage"]="parsed"
+            return root
+        except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired) as exc:
+            if evidence is not None:
+                evidence["dump_stage"]=stage
+                evidence["dump_error"]=("timeout" if isinstance(exc,subprocess.TimeoutExpired)
+                    else "invalid_xml" if isinstance(exc,ET.ParseError) else "command_or_deadline")
             time.sleep(1 if deadline is None else min(1,max(0,deadline-time.monotonic())))
     raise RuntimeError("Fresh UI hierarchy unavailable; cannot certify runtime")
 
@@ -193,6 +215,60 @@ def _launch_failure_evidence():
         print("MWD_LAUNCH_CRASH_EVIDENCE_UNAVAILABLE",flush=True)
 
 
+
+def _launch_ui_coverage(root):
+    # Classifications only: no labels, screenshots, XML or unrelated package IDs
+    # are emitted. The actual acceptance still requires exact ID + label + bounds.
+    nodes=list(root.iter("node"))
+    own=[n for n in nodes if n.get("package")==PACKAGE]
+    def describe(identifier,expected):
+        ids=[n for n in own if n.get("resource-id") in (identifier,PACKAGE+":id/"+identifier)]
+        texts=[n for n in own if expected in labels(n)]
+        return {"exact_id":bool(ids),"exact_label":bool(texts),
+                "id_and_label_with_bounds":any(expected in labels(n) and bounds(n) for n in ids)}
+    return {"nodes":len(nodes),"candidate_nodes":len(own),
+            "candidate_nodes_with_bounds":sum(bool(bounds(n)) for n in own),
+            "system_ui_nodes":sum(n.get("package")=="com.android.systemui" for n in nodes),
+            "other_package_nodes":sum(bool(n.get("package")) and n.get("package")!=PACKAGE for n in nodes),
+            "title":describe("mwd_title","MONEDA MUNDIAL 2.0"),
+            "offline_banner":describe("mwd_offline_banner","DEMO • OFFLINE")}
+
+
+def _launch_window_and_js_evidence():
+    # Read only, after the normal polling deadline; never unlock or touch a
+    # device, never output raw system/app logs. Unknown is not a false pass.
+    verify_host_network()
+    evidence={}
+    try:
+        out=shell("dumpsys","window","windows",timeout=25)
+        focus=[x for x in out.splitlines() if re.match(r"^\s*mCurrentFocus\s*=",x)]
+        evidence["window_focus"]=("unknown" if len(focus)!=1 else
+            "candidate" if re.search(r"\b"+re.escape(PACKAGE)+r"/",focus[0]) else
+            "system_ui" if "com.android.systemui/" in focus[0] else
+            "none" if re.search(r"=\s*null\s*$",focus[0]) else "other")
+    except (RuntimeError,subprocess.TimeoutExpired):
+        evidence["window_focus"]="unavailable"
+    try:
+        power=shell("dumpsys","power",timeout=20)
+        match=re.search(r"(?m)^\s*mWakefulness=(Awake|Asleep|Dreaming|Dozing)\s*$",power)
+        evidence["wakefulness"]=match.group(1) if match else "unknown"
+    except (RuntimeError,subprocess.TimeoutExpired):
+        evidence["wakefulness"]="unavailable"
+    try:
+        raw=shell("pidof",PACKAGE,timeout=15,check=False)
+        pid=raw.strip()
+        evidence["single_candidate_pid"]=bool(re.fullmatch(r"[1-9][0-9]*",pid))
+        if evidence["single_candidate_pid"]:
+            out=adb("logcat","-d","-b","main","--pid="+pid,"-t","300",timeout=25)[0]
+            evidence["react_native_js_marker"]=bool(re.search(r"\bReactNativeJS\b",out))
+            evidence["js_error_marker"]=bool(re.search(r"(?i)(?:ReactNativeJS.*(?:TypeError|ReferenceError|Invariant Violation|SyntaxError|Error:)|JavascriptException)",out))
+            evidence["bundle_error_marker"]=bool(re.search(r"(?i)(?:Unable to load script|Could not load JS bundle|Unable to load JS bundle)",out))
+    except (RuntimeError,subprocess.TimeoutExpired):
+        evidence["candidate_log_probe"]="unavailable"
+    print("MWD_LAUNCH_WINDOW_JS_EVIDENCE "+json.dumps(evidence,sort_keys=True),flush=True)
+    verify_host_network()
+
+
 def launch():
     # One start request, then independent bounded foreground + fresh UI proof.
     # The software-emulated API 35 boot was slow; a wait timeout alone neither
@@ -233,12 +309,17 @@ def launch():
     resumed=False
     title=False
     banner=False
+    poll_count=0
     while time.monotonic()<deadline:
+        poll_count+=1
+        evidence={"poll":poll_count,"dump_stage":"not_attempted"}
         verify_host_network()
         try:
             resumed=_resumed_launch_component(expected)
+            evidence["resumed_activity"]=resumed
             if resumed:
-                root=dump(attempts=1,deadline=deadline)
+                root=dump(attempts=1,deadline=deadline,evidence=evidence)
+                evidence.update(_launch_ui_coverage(root))
                 title_node=find(root,"id:mwd_title")
                 banner_node=find(root,"id:mwd_offline_banner")
                 title=title_node is not None and "MONEDA MUNDIAL 2.0" in labels(title_node)
@@ -250,6 +331,7 @@ def launch():
             # A slow guest may not yet have rendered the hierarchy. The
             # isolation checks are deliberately outside this exception handler.
             ready=False
+        print("MWD_LAUNCH_UI_POLL "+json.dumps(evidence,sort_keys=True),flush=True)
         if ready:
             verify_host_network()
             require(time.monotonic()<deadline,"Foreground proof exceeded deadline")
@@ -263,6 +345,7 @@ def launch():
         "last_resumed":resumed,"title_seen":title,"offline_banner_seen":banner
     },sort_keys=True),flush=True)
     _launch_failure_evidence()
+    _launch_window_and_js_evidence()
     raise RuntimeError("Exact foreground activity and fresh offline UI not proven within four minutes")
 
 
