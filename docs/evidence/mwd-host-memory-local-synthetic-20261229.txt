@@ -1,0 +1,10 @@
+Source Git blob: eec51b5edf5277ce9ea3aa53e71b49c2d9b01f30
+Local copied source verified with git hash-object.
+Python -I -B; standalone assertions with mocked _read, not the repository unittest runner.
+PASS nested
+PASS missing
+PASS delta
+PASS reset
+PASS escape
+Exit code 0. Five synthetic checks passed.
+No emulator, APK installation, production services or financial tests. Error 137 remains unresolved.
