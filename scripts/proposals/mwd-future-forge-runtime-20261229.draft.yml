@@ -1,0 +1,167 @@
+# INACTIVE DRAFT outside .github/workflows. Separate explicit approval and
+# successful exact original 25-case run required before registration.
+name: "Hardened future six-pillar offline Android: exact 51 synthetic UI cases"
+on:
+  push:
+    branches: [draft/six-pillar-integrated-disclosure-20261229]
+    paths: ['docs/authorizations/mwd-future-forge-runtime-20261229.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-future-forge-runtime-20261229
+  cancel-in-progress: false
+jobs:
+  future-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 220
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require distinct approval, pinned candidates and successful exact original runtime
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REF" = refs/heads/draft/six-pillar-integrated-disclosure-20261229
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=f811a3783b6f25d0fee1980a042705b609a105fb
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          git diff --name-only "$source" "$GITHUB_SHA" | LC_ALL=C sort | cmp - <(printf '%s\n' scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py scripts/proposals/mwd-future-offline-ui-suite.draft.py scripts/proposals/mwd-future-offline-runtime-launcher.draft.py scripts/proposals/mwd-future-offline-runtime-inner.draft.sh scripts/proposals/run-mwd-future-offline-runtime.draft.sh scripts/proposals/mwd-future-forge-runtime-20261229.draft.yml .github/workflows/mwd-future-forge-runtime-20261229.yml docs/authorizations/mwd-future-forge-runtime-20261229.txt | LC_ALL=C sort)
+          test "$(git rev-parse "$source:package.json")" = ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0
+          test "$(git rev-parse "$source:package-lock.json")" = 3f010d061b30c82d2220dbafa8a292d4965e6350
+          cmp .github/workflows/mwd-future-forge-runtime-20261229.yml scripts/proposals/mwd-future-forge-runtime-20261229.draft.yml
+          mapfile -t approval < <(git show "$GITHUB_SHA:docs/authorizations/mwd-future-forge-runtime-20261229.txt")
+          [[ "${#approval[@]}" == 14 ]]
+          original_run="${approval[10]}"; original_job="${approval[11]}"; original_sha="${approval[12]}"
+          [[ "$original_run" =~ ^[1-9][0-9]{0,19}$ && "$original_job" =~ ^[1-9][0-9]{0,19}$ && "$original_sha" =~ ^[0-9a-f]{40}$ ]]
+          git show "$GITHUB_SHA:docs/authorizations/mwd-future-forge-runtime-20261229.txt" | cmp - <(printf '%s\n' MWD_HARDENED_FUTURE_OFFLINE_UI_SUITE_AUTHORIZED "$source" 1564d7a9c15a8fe40e2fd280dfe30fb7bb70105f a451556d17988f65d62460c8d3a4fa3cdbaa9e14 4ede15e4025917aee2ce2356aa7dae4ac7232734 ee4fb2e9aab5826699201b50f8af0a8edea4dab1 52130885559 161197224872 52134085720 161207522291 "$original_run" "$original_job" "$original_sha" 51)
+          test "$(git rev-parse "$source:scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh")" = 7a54363acf6e1c02785236cbdc5c64a78e3302fe
+          test "$(git rev-parse "$source:scripts/proposals/mwd-future-offline-source-manifest.draft.json")" = af98192a9b3f438c501d189f73b934d9c639f4d9
+          test "$(git rev-parse "$source:scripts/proposals/mwd-future-offline-source-gate.draft.cjs")" = cef6aaa382b1c4227717dfcd5692c34319a9127c
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-future-offline-runtime.draft.sh)" = 1ccd43023fc4efa0735bba2a611d69581f38a5ae
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-offline-runtime-inner.draft.sh)" = 1564d7a9c15a8fe40e2fd280dfe30fb7bb70105f
+          test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py)" = a451556d17988f65d62460c8d3a4fa3cdbaa9e14
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-offline-runtime-launcher.draft.py)" = 4ede15e4025917aee2ce2356aa7dae4ac7232734
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-offline-ui-suite.draft.py)" = ee4fb2e9aab5826699201b50f8af0a8edea4dab1
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-remittance-review-ui-checks.draft.py)" = 39ee1f9fcf567b368a22cf992f48bc307aeb8621
+          test "$(git hash-object --no-filters scripts/proposals/mwd-interactive-pillar-ui-cases.draft.py)" = e803dc00332bdd93728b1aa245beb1edc88540f1
+          test "$(git hash-object --no-filters scripts/proposals/mwd-asset-scenario-ui-cases.draft.py)" = a92c0aa7a05b6286b7cc9959341d8b11a435f570
+          bash -n scripts/proposals/run-mwd-future-offline-runtime.draft.sh
+          bash -n scripts/proposals/mwd-future-offline-runtime-inner.draft.sh
+          python3 -I -B -c 'import ast,pathlib; [ast.parse(pathlib.Path(p).read_text(encoding="utf-8")) for p in ("scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py","scripts/proposals/mwd-future-offline-runtime-launcher.draft.py","scripts/proposals/mwd-future-offline-ui-suite.draft.py")]'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52130885559" | jq -e '
+            .head_sha == "fb4a9df532a0b99a01b2f4dcec26cde85ac9a077" and
+            .head_branch == "draft/six-pillar-mount-proof-20261227" and
+            .path == ".github/workflows/mwd-six-pillar-mount-diagnostic-20261227.yml" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52130885559/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 161197224872 and .jobs[0].conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52134085720" | jq -e '
+            .head_sha == "77f7bbcf665bff54b6f66e7e8d0fe860f4a14c5d" and
+            .head_branch == "draft/six-pillar-input-hardening-20261227" and
+            .path == ".github/workflows/mwd-input-boundary-regression-20261227.yml" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52134085720/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 161207522291 and .jobs[0].conclusion == "success"' >/dev/null
+          # A failed run cannot be reused or rerun to forge acceptance. Bind the
+          # distinct approval to the exact new first-attempt success and frozen recovery.
+          original_base=67e14ab2528ff139c012bd656d3ec53a348029e3
+          git merge-base --is-ancestor "$original_base" "$original_sha"
+          git diff --name-only "$original_base" "$original_sha" | LC_ALL=C sort | cmp - <(printf '%s\n' .github/workflows/mwd-six-pillar-ui-diagnosis-20261229.yml docs/authorizations/mwd-six-pillar-ui-diagnosis-20261229.txt | LC_ALL=C sort)
+          test "$(git rev-parse "$original_sha:.github/workflows/mwd-six-pillar-ui-diagnosis-20261229.yml")" = c9422dd08df8adb98f0035e4a244794b91fff41d
+          test "$(git rev-parse "$original_sha:scripts/proposals/mwd-six-pillar-host-runtime-ui-diagnosis.draft.py")" = a451556d17988f65d62460c8d3a4fa3cdbaa9e14
+          test "$(git rev-parse "$original_sha:scripts/proposals/run-mwd-six-pillar-ui-diagnosis.draft.sh")" = 7f60b1e97100ccf149c79e7617b43ab6c9fc481b
+          test "$(git rev-parse "$original_sha:scripts/proposals/mwd-six-pillar-host-runtime-inner.ui-diagnosis.draft.sh")" = 1bd761b9fa0e3293ccf09378bb679cdefcfbf5b4
+          git show "$original_sha:docs/authorizations/mwd-six-pillar-ui-diagnosis-20261229.txt" | cmp - <(printf '%s\n' MWD_SIX_PILLAR_UI_DIAGNOSIS_RUNTIME_AUTHORIZED 4fd65289cdc4ae7fef9516e071abced544e22857 ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0 3f010d061b30c82d2220dbafa8a292d4965e6350 2a4d81d1249ad3f0c2579d0c2348c5467d7613c7 5c5a6e66b356e6d6710af4acdd0408a77c2fbb02 1bd761b9fa0e3293ccf09378bb679cdefcfbf5b4 a451556d17988f65d62460c8d3a4fa3cdbaa9e14 52528162824 162514445480 25)
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$original_run" | jq -e --arg commit "$original_sha" --arg run "$original_run" '
+            (.id|tostring) == $run and .head_sha == $commit and
+            .head_branch == "draft/six-pillar-ui-diagnosis-20261229" and
+            .path == ".github/workflows/mwd-six-pillar-ui-diagnosis-20261229.yml" and
+            .event == "push" and .run_attempt == 1 and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$original_run/jobs" | jq -e --arg job "$original_job" '
+            .total_count == 1 and (.jobs[0].id|tostring) == $job and .jobs[0].conclusion == "success" and
+            ([.jobs[0].steps[] | select(.name == "Rebuild statically inspect then execute 25 checks only under freshly verified host isolation" and .conclusion == "success")] | length) == 1' >/dev/null
+          # Read raw logs only into a private directory; never display terminal
+          # sequences. Check timestamped actual output, not echoed commands.
+          proof="$(mktemp -d "$RUNNER_TEMP/mwd-predecessor-proof.XXXXXXXX")"
+          trap 'rm -rf -- "$proof"' EXIT
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/161207522291/logs" > "$proof/input.log"
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$original_job/logs" > "$proof/android.log"
+          python3 -I -B - "$proof" <<'PY'
+          import ast,json,pathlib,re,sys
+          def actual(name):
+              p=pathlib.Path(sys.argv[1])/name
+              if not (0<p.stat().st_size<=50_000_000):
+                  raise SystemExit("Invalid historical log size")
+              out=[]
+              for line in p.read_text(encoding="utf-8",errors="replace").splitlines():
+                  m=re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z (.*)",line)
+                  if m and "\x1b" not in m[1]:
+                      out.append(m[1])
+              return out
+          def require_one(out,expected):
+              if out.count(expected)!=1:
+                  raise SystemExit("Missing unique actual marker: "+expected)
+          inputs=actual("input.log")
+          require_one(inputs,"MWD_INPUT_REGRESSION_OFFLINE_BOUNDARY_OK")
+          require_one(inputs,"MWD_INPUT_BOUNDARY_REGRESSION_OK: 46/46 synthetic checks")
+          if sum(bool(re.fullmatch(r"PASS \d{2}: .+",x)) for x in inputs)!=46:
+              raise SystemExit("Incomplete 46-case predecessor ledger")
+          android=actual("android.log")
+          require_one(android,"PRIVATE_MOUNT_PROOF_BEFORE_ADB_OK")
+          require_one(android,"MWD_SIX_PILLAR_HOST_RUNTIME_ACCEPTANCE_OK: 25/25 synthetic UI checks on disposable emulator only")
+          require_one(android,"HOST_ISOLATED_RUNTIME_COMPLETE: temporary package removed, host isolation reverified")
+          require_one(android,"MWD_EXACT_FOREGROUND_UI_FAILURE_PREDECESSOR_OK")
+          manifest=ast.parse(pathlib.Path("scripts/proposals/mwd-future-offline-ui-suite.draft.py").read_text(encoding="utf-8"))
+          assignment=next(n for n in manifest.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="ORIGINAL_LABELS" for t in n.targets))
+          labels=ast.literal_eval(assignment.value)
+          cases=[x for x in android if re.fullmatch(r"PASS \d{2}: .+",x)]
+          if len(labels)!=25 or cases!=[f"PASS {i:02}: {label}" for i,label in enumerate(labels,1)]:
+              raise SystemExit("Incomplete or changed original 25-case predecessor ledger")
+          if any(x.startswith("MWD_SIX_PILLAR_RUNTIME_NOT_ACCEPTED:") for x in android):
+              raise SystemExit("Conflicting predecessor failure evidence")
+          if sum(bool(re.fullmatch(r"MWD_INSTALLED_APK_IDENTITY_OK: exact SHA-256 and new package verified; explicit_success=(true|false)",x)) for x in android)!=1:
+              raise SystemExit("Missing installed APK identity evidence")
+          launches=[json.loads(line.removeprefix("MWD_LAUNCH_FOREGROUND_UI_OK ")) for line in android if line.startswith("MWD_LAUNCH_FOREGROUND_UI_OK ")]
+          if len(launches)!=2 or any(e.get("resumed_activity") is not True or e.get("fresh_title_and_offline_banner") is not True or e.get("command_status") not in ("ok","timeout") for e in launches):
+              raise SystemExit("Original candidate did not prove both fresh launches")
+          print("MWD_HARDENED_FUTURE_PREDECESSOR_EVIDENCE_OK")
+          PY
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and inspect the frozen future APK then execute 51 cases under fresh isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          git -C "$work" checkout --detach f811a3783b6f25d0fee1980a042705b609a105fb
+          git -C "$work" remote remove origin
+          (
+            cd "$work"
+            test "$(git hash-object --no-filters scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh)" = 7a54363acf6e1c02785236cbdc5c64a78e3302fe
+            bash scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh MWD_FUTURE_OFFLINE_BUILD_AUTHORIZED
+          )
+          digest="$(sha256sum "$work/internal.apk" | cut -d ' ' -f 1)"
+          test "$digest" = "$(cut -d ' ' -f 1 "$work/apk.sha256")"
+          bash scripts/proposals/run-mwd-future-offline-runtime.draft.sh MWD_HARDENED_FUTURE_OFFLINE_UI_SUITE_AUTHORIZED scripts/proposals/mwd-future-offline-runtime-inner.draft.sh "$work/internal.apk" "$digest" scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py scripts/proposals/mwd-future-offline-runtime-launcher.draft.py
+          # No artifact upload, publication, physical device or hosted database.
