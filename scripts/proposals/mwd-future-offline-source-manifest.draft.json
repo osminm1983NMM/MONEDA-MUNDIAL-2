@@ -26,7 +26,7 @@
     "remittances/transferDraft.js": "ba8b0c45b84f044f8a0ee5633d7650f26c7a5f3c",
     "scripts/proposals/mwd-asset-example-projection.draft.cjs": "5dd144f8eaedb3caa29af0f173e15a554166a6cf",
     "scripts/proposals/mwd-interactive-pillar-examples.draft.js": "5550324f8149a5b0ce55eb99701e9dc3daf5b4d5",
-    "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": "19e01ff4c2bc638ae097e9c99d763d9e3dbcf00b",
+    "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": "b00e7dd6495c1042d07a2b043df375cf50fb856d",
     "scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs": "1ca10b376c5d758576966552ad91a11994e164dc",
     "scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs": "2774e7b780ab3e1d7160ce5fc8b1705ffe141b90",
     "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs": "cf5b9490b67db9401e8518909ddcc4522c29a7b5",
