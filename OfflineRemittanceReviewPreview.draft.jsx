@@ -10,6 +10,18 @@ function centsText(value){
   if(!Number.isSafeInteger(value)||value<0)throw Error('Invalid fictional amount');
   return String(Math.floor(value/100))+'.'+String(value%100).padStart(2,'0');
 }
+// Every displayed detail comes from the immutable review session. Missing or
+// incompatible details never enable the local acknowledgment controls.
+function reviewDisclosure(view){
+  const q=view?.quote,r=view?.recipient;
+  if(!q||!r||q.mode!=='DEMO'||q.executable!==false||q.source!=='USD'||q.destination!=='HNL'||
+     typeof r.recipientCode!=='string'||!/^[A-Za-z0-9_-]{4,64}$/.test(r.recipientCode)||
+     r.country!=='HN'||!['CASH_PICKUP','BANK_DEPOSIT'].includes(r.deliveryMethod)||
+     ![q.principalCents,q.feeCents,q.totalCents,q.recipientCentavos,q.rateNumerator,q.rateDenominator].every(Number.isSafeInteger)||
+     q.principalCents<=0||q.feeCents<0||q.recipientCentavos<=0||q.rateNumerator<=0||q.rateDenominator<=0||
+     q.principalCents+q.feeCents!==q.totalCents)return null;
+  return {q,r,rate:q.rateDenominator===1?String(q.rateNumerator):q.rateNumerator+'/'+q.rateDenominator};
+}
 function Action({id,title,onPress,disabled}){
   return <Pressable testID={id} accessibilityRole="button" accessibilityState={{disabled}}
     disabled={disabled} onPress={onPress} style={[s.button,disabled&&s.disabled]}>
@@ -48,10 +60,13 @@ export default function OfflineRemittanceReviewPreview({locale='es',amountMinor=
     },1000);
     return ()=>clearInterval(timer);
   },[contextKey,valid,view?.state]);
-  const safeView=view&&contextRef.current===contextKey&&allowedStates.has(view.state)&&view.executable===false?view:null;
+  const safeView=view&&contextRef.current===contextKey&&allowedStates.has(view.state)&&view.mode==='DEMO'&&view.requiresServerVerification===true&&view.executable===false?view:null;
   const state=safeView?.state||'EMPTY';
+  const details=reviewDisclosure(safeView);
   function run(kind){
     if(!valid)return;
+    if(kind==='ACK'&&(state!=='REVIEW'||!details))return;
+    if(kind==='CONSUME'&&(state!=='ACKNOWLEDGED'||!details))return;
     const session=current();
     try{
       if(kind==='OPEN'){
@@ -78,20 +93,37 @@ export default function OfflineRemittanceReviewPreview({locale='es',amountMinor=
       {es?'Solo revisión local, sin autorización de pago ni consentimiento real.':'Local review only, no payment authorization or real consent.'}
     </Text>
     <Action id="mwd_review_control_open" title={es?'Revisar cotización':'Review quote'} disabled={!valid} onPress={()=>run('OPEN')}/>
-    {safeView?.quote&&<Text testID="mwd_review_control_quote" style={s.text}>
-      USD {centsText(safeView.quote.totalCents)} | HNL {centsText(safeView.quote.recipientCentavos)}
+    {details&&<View style={s.disclosure}>
+      <Text testID="mwd_review_control_recipient" style={s.text}>
+        {es?'Destinatario ficticio':'Fictional recipient'}: {details.r.recipientCode} · HN
+      </Text>
+      <Text testID="mwd_review_control_delivery" style={s.text}>
+        {es?'Método de entrega':'Delivery method'}: {details.r.deliveryMethod==='CASH_PICKUP'?(es?'Retiro en efectivo':'Cash pickup'):(es?'Depósito bancario':'Bank deposit')}
+      </Text>
+      <Text testID="mwd_review_control_amounts" style={s.text}>
+        {es?'Envío':'Send'}: USD {centsText(details.q.principalCents)} · {es?'Comisión':'Fee'}: USD {centsText(details.q.feeCents)}
+      </Text>
+      <Text testID="mwd_review_control_rate" style={s.text}>
+        {es?'Tipo de cambio ficticio':'Fictional exchange rate'}: 1 USD = {details.rate} HNL
+      </Text>
+      <Text testID="mwd_review_control_quote" style={s.text}>
+        USD {centsText(details.q.totalCents)} | HNL {centsText(details.q.recipientCentavos)}
+      </Text>
+    </View>}
+    {['REVIEW','ACKNOWLEDGED'].includes(state)&&!details&&<Text testID="mwd_review_control_missing_details" accessibilityRole="alert" style={s.notice}>
+      {es?'Revisión bloqueada: faltan detalles de la cotización ficticia.':'Review blocked: fictional quote details are unavailable.'}
     </Text>}
     {['REVIEW','ACKNOWLEDGED'].includes(state)&&<Text testID="mwd_review_control_remaining" style={s.text}>
       {es?'Vence en':'Expires in'} {Math.ceil((safeView?.remainingMs||0)/1000)} s
     </Text>}
-    <Action id="mwd_review_control_ack" title={es?'Aceptar revisión ficticia':'Acknowledge fictional review'} disabled={!valid||state!=='REVIEW'} onPress={()=>run('ACK')}/>
-    <Action id="mwd_review_control_consume" title={es?'Cerrar revisión DEMO':'Complete DEMO review'} disabled={!valid||state!=='ACKNOWLEDGED'} onPress={()=>run('CONSUME')}/>
+    <Action id="mwd_review_control_ack" title={es?'Aceptar revisión ficticia':'Acknowledge fictional review'} disabled={!valid||state!=='REVIEW'||!details} onPress={()=>run('ACK')}/>
+    <Action id="mwd_review_control_consume" title={es?'Cerrar revisión DEMO':'Complete DEMO review'} disabled={!valid||state!=='ACKNOWLEDGED'||!details} onPress={()=>run('CONSUME')}/>
     {state==='EXPIRED'&&<Text testID="mwd_review_control_expired" accessibilityRole="alert" style={s.notice}>{es?'Revisión vencida. Abre una nueva.':'Review expired. Open a new review.'}</Text>}
     {notice==='INVALIDATED'&&<Text testID="mwd_review_control_invalid" accessibilityRole="alert" style={s.notice}>{es?'Revisión invalidada. Abre una nueva.':'Review invalidated. Open a new review.'}</Text>}
     {notice==='CONSUMED'&&state==='CONSUMED'&&<Text testID="mwd_review_control_consumed" style={s.notice}>{es?'Revisión local concluida. No se realizó ningún pago.':'Local review completed. No payment was made.'}</Text>}
   </View>;
 }
 const s=StyleSheet.create({card:{gap:8,padding:12,borderWidth:1,borderColor:'#8293a9',borderRadius:8},
- heading:{color:'#fff',fontSize:16,fontWeight:'700'},text:{color:'#fff'},notice:{color:'#ffdc91'},
+ disclosure:{gap:4},heading:{color:'#fff',fontSize:16,fontWeight:'700'},text:{color:'#fff'},notice:{color:'#ffdc91'},
  button:{backgroundColor:'#235991',borderRadius:8,minHeight:48,justifyContent:'center',padding:10},
  disabled:{backgroundColor:'#38485d'},buttonText:{color:'#fff',fontWeight:'700',textAlign:'center'}});
