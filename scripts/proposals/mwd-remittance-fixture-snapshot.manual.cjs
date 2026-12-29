@@ -1,6 +1,6 @@
 'use strict';
 // Bounded synthetic data snapshot. Not a sandbox for hostile JavaScript Proxy objects.
-// Ordinary JSON-like data only; no custom prototypes, accessors or sparse arrays.
+// Ordinary JSON-like data only; no custom prototypes, accessors, hidden fields or sparse arrays.
 function snapshotFixture(input){
   let remaining=100000;
   function copy(v,depth){
@@ -15,7 +15,7 @@ function snapshotFixture(input){
       const out=[];
       for(let i=0;i<length;i++){
         const d=Object.getOwnPropertyDescriptor(v,String(i));
-        if(!d||!Object.hasOwn(d,'value'))throw new TypeError('fixture data array required');
+        if(!d||d.enumerable!==true||!Object.hasOwn(d,'value'))throw new TypeError('enumerable fixture data array required');
         out.push(copy(d.value,depth+1));
       }
       return out;
@@ -24,7 +24,7 @@ function snapshotFixture(input){
     if(Object.getPrototypeOf(v)!==Object.prototype||keys.length>32)throw new TypeError('invalid fixture record');
     return Object.fromEntries(keys.map(k=>{
       const d=Object.getOwnPropertyDescriptor(v,k);
-      if(typeof k!=='string'||k.length>128||!d||!Object.hasOwn(d,'value'))throw new TypeError('fixture data fields required');
+      if(typeof k!=='string'||k.length>128||!d||d.enumerable!==true||!Object.hasOwn(d,'value'))throw new TypeError('enumerable fixture data fields required');
       return [k,copy(d.value,depth+1)];
     }));
   }
