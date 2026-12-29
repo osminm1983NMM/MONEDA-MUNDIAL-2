@@ -1,0 +1,25 @@
+Moneda Mundial 2.0 — isolated synthetic remittance enumerable-data regression
+Date: 2026-12-29
+Exact source commit: a50e3d41c7d18abd2f8b3338c14fa7776c38f975
+Execution: temporary local Linux workspace; Node v24.24.0; clean environment; separate network namespace; no IPv4 route; Node permission mode restricted reads to the temporary fixture directory; no filesystem-write or child-process permission granted to Node.
+Owner authorized eight synthetic checks, no production, Supabase, balances or main branch changes.
+Raw observed output:
+PIN_OK check-mwd-remittance-enumerable-boundary.draft.cjs 1ed52c109ca138231bffcffce4c1c9e6400f2158
+PIN_OK mwd-remittance-fixture-snapshot.manual.cjs 8ae8e9eb147de4d08fb9c711ea94fa5829bef0db
+PIN_OK mwd-remittance-order-lifecycle.manual.cjs 91aa4f8232c93d7c667fa464bd3ef54598404426
+PIN_OK mwd-tracking-decimal-quote.manual.cjs 8508a99639ae7d8be46ecadf867c7839f15122a5
+PIN_OK mwd-remittance-fx-arithmetic.manual.cjs 1ef4522d705bf2d9cdb7c7391fb5e6b8fd88ff41
+PIN_OK mwd-parallel-financial-boundaries.manual.cjs b00e7dd6495c1042d07a2b043df375cf50fb856d
+NETWORK_NAMESPACE_ISOLATED: no IPv4 route; host namespace differs
+PASS 1 Ordinary frozen enumerable records remain accepted
+PASS 2 Root hidden field rejected
+PASS 3 Nested hidden amount rejected
+PASS 4 Hidden array element rejected
+PASS 5 Normal synthetic lifecycle remains unchanged
+PASS 6 Hidden order field rejected
+PASS 7 Hidden event field rejected
+PASS 8 Hidden event array index rejected
+MWD_REMITTANCE_ENUMERABLE_BOUNDARY_OK: 8/8 synthetic checks
+EXIT_CODE 0
+
+Scope: the eight targeted cases only. This does not validate the Android UI, independent provider data, real funds, or production readiness. The source manifest and protected build were not executed.
