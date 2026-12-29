@@ -12,13 +12,13 @@ work="$(pwd -P)"
 [[ "$(id -u)" != 0 && -z "$(git remote)" && -z "$(git status --porcelain --untracked-files=all)" ]] || exit 2
 [[ "$(node --version)" == v22.24.0 ]] || exit 2
 src=scripts/proposals
-test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = 592a8c02032f07fe4d45fd4b51e53a7e523d99f0
+test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = f88ca28f719b8a7004d59cf185932bfc6b1c7dd3
 node "$src/mwd-future-offline-source-gate.draft.cjs" MWD_FUTURE_OFFLINE_SOURCE_GATE_AUTHORIZED
 test "$(git hash-object --no-filters "$src/adapt-expo54-tar8.manual.cjs")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
 test "$(git hash-object --no-filters "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs")" = d08a14fa099018bd373add3140d584e08241de8b
 test "$(git hash-object --no-filters "$src/inspect-mwd-tracking-apk.manual.py")" = 27a69e566587823394db187efeb199278325fe3d
-test "$(git hash-object --no-filters package.json)" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
-printf '%s  package-lock.json\n' 8e0a63d582d673daf85ef3d0411af5c538c9031ef0178edd26c102d4f6362d08 | sha256sum -c -
+test "$(git hash-object --no-filters package.json)" = ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0
+printf '%s  package-lock.json\n' 1a956117d2153e261013e78d99e65e711ae798fdfc403813ac209e89ef1af764 | sha256sum -c -
 sha256sum \
   "App.js" \
   "OfflineDigitalAssetScenarioLab.draft.jsx" \
@@ -85,7 +85,7 @@ test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.j
 cp package.json "$work/package-before-prebuild.json"
 sha256sum --check --strict reviewed-inputs.sha256
 "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
-test "$(git hash-object --no-filters package-before-prebuild.json)" = 7bc12777e85d0c6bc94c6d223715faf7d092c865
+test "$(git hash-object --no-filters package-before-prebuild.json)" = ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0
 sha256sum --check --strict reviewed-inputs.sha256
 "${clean[@]}" node "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs" MWD_PREBUILD_PACKAGE_TRANSITION_AUTHORIZED "$work/package-before-prebuild.json" package.json
 sha256sum package.json >> reviewed-inputs.sha256
