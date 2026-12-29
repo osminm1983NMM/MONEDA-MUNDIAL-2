@@ -20,10 +20,10 @@ function exactRecord(o, fields) {
   if(keys.length!==fields.length||!fields.every(k=>Object.hasOwn(o,k)))throw new TypeError('unexpected fields');
   for(const k of keys){
     const d=Object.getOwnPropertyDescriptor(o,k);
-    if(!d||!Object.hasOwn(d,'value'))throw new TypeError('data fields only');
+    if(!d||d.enumerable!==true||!Object.hasOwn(d,'value'))throw new TypeError('enumerable data fields only');
   }
 }
-// Snapshot only dense, ordinary arrays containing data properties.
+// Snapshot only dense, ordinary arrays containing enumerable data properties.
 // Do not invoke custom iterators, inherited indices or accessor properties.
 function snapshotEvents(events) {
   if(!Array.isArray(events)||Object.getPrototypeOf(events)!==Array.prototype)
@@ -35,7 +35,7 @@ function snapshotEvents(events) {
   const out=[];
   for(let i=0;i<length;i++){
     const d=Object.getOwnPropertyDescriptor(events,String(i));
-    if(!d||!Object.hasOwn(d,'value'))throw new TypeError('event data required');
+    if(!d||d.enumerable!==true||!Object.hasOwn(d,'value'))throw new TypeError('enumerable event data required');
     out.push(d.value);
   }
   return out;
