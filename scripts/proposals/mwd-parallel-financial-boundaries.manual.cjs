@@ -8,14 +8,25 @@ function minor(value, field, allowZero = false) {
   if (n > MAX_MINOR || (!allowZero && n === 0n)) throw new RangeError(field);
   return n;
 }
+// Accept only the exact enumerable own data fields. Snapshot descriptor values
+// once, so ordinary JavaScript accessors cannot change a validated amount before
+// it is returned. This is a local data boundary, not a security sandbox for Proxies.
 function record(value, fields) {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype ||
-      Object.keys(value).length !== fields.length ||
-      !fields.every(k => Object.hasOwn(value,k))) throw new TypeError('unexpected record');
+      Reflect.ownKeys(value).length !== fields.length) throw new TypeError('unexpected record');
+  const snapshot = {};
+  for (const k of fields) {
+    const descriptor=Object.getOwnPropertyDescriptor(value,k);
+    if (!descriptor || descriptor.enumerable!==true || !Object.hasOwn(descriptor,'value'))
+      throw new TypeError('unexpected record');
+    // The registered field lists contain only fixed field names.
+    snapshot[k]=descriptor.value;
+  }
+  return Object.freeze(snapshot);
 }
 // All values are integer minor units. No floating-point or implied exchange rate.
 function reviewRemittanceQuote(q, nowMs) {
-  record(q, ['mode','sourceCountry','destinationCountry','sourceCurrency','destinationCurrency',
+  q=record(q, ['mode','sourceCountry','destinationCountry','sourceCurrency','destinationCurrency',
     'principalMinor','feeMinor','totalMinor','destinationMinor','expiresAtMs']);
   if (q.mode !== 'SYNTHETIC' || q.sourceCountry !== 'US' || q.destinationCountry !== 'HN' ||
       q.sourceCurrency !== 'USD' || q.destinationCurrency !== 'HNL') throw new Error('unsupported simulated corridor');
@@ -34,7 +45,7 @@ function reviewRemittanceQuote(q, nowMs) {
 }
 // Separate arithmetic review for variable-value asset. No minting, price or listing.
 function reviewVariableSupply(s) {
-  record(s,['mode','maxUnits','issuedUnits','reservedUnits']);
+  s=record(s,['mode','maxUnits','issuedUnits','reservedUnits']);
   if (s.mode !== 'SYNTHETIC') throw new Error('synthetic only');
   const parse = v => {
     if (typeof v !== 'string' || !/^(0|[1-9][0-9]{0,29})$/.test(v)) throw new TypeError('units');
@@ -47,7 +58,7 @@ function reviewVariableSupply(s) {
 }
 // Separate synthetic USD reserve arithmetic, not a claim of actual collateral.
 function reviewStableReserve(s) {
-  record(s,['mode','outstandingUsdMinor','eligibleReserveUsdMinor','pendingRedemptionUsdMinor']);
+  s=record(s,['mode','outstandingUsdMinor','eligibleReserveUsdMinor','pendingRedemptionUsdMinor']);
   if (s.mode !== 'SYNTHETIC') throw new Error('synthetic only');
   const outstanding=minor(s.outstandingUsdMinor,'outstanding',true);
   const reserve=minor(s.eligibleReserveUsdMinor,'reserve',true);
