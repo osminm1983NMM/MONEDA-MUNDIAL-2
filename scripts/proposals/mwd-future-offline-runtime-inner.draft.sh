@@ -13,8 +13,8 @@ apk="$4"; digest="$5"; harness="$6"; launcher="$7"
 : "${RUNNER_TEMP:?}"
 [[ "$(realpath "$apk")" == "$(realpath "$RUNNER_TEMP")"/mwd-tracking-build.*/internal.apk && -f "$apk" && ! -L "$apk" ]] || exit 2
 [[ "$digest" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$apk" | cut -d ' ' -f 1)" == "$digest" ]] || exit 2
-test "$(git hash-object --no-filters "$harness")" = f018ee273a900b20f4b576f02e80f2bdddf4dddc
-test "$(git hash-object --no-filters "$launcher")" = 2136edee92c0510f754f745b36176c462b37a24d
+test "$(git hash-object --no-filters "$harness")" = a451556d17988f65d62460c8d3a4fa3cdbaa9e14
+test "$(git hash-object --no-filters "$launcher")" = 1890fff596cc6a8c6d4c2ca47562d331362f142b
 [[ "$(dirname "$(realpath "$harness")")" == "$(dirname "$(realpath "$launcher")")" ]]
 adb="$ANDROID_HOME/platform-tools/adb"
 emulator="$ANDROID_HOME/emulator/emulator"
