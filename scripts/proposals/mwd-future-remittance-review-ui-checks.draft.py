@@ -5,6 +5,36 @@ The caller must already have verified host isolation, static APK inspection and 
 """
 import time
 
+def observe_disclosure(ui, locale):
+    # Reuse a fresh hierarchy for every expected node visible in that frame.
+    # Never reuse an XML frame after a swipe, tap or new review.
+    expected = {
+        "mwd_review_control_recipient": ("Destinatario ficticio: demo_hn_local · HN" if locale == "es"
+                                         else "Fictional recipient: demo_hn_local · HN"),
+        "mwd_review_control_delivery": ("Método de entrega: Retiro en efectivo" if locale == "es"
+                                         else "Delivery method: Cash pickup"),
+        "mwd_review_control_amounts": ("Envío: USD 100.00 · Comisión: USD 2.00" if locale == "es"
+                                        else "Send: USD 100.00 · Fee: USD 2.00"),
+        "mwd_review_control_rate": ("Tipo de cambio ficticio: 1 USD = 25 HNL" if locale == "es"
+                                     else "Fictional exchange rate: 1 USD = 25 HNL"),
+        "mwd_review_control_quote": "USD 102.00 | HNL 2500.00",
+    }
+    observed = set()
+    while expected:
+        ui.verify_host_network()
+        first = next(iter(expected))
+        root, _ = ui.seek("id:" + first)
+        for identifier, phrase in tuple(expected.items()):
+            node = ui.find(root, "id:" + identifier)
+            if node is not None:
+                ui.require(phrase.casefold() in [s.casefold() for s in ui.labels(node)],
+                           "Disclosure text mismatch: " + identifier)
+                observed.add(identifier)
+                del expected[identifier]
+        ui.require(first in observed, "Fresh disclosure node unavailable: " + first)
+    ui.require(len(observed) == 5, "Incomplete fictional quote disclosure")
+    ui.disabled_id("mwd_review_control_consume")
+
 def run_review_ui_checks(ui):
     # Preconditions: Spanish, default USD 100.00 amount, no pending input,
     # new local session. Every action is on a synthetic, non-executable view.
@@ -15,10 +45,12 @@ def run_review_ui_checks(ui):
     ui.result("Review control begins non-executable; no acknowledgment or consume available")
 
     ui.tap_id("mwd_review_control_open")
-    ui.id_text("mwd_review_control_quote","USD 102.00 | HNL 2500.00")
-    ui.disabled_id("mwd_review_control_consume")
+    observe_disclosure(ui, "es")
     ui.result("Review displays exact applied synthetic quote and consume stays disabled")
 
+    # The disclosure observation must not consume the next one-use review window.
+    # Start a fresh, independent 60-second fictional review without changing device time.
+    ui.tap_id("mwd_review_control_open")
     ui.tap_id("mwd_review_control_ack")
     ui.tap_id("mwd_review_control_consume")
     ui.id_text("mwd_review_control_consumed","Revisión local concluida. No se realizó ningún pago.")
@@ -49,8 +81,7 @@ def run_review_ui_checks(ui):
     ui.id_text("mwd_review_control_heading","DEMO quote review")
     ui.id_text("mwd_review_control_boundary","Local review only, no payment authorization or real consent.")
     ui.tap_id("mwd_review_control_open")
-    ui.id_text("mwd_review_control_quote","USD 102.00 | HNL 2500.00")
-    ui.disabled_id("mwd_review_control_consume")
+    observe_disclosure(ui, "en")
     ui.tap_id("mwd_remit_language")
     ui.result("English review preserves the exact USD/HNL quote and no-authorization boundary")
 
