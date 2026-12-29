@@ -188,7 +188,7 @@
   },
   "validationPins": {
     "scripts/proposals/mwd-six-pillar-host-runtime.draft.py": "01d6546234a5466d56b2ecf4c17450b61aadb3ff",
-    "scripts/proposals/mwd-future-remittance-review-ui-checks.draft.py": "db14d305df7946ff40a79bb40428c0bae6f99c58",
+    "scripts/proposals/mwd-future-remittance-review-ui-checks.draft.py": "39ee1f9fcf567b368a22cf992f48bc307aeb8621",
     "scripts/proposals/mwd-interactive-pillar-ui-cases.draft.py": "e803dc00332bdd93728b1aa245beb1edc88540f1",
     "scripts/proposals/mwd-asset-scenario-ui-cases.draft.py": "a92c0aa7a05b6286b7cc9959341d8b11a435f570"
   },
