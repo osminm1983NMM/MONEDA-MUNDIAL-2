@@ -1,0 +1,26 @@
+Moneda Mundial 2.0 — isolated financial-record boundary regression
+Date: 2026-12-29
+Source commit: a50e3d41c7d18abd2f8b3338c14fa7776c38f975
+Owner authorization: 12 synthetic checks; no Supabase, real balances or main branch modifications.
+Execution: local temporary workspace; environment cleared; separate Linux network namespace, no IPv4 route; Node permission mode restricted filesystem reads to the temporary fixtures; no write or child-process permissions granted to Node.
+Raw observed output:
+PIN_OK check-mwd-financial-record-boundary.draft.cjs 11dd07f64d3c650b1b0d9f602d4f458c479d8128
+PIN_OK mwd-parallel-financial-boundaries.manual.cjs b00e7dd6495c1042d07a2b043df375cf50fb856d
+NETWORK_NAMESPACE_ISOLATED: no IPv4 route; host namespace differs
+v24.24.0
+PASS 01: remittance accepts exact frozen synthetic record without authorization
+PASS 02: remittance rejects accessor without invoking it
+PASS 03: remittance rejects hidden extra field
+PASS 04: remittance rejects non-enumerable required financial field
+PASS 05: stable accepts exact frozen synthetic record without authorization
+PASS 06: stable rejects accessor without invoking it
+PASS 07: stable rejects hidden extra field
+PASS 08: stable rejects non-enumerable required financial field
+PASS 09: variable accepts exact frozen synthetic record without authorization
+PASS 10: variable rejects accessor without invoking it
+PASS 11: variable rejects hidden extra field
+PASS 12: variable rejects non-enumerable required financial field
+MWD_FINANCIAL_RECORD_BOUNDARY_OK: 12/12 synthetic checks; no real money
+EXIT_CODE 0
+
+Scope: three synthetic financial review functions; no real providers, transactions, Android runtime, or production readiness validated. The eight earlier remittance enumerable-data checks are separately recorded at f3c86d796565aa034896adab6234580e51f43009.
