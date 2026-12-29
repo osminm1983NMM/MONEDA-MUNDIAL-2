@@ -13,7 +13,7 @@ from types import ModuleType
 
 AUTH = "MWD_HARDENED_FUTURE_OFFLINE_UI_SUITE_AUTHORIZED"
 ADAPTER_FILENAME = "mwd-six-pillar-host-runtime-launch-evidence.draft.py"
-ADAPTER_BLOB = "f018ee273a900b20f4b576f02e80f2bdddf4dddc"
+ADAPTER_BLOB = "a451556d17988f65d62460c8d3a4fa3cdbaa9e14"
 PROPOSALS = Path(__file__).resolve().parent
 ORIGINAL_LABELS = (
         "Offline launch and synthetic-only banner",
