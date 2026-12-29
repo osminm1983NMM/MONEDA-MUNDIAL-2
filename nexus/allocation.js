@@ -9,8 +9,10 @@ export function previewAllocation({amountCents,currency,commitments}) {
     if(c.currency!==currency||seen.has(c.memberId)) throw new Error('Invalid commitment');
     seen.add(c.memberId);
     const cents=Math.min(remaining,c.limitCents);
-    if(cents>0) proposals.push(Object.freeze({memberId:c.memberId,cents}));
+    if(cents>0) proposals.push(Object.freeze({mode:'DEMO',memberId:c.memberId,cents,currency,executable:false,
+      fundsReserved:false,requiresServerAuthorization:true}));
     remaining-=cents;
   }
-  return Object.freeze({mode:'DEMO',currency,proposals:Object.freeze(proposals),uncoveredCents:remaining,executable:false});
+  return Object.freeze({mode:'DEMO',currency,proposals:Object.freeze(proposals),uncoveredCents:remaining,executable:false,
+    fundsReserved:false,requiresServerAuthorization:true});
 }
