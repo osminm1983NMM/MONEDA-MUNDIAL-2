@@ -209,12 +209,12 @@
   ],
   "configPins": {
     "app.json": "5072ff8a09160e3dd9005823c0bcfaf4cc352ae6",
-    "package.json": "ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0",
-    "package-lock.json": "3f010d061b30c82d2220dbafa8a292d4965e6350",
+    "package.json": "0c1e8693590d1c3dc5208d15571f6bbe35647cc4",
+    "package-lock.json": "ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76",
     "eas.json": "d338997611e261bc328d9055db9eb387d60721dd"
   },
   "toolPins": {
-    "scripts/proposals/adapt-expo54-tar8.manual.cjs": "5958c79465d0d2162c8338bddb94623abc6adb8a",
+    "scripts/proposals/adapt-expo54-tar8.manual.cjs": "3264e183ebdd011a6ce6c99c13d03b20a03aebb3",
     "scripts/proposals/verify-mwd-expo-prebuild-package-transition.manual.cjs": "d08a14fa099018bd373add3140d584e08241de8b",
     "scripts/proposals/inspect-mwd-tracking-apk.manual.py": "27a69e566587823394db187efeb199278325fe3d"
   },
