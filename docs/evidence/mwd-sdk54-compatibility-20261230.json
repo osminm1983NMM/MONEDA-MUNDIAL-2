@@ -1,0 +1,93 @@
+{
+  "schema": "MWD_SDK54_COMPATIBILITY_EVIDENCE_V1",
+  "repository": "osminm1983NMM/MONEDA-MUNDIAL-2",
+  "sourceCommit": "e9972eab8f4fc62a0962b2a2b2731aff044ac976",
+  "approvalCommit": "2d8d12cf7dae759dd82ba3757153e129a7f7554e",
+  "workflowRunId": 52765283968,
+  "workflowJobId": 163316004057,
+  "workflowConclusion": "success",
+  "verifiedFrom": "GitHub Actions job success and decoded log; 14 exact distinct pass labels and completion marker",
+  "previousAuditRunId": 52764161938,
+  "expectedChecks": 14,
+  "passedChecks": 14,
+  "failedChecks": 0,
+  "checks": [
+    {
+      "name": "authorized_exact_audited_inputs"
+    },
+    {
+      "name": "java17_android_sdk_paths_available_read_only"
+    },
+    {
+      "name": "npm_ci_exact_lock_no_lifecycle"
+    },
+    {
+      "name": "repeat_strict_audit_zero",
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      }
+    },
+    {
+      "name": "private_network_no_external_routes"
+    },
+    {
+      "name": "installed_dependency_graph_no_reported_problems"
+    },
+    {
+      "name": "expo_sdk54_dependency_compatibility"
+    },
+    {
+      "name": "nine_direct_packages_and_sdk54_cli",
+      "directCount": 9,
+      "expo": "54.0.38",
+      "reactNative": "0.81.5",
+      "cli": "54.0.28"
+    },
+    {
+      "name": "actual_tar_and_minimatch_resolution",
+      "tar": "8.2.3",
+      "minimatch": "11.0.31",
+      "contexts": 3
+    },
+    {
+      "name": "adapter_exact_source_and_transformed_hash",
+      "before": "2d2e70e60b45b7a6f5e5ca8b950a7daa40ca2004632bedf77f1f78323d84ebc7",
+      "after": "f78ec524734ffd16d35a3addeb98d24108b31afd21b6a210bec8c48103f7905f"
+    },
+    {
+      "name": "local_stream_extraction_strip_and_digest"
+    },
+    {
+      "name": "local_stream_filter_excludes_unselected_file"
+    },
+    {
+      "name": "local_stream_file_list_selection"
+    },
+    {
+      "name": "inputs_unchanged_no_native_build"
+    }
+  ],
+  "installedPackages": 726,
+  "installScriptsDisabled": true,
+  "packageBlob": "0c1e8693590d1c3dc5208d15571f6bbe35647cc4",
+  "lockBlob": "ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76",
+  "packageSha256": "32ad2f26e4a89030ac1f526ad5b034bf851529a0c269ee0233b388d484f1c6f4",
+  "lockSha256": "4244425adf8e5e4c5dce7ef10874a21c6f3b5ac16aa2eea989ff1e533b8375d3",
+  "adaptedHelperBlob": "3264e183ebdd011a6ce6c99c13d03b20a03aebb3",
+  "testFixtureBlob": "9358fa5a9e23bf3daff78380823c7b02bb198fbf",
+  "offlineRunnerBlob": "1078ac9212a6757a4b8fee4f9e2cce532343beb8",
+  "expoCheckOutput": "Dependencies are up to date",
+  "auditTotal": 0,
+  "activePackageFilesChanged": false,
+  "prebuildExecuted": false,
+  "gradleExecuted": false,
+  "apkBuilt": false,
+  "androidRuntimeValidated": false,
+  "productionReady": false,
+  "realMoneyEnabled": false
+}
