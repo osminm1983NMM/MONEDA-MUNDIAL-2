@@ -3,11 +3,11 @@ import {View, Text, Pressable, TextInput, StyleSheet} from 'react-native';
 import OfflineDigitalAssetScenarioLab from './OfflineDigitalAssetScenarioLab.draft.jsx';
 import OfflineThreePillarScenarioLab from './OfflineThreePillarScenarioLab.draft.jsx';
 import OfflineRemittanceReviewPreview from './OfflineRemittanceReviewPreview.draft.jsx';
-const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const {buildSyntheticScenarioAccounting}=require('./scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs');
-const {parseDemoAmount,formatDemoMinor,buildTrackingQuoteBundle}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
-const {saveOrderSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
-const {createRemittanceInteraction,reduceRemittanceInteraction,SCENARIOS}=require('./scripts/proposals/mwd-remittance-interaction-state.manual.cjs');
+const {parseDemoAmount,formatDemoMinor}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
+const {MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
+const {SCENARIOS}=require('./scripts/proposals/mwd-remittance-interaction-state.manual.cjs');
+const {deriveSyntheticRemittance,createRemittanceOrderSession,reduceRemittanceOrderSession}=require('./scripts/proposals/mwd-remittance-order-receipts.manual.cjs');
 // Presentation-only control. Stable identifiers are independent of language and
 // labels. The native disabled state and accessibility state remain synchronized.
 function DemoAction({id,title,onPress,disabled=false,selected,accessibilityLabel,accessibilityHint}){
@@ -32,23 +32,18 @@ const controls=StyleSheet.create({
  actionText:{color:'#fff',fontWeight:'700',textAlign:'center',fontSize:15},
  disabledText:{color:'#e2e8f0'}
 });
-const orderId='demo-order000000000000';
-const createdAtMs=1000;
 const statusLabels={QUOTED:['Cotización','Quote'],CONFIRMED:['Confirmación','Confirmation'],SIMULATED_PAID:['Entrega simulada','Simulated delivery'],SIMULATED_REFUNDED:['Reembolso simulado','Simulated refund'],CANCELLED:['Cancelación','Cancellation'],EXPIRED:['Vencimiento','Expiry']};
 const scenarioLabels={delivery:['Entrega y reembolso','Delivery and refund'],cancel:['Cancelación antes de confirmar','Cancellation before confirmation'],cancelAfterConfirm:['Cancelación tras confirmar','Cancellation after confirmation'],expiry:['Vencimiento','Expiry']};
-const baseFixture={mode:'SYNTHETIC',orderId,beneficiaryRef:'demo-beneficiary000000000',createdAtMs};
 // Separate six-pillar draft composition; the prior frozen candidate is unchanged.
 export default function OfflineSixPillarRemittanceWithReview(){
- // Amount, draft, order identity and lifecycle advance are committed atomically.
- const [interaction,dispatch]=useReducer(reduceRemittanceInteraction,undefined,createRemittanceInteraction);
+ // The active order and saved receipts share one atomic local reducer.
+ const [{interaction,receiptSession,receiptOutcome},dispatch]=useReducer(reduceRemittanceOrderSession,undefined,createRemittanceOrderSession);
  const {step,amount,draft,revision,scenario}=interaction;
  const appliedMinor=parseDemoAmount(amount),draftMinor=parseDemoAmount(draft);
  const validDraft=draftMinor!==null;
  const quoteInputPending=!validDraft||draftMinor!==appliedMinor;
- const [receiptSession,setReceiptSession]=useState(emptyReceiptSession);
  const receipts=receiptSession.records;
  const [receiptFilter,setReceiptFilter]=useState('ALL');
- const activeOrderId=orderId+String(revision);
  const states=SCENARIOS[scenario];
  // Retain the identity/step seen when React produced this control.
  const issue=(kind,payload={})=>dispatch({kind,expectedRevision:revision,expectedStep:step,...payload});
@@ -56,16 +51,11 @@ export default function OfflineSixPillarRemittanceWithReview(){
  const es=locale==='es';
  let data,order,reviewTerms;
  try {
-  const bundle=buildTrackingQuoteBundle(amount,createdAtMs);
-  reviewTerms=bundle.reviewTerms;
-  const fixture={...baseFixture,quote:bundle.quote};
-  order={...fixture,orderId:activeOrderId,events:states.slice(0,step).map((to,i)=>({
-   mode:'SYNTHETIC',eventId:'demo-event00000000000'+revision+'x'+i,orderId:activeOrderId,to,atMs:to==='EXPIRED'?fixture.quote.expiresAtMs:2000+i
-  }))};
-  data=buildRemittanceTracking(order,locale);
+  ({order,data,reviewTerms}=deriveSyntheticRemittance(interaction,locale));
  } catch {
   return <Text testID="mwd_remit_unavailable" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{color:'#fff'}}>{es?'Demostración no disponible':'Demo unavailable'}</Text>;
  }
+ const activeOrderId=data.orderId;
  // Reconciliation is an optional read-only illustration. Failure must never be
  // presented as a match or prevent the synthetic quote from remaining visible.
  let accounting=null;
@@ -89,13 +79,14 @@ export default function OfflineSixPillarRemittanceWithReview(){
  const rateText=reviewTerms.rateDenominator==='1'?reviewTerms.rateNumerator:reviewTerms.rateNumerator+'/'+reviewTerms.rateDenominator;
  const feeText=money(reviewTerms.feeMinor).replace(/\.00$/,'');
  const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
- const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceiptSession(old=>saveOrderSessionReceipt(old,order,data,locale));};
+ const saveReceipt=()=>issue('SAVE_RECEIPT',{expectedDraft:draft,expectedReceiptSession:receiptSession,locale});
  const receiptMessages={
   SAVED:['Comprobante DEMO guardado en esta sesión.','DEMO receipt saved for this session.'],
   UPDATED:['Comprobante DEMO actualizado.','DEMO receipt updated.'],
   UNCHANGED:['Este comprobante ya está guardado.','This receipt is already saved.'],
   FULL:['Límite alcanzado. Elimina un comprobante local antes de guardar otro.','Limit reached. Remove a local receipt before saving another.'],
   REJECTED:['No se guardó: datos del comprobante incompatibles o desactualizados.','Not saved: incompatible or outdated receipt data.'],
+  STALE:['No se aplicó el cambio: el ejemplo o los comprobantes cambiaron. Intenta de nuevo.','Change not applied: the example or receipts changed. Try again.'],
   REMOVED:['Comprobante local eliminado.','Local receipt removed.']
  };
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
@@ -145,11 +136,11 @@ export default function OfflineSixPillarRemittanceWithReview(){
   <DemoAction id="mwd_remit_receipt_save" title={es?'Guardar comprobante DEMO en memoria':'Save DEMO receipt in memory'} disabled={quoteInputPending||data.status==='QUOTED'} onPress={saveReceipt}/>
   <Text testID="mwd_remit_receipts" accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{es?'Comprobantes de esta sesión':'Receipts in this session'}</Text>
   <Text testID="mwd_remit_receipt_count" accessibilityLiveRegion="polite" style={{color:'#fff'}}>{es?'Comprobantes guardados':'Saved receipts'}: {receipts.length}/{MAX_RECEIPTS}</Text>
-  {receiptMessages[receiptSession.outcome]&&<Text testID="mwd_remit_receipt_message" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{receiptMessages[receiptSession.outcome][es?0:1]}</Text>}
+  {receiptMessages[receiptOutcome]&&<Text testID="mwd_remit_receipt_message" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{receiptMessages[receiptOutcome][es?0:1]}</Text>}
   <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><DemoAction key={status} id={'mwd_remit_filter_'+status} selected={receiptFilter===status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]+' ('+(receiptCounts[status]||0)+')'} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
   {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text testID="mwd_remit_receipts_empty" style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
-  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} testID={'mwd_remit_receipt_'+item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Eventos ficticios vinculados':'Linked fictional events'}: {item.uniqueEvents}</Text><Text style={{color:'#fff'}}>{es?'Solo cotización y estado de ejemplo; sin validez financiera ni prueba de cobro, desembolso o reembolso.':'Example quote and status only; no financial validity or proof of funding, payout, or refund.'}</Text><DemoAction id={'mwd_remit_remove_'+item.orderId} accessibilityLabel={(es?'Eliminar comprobante local ':'Remove local receipt ')+item.orderId} title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
-  <DemoAction id="mwd_remit_receipt_clear" title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
+  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} testID={'mwd_remit_receipt_'+item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Eventos ficticios vinculados':'Linked fictional events'}: {item.uniqueEvents}</Text><Text style={{color:'#fff'}}>{es?'Solo cotización y estado de ejemplo; sin validez financiera ni prueba de cobro, desembolso o reembolso.':'Example quote and status only; no financial validity or proof of funding, payout, or refund.'}</Text><DemoAction id={'mwd_remit_remove_'+item.orderId} accessibilityLabel={(es?'Eliminar comprobante local ':'Remove local receipt ')+item.orderId} title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>issue('REMOVE_RECEIPT',{orderId:item.orderId,expectedReceiptSession:receiptSession})}/></View>)}
+  <DemoAction id="mwd_remit_receipt_clear" title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>issue('CLEAR_RECEIPTS',{expectedReceiptSession:receiptSession})}/>
   <DemoAction id="mwd_remit_reset" title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>issue('RESET')}/>
   <OfflineDigitalAssetScenarioLab locale={locale}/>
   <OfflineThreePillarScenarioLab locale={locale}/>
