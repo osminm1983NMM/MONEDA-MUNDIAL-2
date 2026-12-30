@@ -2,14 +2,14 @@
 // Synthetic USD–HNL quotation arithmetic only. No provider quote, exchange,
 // transfer, payment, database access, real balances or network operations.
 const {snapshotFixture}=require('./mwd-remittance-fixture-snapshot.manual.cjs');
-const {reviewRemittanceQuote}=require('./mwd-parallel-financial-boundaries.manual.cjs');
+const {reviewRemittanceQuote,isCanonicalUnsigned}=require('./mwd-parallel-financial-boundaries.manual.cjs');
 function exact(o,keys){
   if(!o||Object.getPrototypeOf(o)!==Object.prototype||
      Reflect.ownKeys(o).length!==keys.length||!keys.every(k=>Object.hasOwn(o,k)))
     throw new TypeError('unexpected quote fields');
 }
 function integer(s,allowZero=false){
-  if(typeof s!=='string'||!/^(0|[1-9][0-9]{0,8})$/.test(s)||(!allowZero&&s==='0'))
+  if(!isCanonicalUnsigned(s,9,allowZero))
     throw new TypeError('canonical integer string required');
   return BigInt(s);
 }

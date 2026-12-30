@@ -5,7 +5,7 @@ import OfflineThreePillarScenarioLab from './OfflineThreePillarScenarioLab.draft
 import OfflineRemittanceReviewPreview from './OfflineRemittanceReviewPreview.draft.jsx';
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const {buildSyntheticScenarioAccounting}=require('./scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs');
-const {parseDemoAmount,formatDemoMinor,buildTrackingQuote}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
+const {parseDemoAmount,formatDemoMinor,buildTrackingQuoteBundle}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
 const {saveSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
 // Presentation-only control. Stable identifiers are independent of language and
 // labels. The native disabled state and accessibility state remain synchronized.
@@ -64,9 +64,11 @@ export default function OfflineSixPillarRemittanceWithReview(){
  const choose=(value)=>{if(quoteInputPending)return;reset();setScenario(value);};
  const [locale,setLocale]=useState('es');
  const es=locale==='es';
- let data,order;
+ let data,order,reviewTerms;
  try {
-  const fixture={...baseFixture,quote:buildTrackingQuote(amount,createdAtMs)};
+  const bundle=buildTrackingQuoteBundle(amount,createdAtMs);
+  reviewTerms=bundle.reviewTerms;
+  const fixture={...baseFixture,quote:bundle.quote};
   order={...fixture,orderId:activeOrderId,events:states.slice(0,step).map((to,i)=>({
    mode:'SYNTHETIC',eventId:'demo-event00000000000'+revision+'x'+i,orderId:activeOrderId,to,atMs:to==='EXPIRED'?fixture.quote.expiresAtMs:2000+i
   }))};
@@ -94,6 +96,8 @@ export default function OfflineSixPillarRemittanceWithReview(){
  // transition must invalidate an already acknowledged local review as well.
  const quoteReviewBlocked=quoteInputPending||data.status!=='QUOTED';
  const money=formatDemoMinor;
+ const rateText=reviewTerms.rateDenominator==='1'?reviewTerms.rateNumerator:reviewTerms.rateNumerator+'/'+reviewTerms.rateDenominator;
+ const feeText=money(reviewTerms.feeMinor).replace(/\.00$/,'');
  const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
  const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceiptSession(old=>saveSessionReceipt(old,data));};
  const receiptMessages={
@@ -106,7 +110,7 @@ export default function OfflineSixPillarRemittanceWithReview(){
  };
  return <View style={{padding:16,gap:10,backgroundColor:'#152338',borderRadius:12}}>
   <Text testID="mwd_remit_banner" accessibilityRole="header" style={{color:'#fff',fontWeight:'bold'}}>{data.banner}</Text>
-  <Text style={{color:'#fff'}}>{es?'Cotización ficticia: 25 HNL por USD; comisión fija USD 2':'Fictional quote: 25 HNL per USD; fixed USD 2 fee'}</Text>
+  <Text style={{color:'#fff'}}>{es?'Cotización ficticia: '+rateText+' HNL por USD; comisión fija USD '+feeText:'Fictional quote: '+rateText+' HNL per USD; fixed USD '+feeText+' fee'}</Text>
   <Text style={{color:'#fff'}}>{es?'Monto personalizado (USD 1.00–1000.00; punto o coma decimal)':'Custom amount (USD 1.00–1000.00; decimal point or comma)'}</Text>
   <TextInput testID="mwd_remit_amount" accessibilityLabel={es?'Monto en dólares':'Amount in dollars'} accessibilityHint={es?'Monto ficticio de uno a mil dólares; no mueve dinero.':'Fictional amount from one to one thousand dollars; no money is moved.'} keyboardType="decimal-pad" maxLength={12} value={draft} onChangeText={setDraft} style={{backgroundColor:'#fff',color:'#111',minHeight:48,padding:10,borderRadius:6}}/>
   {!validDraft&&<Text testID="mwd_remit_amount_error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffb4a9'}}>{es?'Introduce un monto válido':'Enter a valid amount'}</Text>}
@@ -122,7 +126,7 @@ export default function OfflineSixPillarRemittanceWithReview(){
   <Text testID="mwd_remit_total" style={{color:'#fff'}}>{es?'Total':'Total'}: USD {money(data.totalMinor)}</Text>
   <Text testID="mwd_remit_destination" style={{color:'#fff'}}>{es?'Importe HNL cotizado (ficticio)':'Quoted HNL amount (fictional)'}: HNL {money(data.destinationMinor)}</Text>
   {data.status!=='QUOTED'&&<Text testID="mwd_review_control_order_closed" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{es?'Esta orden ya avanzó. Inicia un ejemplo nuevo para revisar otra cotización.':'This order has advanced. Start a new example to review another quote.'}</Text>}
-  <OfflineRemittanceReviewPreview key={activeOrderId+":"+String(quoteReviewBlocked)} locale={locale} amountMinor={appliedMinor} revision={revision} quotePending={quoteReviewBlocked}/>
+  <OfflineRemittanceReviewPreview key={activeOrderId+":"+String(quoteReviewBlocked)} locale={locale} terms={reviewTerms} tracking={data} revision={revision} quotePending={quoteReviewBlocked}/>
   <Text testID="mwd_remit_scenario" style={{color:'#fff'}}>{es?'Escenario de demostración':'Demo scenario'}: {scenarioLabels[scenario][es?0:1]}</Text>
   <DemoAction id="mwd_remit_scenario_delivery" selected={scenario==='delivery'} title={es?'Entrega y reembolso':'Delivery and refund'} disabled={quoteInputPending} onPress={()=>choose('delivery')}/>
   <DemoAction id="mwd_remit_scenario_cancel" selected={scenario==='cancel'} title={scenarioLabels.cancel[es?0:1]} disabled={quoteInputPending} onPress={()=>choose('cancel')}/>

@@ -12,7 +12,7 @@ work="$(pwd -P)"
 [[ "$(id -u)" != 0 && -z "$(git remote)" && -z "$(git status --porcelain --untracked-files=all)" ]] || exit 2
 [[ "$(node --version)" == v22.24.0 ]] || exit 2
 src=scripts/proposals
-test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = 7b004e717175566d9fa577c6430f91feadf886fa
+test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = a35c40d60e5dd5414eaec0bae3a4b02fb30ce590
 node "$src/mwd-future-offline-source-gate.draft.cjs" MWD_FUTURE_OFFLINE_SOURCE_GATE_AUTHORIZED
 test "$(git hash-object --no-filters "$src/adapt-expo54-tar8.manual.cjs")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
 test "$(git hash-object --no-filters "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs")" = d08a14fa099018bd373add3140d584e08241de8b
@@ -43,6 +43,7 @@ sha256sum \
   "remittances/recipientDraft.js" \
   "remittances/transferAcknowledgment.js" \
   "remittances/transferDraft.js" \
+  "remittances/trackingReviewBinding.draft.js" \
   "scripts/proposals/mwd-asset-example-projection.draft.cjs" \
   "scripts/proposals/mwd-interactive-pillar-examples.draft.js" \
   "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs" \

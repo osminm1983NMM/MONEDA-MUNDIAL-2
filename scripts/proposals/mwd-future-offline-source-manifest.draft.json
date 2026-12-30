@@ -12,17 +12,18 @@
     "nexus/consentPreview.js": "30e4d21f6352c1d29443c684f8fbe4e610cc9c40",
     "nexus/request.js": "6d6a34172ddce7be65019ba952195bde075c22d1",
     "OfflineDigitalAssetScenarioLab.draft.jsx": "86df1f951df8b942932e721426b1239e996309b2",
-    "OfflineRemittanceReviewPreview.draft.jsx": "37bf763e0d07e93df07cf39a6d1328be5130ee4e",
-    "OfflineSixPillarRemittanceWithReview.draft.jsx": "74c947b2e9dda27a9421720e3c8b36ebf589ea40",
+    "OfflineRemittanceReviewPreview.draft.jsx": "5b6cd10dbcc28600b93cd5be9de922e90d2a2e1c",
+    "OfflineSixPillarRemittanceWithReview.draft.jsx": "6260867bea11b30e4096c2e88b1c733a6d733984",
     "OfflineSixPillarWithReviewApp.draft.jsx": "063b004a29c1c0f8a8e10c4a934935ed04ec589b",
     "OfflineThreePillarScenarioLab.draft.jsx": "484ca4aaa315564f09cd9e9514c8a670f080695e",
     "pay/recipientInput.js": "11dfa353b9f3256d560c5304321836ce138e993b",
     "pay/transferIntent.js": "b7e20cfd3865c89ec0cf6626524e70d1c1b795ba",
     "remittances/quoteConfirmation.js": "2d63f0e77e9c046f2ef21565ed4329448b685817",
-    "remittances/quotePreview.js": "5348f62c264497283eb5042eaecf7134f64c19ca",
+    "remittances/quotePreview.js": "de227b756bcfeca7c5e7d6cbc1839c32950b4105",
     "remittances/quoteReview.js": "9e15fb081cc34a969707b611dea83be01e4ab85b",
-    "remittances/quoteReviewSession.draft.js": "abbaee39c82ad16e5908ddd432e1e72826e3f21c",
+    "remittances/quoteReviewSession.draft.js": "59cb820851dc2c149f27135c1003d55a86733b1e",
     "remittances/recipientDraft.js": "ec493deeb9d522800144de275beaf9cfaca2a8e2",
+    "remittances/trackingReviewBinding.draft.js": "7507b6361021242fb09ac0269fd78bec43cca79a",
     "remittances/transferAcknowledgment.js": "c2ca341280911b368cb4de8f016cabfbd693dd24",
     "remittances/transferDraft.js": "32916d0796dac55cb9faee6d0d95fd0b30eb4f1b",
     "scripts/proposals/mwd-asset-example-projection.draft.cjs": "45fc5ff72014137fa71611c19db60997e34aecdb",
@@ -32,14 +33,14 @@
     "scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs": "2774e7b780ab3e1d7160ce5fc8b1705ffe141b90",
     "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs": "8ae8e9eb147de4d08fb9c711ea94fa5829bef0db",
     "scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs": "0052376b7637fa3bfba5b5be75b925bf3bf69034",
-    "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs": "1ef4522d705bf2d9cdb7c7391fb5e6b8fd88ff41",
+    "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs": "9ba2a739cb998e8fb8c29760aa78e9892f45b54d",
     "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs": "91aa4f8232c93d7c667fa464bd3ef54598404426",
     "scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs": "73466ffb8b98d1a1c5de83b637e4163b479fefe3",
     "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": "c90dc426ad49c4e4e815ebc844a562994dfd6f02",
     "scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs": "73aacbdd5130fdc21a02febb6094d36ef7183a97",
     "scripts/proposals/mwd-remittance-tracking-view.manual.cjs": "0337dfd1c6f17705cd0910c649fbeeed840aad92",
     "scripts/proposals/mwd-stable-redemption-transition.manual.cjs": "7b283ee06ebab0d179d267126b59169bd604f04f",
-    "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs": "8508a99639ae7d8be46ecadf867c7839f15122a5",
+    "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs": "4d01358c4c6353315ea1e9a1cbdb0734b8f31e07",
     "scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs": "fc3e2ca41b01c08bbed7a11c020ec91bc40df051",
     "scripts/proposals/mwd-variable-allocation-transition.manual.cjs": "191d163af1bff78a5e82d598b4a4ae23071d8513"
   },
@@ -78,7 +79,8 @@
       "scripts/proposals/mwd-asset-example-projection.draft.cjs"
     ],
     "OfflineRemittanceReviewPreview.draft.jsx": [
-      "remittances/quoteReviewSession.draft.js"
+      "remittances/quoteReviewSession.draft.js",
+      "remittances/trackingReviewBinding.draft.js"
     ],
     "OfflineSixPillarRemittanceWithReview.draft.jsx": [
       "OfflineDigitalAssetScenarioLab.draft.jsx",
@@ -116,6 +118,10 @@
     ],
     "remittances/recipientDraft.js": [
       "demo-data-boundary.js"
+    ],
+    "remittances/trackingReviewBinding.draft.js": [
+      "demo-data-boundary.js",
+      "remittances/transferDraft.js"
     ],
     "remittances/transferAcknowledgment.js": [
       "demo-data-boundary.js",

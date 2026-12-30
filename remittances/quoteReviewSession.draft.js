@@ -77,7 +77,7 @@ export function createLocalRemittanceReviewSession() {
     const time=tick(nowMs);
     return Object.freeze({
       mode:'DEMO',state,reviewAt,reviewExpiresAt,remainingMs:reviewExpiresAt===null?0:reviewExpiresAt-time,
-      quote,recipient:input===null?null:input.recipient,requiresServerVerification:true,executable:false
+      requestId:input===null?null:input.requestId,quote,recipient:input===null?null:input.recipient,requiresServerVerification:true,executable:false
     });
   }
   return Object.freeze({open,acknowledge,consumeLocalReview,snapshot,reset:()=>invalidate('EMPTY')});

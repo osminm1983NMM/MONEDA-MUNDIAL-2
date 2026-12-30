@@ -4,7 +4,7 @@ import {createLocalRemittanceReviewSession} from './remittances/quoteReviewSessi
 
 // DRAFT UI adapter for a future offline remittance candidate; not imported by any
 // frozen application entry. No submit RPC, user identity, real consent or settlement.
-const FIXTURE_ID='10000000-0000-4000-8000-000000000010';
+import {bindTrackingReview} from './remittances/trackingReviewBinding.draft.js';
 const allowedStates=new Set(['EMPTY','REVIEW','ACKNOWLEDGED','CONSUMED','EXPIRED','INVALIDATED']);
 function centsText(value){
   if(!Number.isSafeInteger(value)||value<0)throw Error('Invalid fictional amount');
@@ -12,14 +12,12 @@ function centsText(value){
 }
 // Every displayed detail comes from the immutable review session. Missing or
 // incompatible details never enable the local acknowledgment controls.
-function reviewDisclosure(view){
-  const q=view?.quote,r=view?.recipient;
-  if(!q||!r||q.mode!=='DEMO'||q.executable!==false||q.source!=='USD'||q.destination!=='HNL'||
-     typeof r.recipientCode!=='string'||!/^[A-Za-z0-9_-]{4,64}$/.test(r.recipientCode)||
-     r.country!=='HN'||!['CASH_PICKUP','BANK_DEPOSIT'].includes(r.deliveryMethod)||
-     ![q.principalCents,q.feeCents,q.totalCents,q.recipientCentavos,q.rateNumerator,q.rateDenominator].every(Number.isSafeInteger)||
-     q.principalCents<=0||q.feeCents<0||q.recipientCentavos<=0||q.rateNumerator<=0||q.rateDenominator<=0||
-     q.principalCents+q.feeCents!==q.totalCents)return null;
+function reviewDisclosure(view,binding){
+  const q=view?.quote,r=view?.recipient,expected=binding?.quote,recipient=binding?.recipient;
+  if(!q||!r||!expected||!recipient||view.requestId!==binding.input.requestId||
+     q.mode!=='DEMO'||q.executable!==false||recipient.verified!==false||recipient.executable!==false||
+     ['source','destination','principalCents','feeCents','totalCents','recipientCentavos','rateNumerator','rateDenominator'].some(k=>q[k]!==expected[k])||
+     ['recipientCode','country','deliveryMethod'].some(k=>r[k]!==recipient[k]))return null;
   return {q,r,rate:q.rateDenominator===1?String(q.rateNumerator):q.rateNumerator+'/'+q.rateDenominator};
 }
 function Action({id,title,onPress,disabled}){
@@ -28,11 +26,14 @@ function Action({id,title,onPress,disabled}){
     <Text style={s.buttonText}>{title}</Text>
   </Pressable>;
 }
-export default function OfflineRemittanceReviewPreview({locale='es',amountMinor='10000',quotePending=false,revision=0}){
+export default function OfflineRemittanceReviewPreview({locale='es',terms,tracking,quotePending=false,revision=0}){
   const es=locale==='es';
-  const valid=(locale==='es'||locale==='en')&&typeof amountMinor==='string'&&/^[1-9][0-9]{2,5}$/.test(amountMinor)&&
-    Number(amountMinor)>=100&&Number(amountMinor)<=100000&&quotePending===false&&Number.isSafeInteger(revision)&&revision>=0;
-  const contextKey=valid?revision+':'+amountMinor:'BLOCKED';
+  let binding=null;
+  if((locale==='es'||locale==='en')&&quotePending===false){
+    try{binding=bindTrackingReview({terms,tracking,revision});}catch{binding=null;}
+  }
+  const valid=binding!==null;
+  const contextKey=valid?binding.contextKey:'BLOCKED';
   const sessionRef=useRef(null);
   const contextRef=useRef(null);
   const [view,setView]=useState(null);
@@ -62,7 +63,7 @@ export default function OfflineRemittanceReviewPreview({locale='es',amountMinor=
   },[contextKey,valid,view?.state]);
   const safeView=view&&contextRef.current===contextKey&&allowedStates.has(view.state)&&view.mode==='DEMO'&&view.requiresServerVerification===true&&view.executable===false?view:null;
   const state=safeView?.state||'EMPTY';
-  const details=reviewDisclosure(safeView);
+  const details=reviewDisclosure(safeView,binding);
   function run(kind){
     if(!valid)return;
     if(kind==='ACK'&&(state!=='REVIEW'||!details))return;
@@ -70,17 +71,21 @@ export default function OfflineRemittanceReviewPreview({locale='es',amountMinor=
     const session=current();
     try{
       if(kind==='OPEN'){
-        setView(session.open({
-          requestId:FIXTURE_ID,
-          recipient:{recipientCode:'demo_hn_local',country:'HN',deliveryMethod:'CASH_PICKUP'},
-          quoteInput:{principalCents:Number(amountMinor),feeCents:200,rateNumerator:25,rateDenominator:1}
-        },Date.now()));
+        const opened=session.open(binding.input,Date.now());
+        if(!reviewDisclosure(opened,binding))throw Error('Tracking quote mismatch');
+        setView(opened);
         setNotice(null);
       }else if(kind==='ACK'){
-        setView(session.acknowledge(Date.now(),true));setNotice(null);
+        const acknowledged=session.acknowledge(Date.now(),true);
+        if(!reviewDisclosure(acknowledged,binding))throw Error('Tracking quote mismatch');
+        setView(acknowledged);setNotice(null);
       }else if(kind==='CONSUME'){
         const result=session.consumeLocalReview(Date.now());
-        if(result.executable!==false||result.realConsent!==false||result.requiresServerAuthorization!==true)throw Error('Unsafe result');
+        if(result.executable!==false||result.realConsent!==false||result.requiresServerAuthorization!==true||
+           result.requestId!==binding.input.requestId||result.sourceCurrency!==binding.quote.source||
+           result.destinationCurrency!==binding.quote.destination||
+           ['principalCents','feeCents','totalCents','recipientCentavos','rateNumerator','rateDenominator'].some(k=>result[k]!==binding.quote[k]))
+          throw Error('Unsafe or mismatched local result');
         setView(session.snapshot(Date.now()));setNotice('CONSUMED');
       }
     }catch{session.reset();setView(null);setNotice('INVALIDATED');}
@@ -92,6 +97,9 @@ export default function OfflineRemittanceReviewPreview({locale='es',amountMinor=
     <Text testID="mwd_review_control_boundary" style={s.notice}>
       {es?'Solo revisión local, sin autorización de pago ni consentimiento real.':'Local review only, no payment authorization or real consent.'}
     </Text>
+    {!valid&&quotePending===false&&<Text testID="mwd_review_control_binding_blocked" accessibilityRole="alert" style={s.notice}>
+      {es?'Revisión bloqueada: la cotización no coincide con la orden ficticia.':'Review blocked: quote does not match the fictional order.'}
+    </Text>}
     <Action id="mwd_review_control_open" title={es?'Revisar cotización':'Review quote'} disabled={!valid} onPress={()=>run('OPEN')}/>
     {details&&<View style={s.disclosure}>
       <Text testID="mwd_review_control_recipient" style={s.text}>

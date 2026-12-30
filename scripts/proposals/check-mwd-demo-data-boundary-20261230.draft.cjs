@@ -14,9 +14,9 @@ const PINS=Object.freeze({
   "pay/recipientInput.js": "11dfa353b9f3256d560c5304321836ce138e993b",
   "pay/transferIntent.js": "b7e20cfd3865c89ec0cf6626524e70d1c1b795ba",
   "remittances/quoteConfirmation.js": "2d63f0e77e9c046f2ef21565ed4329448b685817",
-  "remittances/quotePreview.js": "5348f62c264497283eb5042eaecf7134f64c19ca",
+  "remittances/quotePreview.js": "de227b756bcfeca7c5e7d6cbc1839c32950b4105",
   "remittances/quoteReview.js": "9e15fb081cc34a969707b611dea83be01e4ab85b",
-  "remittances/quoteReviewSession.draft.js": "abbaee39c82ad16e5908ddd432e1e72826e3f21c",
+  "remittances/quoteReviewSession.draft.js": "59cb820851dc2c149f27135c1003d55a86733b1e",
   "remittances/recipientDraft.js": "ec493deeb9d522800144de275beaf9cfaca2a8e2",
   "remittances/transferAcknowledgment.js": "c2ca341280911b368cb4de8f016cabfbd693dd24",
   "remittances/transferDraft.js": "32916d0796dac55cb9faee6d0d95fd0b30eb4f1b"
