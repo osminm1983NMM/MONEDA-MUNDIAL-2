@@ -1,0 +1,181 @@
+{
+  "schema": "MWD_DEPENDENCY_REMEDIATION_AUDIT_V1",
+  "repository": "osminm1983NMM/MONEDA-MUNDIAL-2",
+  "sourceCommit": "e9972eab8f4fc62a0962b2a2b2731aff044ac976",
+  "approvalCommit": "918f8d89b7cd5800368e16b2c108849ba47aa78d",
+  "workflowRunId": 52764161938,
+  "workflowJobId": 163312191722,
+  "runConclusion": "success",
+  "verifiedFrom": "GitHub Actions job and decoded log; exact reconstructed SHA-256 match",
+  "priorAudit": {
+    "workflowRunId": 52762026312,
+    "total": 4,
+    "high": 1,
+    "moderate": 1,
+    "low": 2
+  },
+  "audit": {
+    "status": "PROPOSAL_AUDIT",
+    "exitCode": 0,
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "findings": [],
+    "scope": "npm audit --package-lock-only --omit=dev --audit-level=low"
+  },
+  "versions": {
+    "tar": {
+      "before": "8.0.2",
+      "proposed": "8.2.3"
+    },
+    "minimatch": {
+      "before": "11.0.10",
+      "proposed": "11.0.31"
+    }
+  },
+  "directDependencies": [
+    {
+      "name": "@react-native-async-storage/async-storage",
+      "version": "2.2.0",
+      "previousVersion": "2.2.0"
+    },
+    {
+      "name": "@supabase/supabase-js",
+      "version": "2.119.2",
+      "previousVersion": "2.119.2"
+    },
+    {
+      "name": "expo",
+      "version": "54.0.38",
+      "previousVersion": "54.0.38"
+    },
+    {
+      "name": "expo-secure-store",
+      "version": "15.0.8",
+      "previousVersion": "15.0.8"
+    },
+    {
+      "name": "react",
+      "version": "19.1.0",
+      "previousVersion": "19.1.0"
+    },
+    {
+      "name": "react-native",
+      "version": "0.81.5",
+      "previousVersion": "0.81.5"
+    },
+    {
+      "name": "react-native-get-random-values",
+      "version": "1.11.0",
+      "previousVersion": "1.11.0"
+    },
+    {
+      "name": "react-native-safe-area-context",
+      "version": "5.6.2",
+      "previousVersion": "5.6.2"
+    },
+    {
+      "name": "react-native-url-polyfill",
+      "version": "2.0.0",
+      "previousVersion": "2.0.0"
+    }
+  ],
+  "lockEntries": {
+    "before": 735,
+    "after": 737,
+    "changedCount": 7,
+    "changes": [
+      {
+        "path": "node_modules/@expo/fingerprint/node_modules/minimatch",
+        "before": null,
+        "after": "11.0.31",
+        "depBefore": null,
+        "depAfter": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.14",
+          "brace-expansion": "^5.1.6"
+        }
+      },
+      {
+        "path": "node_modules/@isaacs/nonrecursive-glob-match",
+        "before": "1.1.0",
+        "after": "1.1.14",
+        "depBefore": null,
+        "depAfter": null
+      },
+      {
+        "path": "node_modules/brace-expansion",
+        "before": "5.1.0",
+        "after": "5.1.6",
+        "depBefore": {
+          "balanced-match": "^4.0.2"
+        },
+        "depAfter": {
+          "balanced-match": "^4.0.2"
+        }
+      },
+      {
+        "path": "node_modules/expo/node_modules/minimatch",
+        "before": null,
+        "after": "11.0.31",
+        "depBefore": null,
+        "depAfter": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.14",
+          "brace-expansion": "^5.1.6"
+        }
+      },
+      {
+        "path": "node_modules/glob/node_modules/minimatch",
+        "before": null,
+        "after": "11.0.31",
+        "depBefore": null,
+        "depAfter": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.14",
+          "brace-expansion": "^5.1.6"
+        }
+      },
+      {
+        "path": "node_modules/minimatch",
+        "before": "11.0.10",
+        "after": null,
+        "depBefore": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.0",
+          "brace-expansion": "^5.0.12"
+        },
+        "depAfter": null
+      },
+      {
+        "path": "node_modules/tar",
+        "before": "8.0.2",
+        "after": "8.2.3",
+        "depBefore": null,
+        "depAfter": null
+      }
+    ]
+  },
+  "proposalFiles": [
+    {
+      "path": "scripts/proposals/mwd-integrated-dependency-package-20261230.draft.json",
+      "blob": "0c1e8693590d1c3dc5208d15571f6bbe35647cc4",
+      "sha256": "32ad2f26e4a89030ac1f526ad5b034bf851529a0c269ee0233b388d484f1c6f4"
+    },
+    {
+      "path": "scripts/proposals/mwd-integrated-dependency-lock-20261230.draft.json",
+      "blob": "ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76",
+      "sha256": "4244425adf8e5e4c5dce7ef10874a21c6f3b5ac16aa2eea989ff1e533b8375d3"
+    }
+  ],
+  "exactReconstructionVerified": true,
+  "dependencyInstallPerformed": false,
+  "lifecycleScriptsExecuted": false,
+  "compatibilityValidated": false,
+  "activePackageFilesChanged": false,
+  "apkBuilt": false,
+  "androidRuntimeValidated": false,
+  "productionReady": false,
+  "realMoneyEnabled": false
+}
