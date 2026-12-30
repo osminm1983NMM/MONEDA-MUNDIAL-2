@@ -1,0 +1,83 @@
+{
+  "schema": "MWD_ORIGINAL_25_RECOVERY_EVIDENCE_V1",
+  "date": "2026-12-30",
+  "run": 52781521888,
+  "job": 163371367931,
+  "activationCommit": "04dab7e63f7d87f334e630fcf1be876060535dcf",
+  "source": "1c589c3244ced5aada14edb87ea77535d640327d",
+  "conclusion": "failure",
+  "sourceApprovalAndHistoricalEvidenceGate": "success",
+  "audit": {
+    "findings": 0,
+    "passed": true
+  },
+  "build": {
+    "status": "PASSED_STATIC_ONLY",
+    "sha256": "20b3f26a27ac1e4fe96f647554f7e5871f88088df8c05e84e17f55fc2e66bfc9",
+    "package": "com.monedamundial.app.reconcilelab",
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "signatureVerified": true,
+    "apkRetained": false
+  },
+  "isolation": {
+    "privateMountProof": true,
+    "hostNetworkProof": true,
+    "api35Boot": true,
+    "guestRestrictions": true
+  },
+  "failure": {
+    "stage": "empty emulator HOME baseline before install",
+    "dumpExitCodes": [
+      137,
+      137,
+      137
+    ],
+    "focus": {
+      "focused_app": "unknown",
+      "window_focus": "none"
+    },
+    "rootCause": "UNKNOWN; exit 137 alone does not prove guest or host OOM",
+    "candidateInstalled": false,
+    "appCasesCompleted": 0,
+    "appCasesExpected": 25,
+    "artifacts": 0
+  },
+  "previousGuestOnly": {
+    "run": 52555098696,
+    "job": 162607319054,
+    "conclusion": "failure",
+    "isolatedBoot": true,
+    "diagnosticFailure": "ADB exit 224 before guest measurement; settings service broken pipe observed",
+    "appInstalled": false
+  },
+  "nextInactiveProposal": {
+    "branch": "draft/host-memory-evidence-20261229",
+    "guestMemoryMiB": 3072,
+    "hostMinimumHeadroomGiB": 6,
+    "measurements": [
+      "Host cgroup memory.current, limits and event deltas outside isolated mount namespace",
+      "Guest memory and framework services before radio configuration",
+      "Two consecutive stable service checks",
+      "Focused HOME and fresh UI hierarchy",
+      "No app installation, app tests or build"
+    ],
+    "pinnedFiles": {
+      "guest": "09064d76b7fa3d0b8c55f53a1d81f79f3ac46efe",
+      "host": "0f223ea40bbc56a401ffc120016cd206e269413e",
+      "inner": "750473cbe78f788d8470087bfb006b7def8d7245",
+      "outer": "b7cdacd3363c45992775a716c3cd56c0b2ed7468",
+      "guard": "c509964f22ceafd02d8f59125586eb8c7d86ec01"
+    },
+    "registered": false,
+    "approved": false,
+    "executed": false
+  },
+  "limitations": [
+    "Logs and official run/job/artifact metadata reviewed; no new tests or runtime invoked to create this record.",
+    "The 3 GiB hypothesis is unproven and the memory observer must not weaken host/guest isolation or treat missing memory counters as zero.",
+    "Old failed activation SHA is unchanged; original 25 and integrated 51 remain not accepted."
+  ]
+}
