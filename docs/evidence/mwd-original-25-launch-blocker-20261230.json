@@ -1,0 +1,95 @@
+{
+  "schema": "MWD_ORIGINAL_25_LAUNCH_BLOCKER_V1",
+  "date": "2026-12-30",
+  "scope": "read-only GitHub run metadata, timestamped logs and source comparison; no new execution",
+  "runtime": {
+    "runId": 52528162824,
+    "jobId": 162514445480,
+    "conclusion": "failure",
+    "head": "7fb260950a48f8627e9138f2a3f0ca2baac85841",
+    "candidateSource": "4fd65289cdc4ae7fef9516e071abced544e22857",
+    "harnessBlob": "f018ee273a900b20f4b576f02e80f2bdddf4dddc",
+    "historicalApkSha256": "e7b5b51b662179d8beda7714268c33bff8ea9ea6eb8d4845a39c5168b37c0a9a",
+    "auditVulnerabilities": 0,
+    "apkBytes": 34540319,
+    "privateMountProof": true,
+    "bootSeconds": 486,
+    "guestRestrictions": {
+      "airplane": 1,
+      "wifi": 0,
+      "phone": "unavailable"
+    },
+    "install": {
+      "returncode": 0,
+      "successLine": true,
+      "failureLine": false,
+      "identityVerified": true
+    },
+    "launch": {
+      "returncode": 0,
+      "status": "ok",
+      "elapsedSeconds": 25.8,
+      "lastResumed": true,
+      "titleSeen": false,
+      "offlineBannerSeen": false
+    },
+    "crashBuffer": {
+      "candidateProcess": false,
+      "fatalException": false,
+      "nativeCrash": false
+    },
+    "uiCasesCompleted": 0,
+    "uiCasesExpected": 25,
+    "rootCause": "UNDETERMINED",
+    "apkRetained": false
+  },
+  "predecessors": [
+    {
+      "runId": 52137611586,
+      "jobId": 161218809243,
+      "conclusion": "failure",
+      "stage": "installed exact APK, activity failed to launch; 0/25"
+    },
+    {
+      "runId": 52525909007,
+      "jobId": 162506839516,
+      "conclusion": "failure",
+      "stage": "node-forge audit, 1 high vulnerability; before APK build or installation"
+    }
+  ],
+  "recovery": {
+    "diagnosticHarnessBlob": "c509964f22ceafd02d8f59125586eb8c7d86ec01",
+    "originalLabelsCount": 25,
+    "diagnosticLabelsCount": 25,
+    "orderedLabelsIdentical": true,
+    "addedMarkers": [
+      "MWD_GUEST_HOME_BASELINE_POLL",
+      "MWD_LAUNCH_UI_POLL",
+      "MWD_LAUNCH_WINDOW_JS_EVIDENCE",
+      "MWD_CANDIDATE_ANR_DIALOG_BLOCKED"
+    ],
+    "verifiedOnEmulator": false,
+    "originalSourcePackageBlob": "ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0",
+    "originalSourceLockBlob": "3f010d061b30c82d2220dbafa8a292d4965e6350",
+    "auditedPackageBlob": "0c1e8693590d1c3dc5208d15571f6bbe35647cc4",
+    "auditedLockBlob": "ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76",
+    "directDependenciesUnchanged": 9,
+    "lockPackageRecordsChanged": 7,
+    "compatibilityRunId": 52765283968,
+    "buildRunId": 52767244378,
+    "buildCandidate": "ec10bb070405281704a508aa8829a081ed1ca05b",
+    "required": "Prepare original frozen source with audited lock, source-specific build gate and Expo tar adapter; new authorization, exact fresh digest and isolated execution. No old APK reuse. No runtime acceptance from diagnostics.",
+    "draftMaterializationManifest": "scripts/proposals/original-25-audited-lock-recovery/materialization-plan.draft.json",
+    "materializationManifestBlob": "df7404047456d3ac0090b1667c677d1721ba5d60",
+    "sourceGatePins": {
+      "unchanged": 41,
+      "total": 43,
+      "changed": [
+        "package.json",
+        "package-lock.json"
+      ]
+    },
+    "draftsExecuted": false
+  },
+  "status": "BLOCKED_ORIGINAL_25_UI_ACCEPTANCE"
+}

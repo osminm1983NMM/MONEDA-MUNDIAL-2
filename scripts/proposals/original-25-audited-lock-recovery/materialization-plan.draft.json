@@ -1,0 +1,44 @@
+{
+  "schema": "MWD_ORIGINAL_25_DEPENDENCY_ONLY_MATERIALIZATION_V1",
+  "status": "INACTIVE_NOT_AUTHORIZED",
+  "baseSource": "4fd65289cdc4ae7fef9516e071abced544e22857",
+  "auditedDependencySource": "ec10bb070405281704a508aa8829a081ed1ca05b",
+  "replacements": [
+    {
+      "destination": "package.json",
+      "oldBlob": "ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0",
+      "newBlob": "0c1e8693590d1c3dc5208d15571f6bbe35647cc4"
+    },
+    {
+      "destination": "package-lock.json",
+      "oldBlob": "3f010d061b30c82d2220dbafa8a292d4965e6350",
+      "newBlob": "ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76"
+    },
+    {
+      "destination": "scripts/proposals/adapt-expo54-tar8.manual.cjs",
+      "oldBlob": "5958c79465d0d2162c8338bddb94623abc6adb8a",
+      "newBlob": "3264e183ebdd011a6ce6c99c13d03b20a03aebb3"
+    },
+    {
+      "destination": "scripts/proposals/mwd-six-pillar-offline-source-gate.draft.cjs",
+      "oldBlob": "2a4d81d1249ad3f0c2579d0c2348c5467d7613c7",
+      "newBlob": "8f6e890aca061af0f8f9bb4a1742307ef223ba08",
+      "draftPath": "scripts/proposals/original-25-audited-lock-recovery/mwd-six-pillar-offline-source-gate.draft.cjs"
+    },
+    {
+      "destination": "scripts/proposals/build-mwd-six-pillar-offline-internal.draft.sh",
+      "oldBlob": "5c5a6e66b356e6d6710af4acdd0408a77c2fbb02",
+      "newBlob": "7c3befd31b316f4fb1b52aa5dd64188e829bd88f",
+      "draftPath": "scripts/proposals/original-25-audited-lock-recovery/build-mwd-six-pillar-offline-internal.draft.sh"
+    }
+  ],
+  "preservedSourcePins": 41,
+  "totalSourcePins": 43,
+  "exactExpectedDiffCount": 5,
+  "buildAuthorizationToken": "MWD_ORIGINAL_25_AUDITED_BUILD_AUTHORIZED",
+  "runtimeAuthorization": "not granted; new separately pinned host wrapper and workflow required",
+  "buildExecuted": false,
+  "sourceGateExecuted": false,
+  "testsExecuted": 0,
+  "notes": "Copy only exact blobs onto a separate draft based on baseSource; verify exact five-path diff and all 43 pins. Never use the supplied drafts on expanded 51-case candidate. No workflow or authorization marker created."
+}
