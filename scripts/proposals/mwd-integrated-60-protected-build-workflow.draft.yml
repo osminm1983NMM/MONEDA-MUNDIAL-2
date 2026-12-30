@@ -1,0 +1,109 @@
+# INACTIVE DRAFT: activate only after separate owner approval of compilation.
+# No emulator, APK upload, publishing, hosted operations or real funds.
+name: MWD integrated 60 verified - protected internal APK
+on:
+  push:
+    branches: [draft/demo-data-boundary-convergence-20261230]
+    paths: ['docs/authorizations/mwd-integrated-60-protected-build-20261230.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-integrated-60-protected-build-20261230
+  cancel-in-progress: false
+jobs:
+  internal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact candidate, separate approval and prior synthetic result
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/draft/demo-data-boundary-convergence-20261230 ]]
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          [[ "$GITHUB_REPOSITORY" == osminm1983NMM/MONEDA-MUNDIAL-2 ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=e9972eab8f4fc62a0962b2a2b2731aff044ac976
+          synthetic=5ad4981c6c3a7fff0cca72c3782e049986427eb3
+          evidence=dc1d29ae6a6772d4cc2c97198a89c0342d577798
+          git merge-base --is-ancestor "$source" "$synthetic"
+          git merge-base --is-ancestor "$synthetic" "$evidence"
+          git merge-base --is-ancestor "$evidence" "$GITHUB_SHA"
+          marker=docs/authorizations/mwd-integrated-60-protected-build-20261230.txt
+          git show "$GITHUB_SHA:$marker" | cmp - <(printf '%s\n' MWD_INTEGRATED_60_PROTECTED_BUILD_AUTHORIZED "$source" "$synthetic" "$evidence" 52759880975 163297645466 c6b3eb255aba8e917a788d96e26f2cc6681447a6 71369d87716a1e351813d1aba144df9a7fa413ec e949bb094c963b334d7bdefd958fb1d36f906120 319b04caefb96a20dc411b8056864fa9a967b9f7 BUILD_ONLY_NO_RUNTIME)
+          # Refuse a marker already present in the immediate parent.
+          if git cat-file -e "$GITHUB_SHA^:$marker" 2>/dev/null; then exit 2; fi
+          test "$(git rev-parse "$source:scripts/proposals/mwd-future-offline-source-manifest.draft.json")" = c6b3eb255aba8e917a788d96e26f2cc6681447a6
+          test "$(git rev-parse "$source:scripts/proposals/mwd-future-offline-source-gate.draft.cjs")" = 71369d87716a1e351813d1aba144df9a7fa413ec
+          test "$(git rev-parse "$source:scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh")" = e949bb094c963b334d7bdefd958fb1d36f906120
+          test "$(git rev-parse "$synthetic:scripts/proposals/mwd-integrated-60-case-plan.draft.json")" = 6696e789323bd51acbe11323bdfd4b7c8a225259
+          test "$(git rev-parse "$synthetic:scripts/proposals/run-mwd-integrated-60-isolated.draft.py")" = 35e673674823203e7b22f11aab8479951137e684
+          test "$(git rev-parse "$synthetic:.github/workflows/mwd-integrated-60-isolated-20261230.yml")" = 0648dfa996ff93316d9417380071d8c879df0209
+          evidence_path=docs/evidence/mwd-integrated-60-20261230.json
+          test "$(git rev-parse "$evidence:$evidence_path")" = 319b04caefb96a20dc411b8056864fa9a967b9f7
+          test "$(git hash-object --no-filters "$evidence_path")" = 319b04caefb96a20dc411b8056864fa9a967b9f7
+          jq -e --arg source "$source" --arg synthetic "$synthetic" '
+            .repository == "osminm1983NMM/MONEDA-MUNDIAL-2" and
+            .workflowRunId == 52759880975 and
+            .workflowJobId == 163297645466 and
+            .workflowJobConclusion == "success" and
+            (.ledger |
+              .schema == "MWD_INTEGRATED_60_EVIDENCE_V1" and
+              .status == "PASSED_60_SYNTHETIC_ONLY" and
+              .candidateSourceCommit == $source and .approvalCommit == $synthetic and
+              .expectedCases == 60 and .confirmedPassedCases == 60 and
+              .planBlob == "6696e789323bd51acbe11323bdfd4b7c8a225259" and
+              .runnerBlob == "35e673674823203e7b22f11aab8479951137e684" and
+              ([.groups[].expectedCases] == [16,18,12,14]) and
+              all(.groups[]; .status == "PASSED" and .returnCode == 0 and
+                .expectedCases == .verifiedCases and
+                .expectedCases == .observedPassLines and
+                .expectedCases == (.verifiedLabels|length)) and
+              .apkBuilt == false and .runtimeValidated == false and
+              .productionReady == false and .realMoneyEnabled == false)
+          ' "$evidence_path" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52759880975" | jq -e --arg sha "$synthetic" '
+            .head_sha == $sha and .head_branch == "draft/demo-data-boundary-convergence-20261230" and
+            .path == ".github/workflows/mwd-integrated-60-isolated-20261230.yml" and
+            .event == "push" and .run_attempt == 1 and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52759880975/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 163297645466 and
+            .jobs[0].status == "completed" and .jobs[0].conclusion == "success"' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build sign and statically inspect frozen internal DEMO only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          source=e9972eab8f4fc62a0962b2a2b2731aff044ac976
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --no-local --no-checkout -- "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach "$source"
+          git remote remove origin
+          test "$(git rev-parse HEAD)" = "$source"
+          test -z "$(git remote)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git hash-object --no-filters scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh)" = e949bb094c963b334d7bdefd958fb1d36f906120
+          bash scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh MWD_FUTURE_OFFLINE_BUILD_AUTHORIZED
+          echo "MWD_PROTECTED_BUILD_ONLY candidate=$source prior_synthetic_run=52759880975 runtime_validated=false production_ready=false"
+          # APK is temporary. No artifact upload, publication, installation or UI tests.
