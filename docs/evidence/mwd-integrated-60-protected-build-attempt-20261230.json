@@ -1,0 +1,58 @@
+{
+  "schema": "MWD_PROTECTED_BUILD_ATTEMPT_V1",
+  "repository": "osminm1983NMM/MONEDA-MUNDIAL-2",
+  "sourceCommit": "e9972eab8f4fc62a0962b2a2b2731aff044ac976",
+  "approvalCommit": "ecf31e78625b5b038530c0d0196438e6ee1c3467",
+  "workflowRunId": 52762026312,
+  "workflowJobId": 163304928545,
+  "conclusion": "failure",
+  "verifiedFrom": "GitHub Actions job conclusion and decoded job log",
+  "steps": {
+    "approvalAndPriorEvidence": "success",
+    "nodeSetup": "success",
+    "javaSetup": "success",
+    "sourceGate": {
+      "status": "MWD_FUTURE_PINNED_SOURCE_READY",
+      "sourceFiles": 41,
+      "pinnedFiles": 52,
+      "plannedUiCases": 51
+    },
+    "npmCi": "completed; 724 packages added with scripts disabled",
+    "npmAudit": {
+      "status": "failed",
+      "exitCode": 1,
+      "counts": {
+        "low": 2,
+        "moderate": 1,
+        "high": 1,
+        "total": 4
+      },
+      "reportedRoots": [
+        {
+          "name": "minimatch",
+          "affectedRange": "11.0.0 - 11.0.24",
+          "severity": "moderate"
+        },
+        {
+          "name": "tar",
+          "affectedRange": "<=8.2.0",
+          "severity": "high"
+        }
+      ],
+      "otherAffectedPackages": [
+        "@expo/cli",
+        "expo"
+      ],
+      "auditSuggestedBreakingExpoVersion": "58.1.5"
+    }
+  },
+  "newFinancialTests": 0,
+  "gradleInvoked": false,
+  "apkBuilt": false,
+  "apkSigned": false,
+  "apkInspected": false,
+  "androidRuntimeValidated": false,
+  "productionReady": false,
+  "realMoneyEnabled": false,
+  "reason": "Strict audit stopped the protected build before native prebuild, Gradle, signing or inspection. Do not relax the audit or run forced upgrade."
+}
