@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {execFileSync}=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const manifestPath='scripts/proposals/mwd-future-offline-source-manifest.draft.json';
-const manifestBlob='3dba03c1c25e660d2a54ec6019f5d842b7b3c776';
+const manifestBlob='c6b3eb255aba8e917a788d96e26f2cc6681447a6';
 const approvedExternal=Object.freeze(['react','react-native','react-native-safe-area-context']);
 const blockedPermissions=['INTERNET','ACCESS_NETWORK_STATE','USE_BIOMETRIC','USE_FINGERPRINT',
  'SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE','RECORD_AUDIO','CAMERA',

@@ -18,7 +18,7 @@ const PINS=Object.freeze({
   "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": "97cab40c0b85e3f62ca5807132eed60f5f60a762",
   "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs": "8ae8e9eb147de4d08fb9c711ea94fa5829bef0db",
   "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs": "9ba2a739cb998e8fb8c29760aa78e9892f45b54d",
-  "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs": "91aa4f8232c93d7c667fa464bd3ef54598404426",
+  "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs": "f1ec40c6347eb18eee674945a703cf4b353184ac",
   "scripts/proposals/mwd-remittance-tracking-view.manual.cjs": "0337dfd1c6f17705cd0910c649fbeeed840aad92",
   "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs": "4d01358c4c6353315ea1e9a1cbdb0734b8f31e07"
 });

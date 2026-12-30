@@ -13,7 +13,7 @@
     "nexus/request.js": "6d6a34172ddce7be65019ba952195bde075c22d1",
     "OfflineDigitalAssetScenarioLab.draft.jsx": "86df1f951df8b942932e721426b1239e996309b2",
     "OfflineRemittanceReviewPreview.draft.jsx": "5b6cd10dbcc28600b93cd5be9de922e90d2a2e1c",
-    "OfflineSixPillarRemittanceWithReview.draft.jsx": "6260867bea11b30e4096c2e88b1c733a6d733984",
+    "OfflineSixPillarRemittanceWithReview.draft.jsx": "0f15b1e1fddfa80498cdf764c290e62edcd21631",
     "OfflineSixPillarWithReviewApp.draft.jsx": "063b004a29c1c0f8a8e10c4a934935ed04ec589b",
     "OfflineThreePillarScenarioLab.draft.jsx": "484ca4aaa315564f09cd9e9514c8a670f080695e",
     "pay/recipientInput.js": "11dfa353b9f3256d560c5304321836ce138e993b",
@@ -34,9 +34,9 @@
     "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs": "8ae8e9eb147de4d08fb9c711ea94fa5829bef0db",
     "scripts/proposals/mwd-remittance-funding-reconciliation.manual.cjs": "0052376b7637fa3bfba5b5be75b925bf3bf69034",
     "scripts/proposals/mwd-remittance-fx-arithmetic.manual.cjs": "9ba2a739cb998e8fb8c29760aa78e9892f45b54d",
-    "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs": "91aa4f8232c93d7c667fa464bd3ef54598404426",
+    "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs": "f1ec40c6347eb18eee674945a703cf4b353184ac",
     "scripts/proposals/mwd-remittance-payout-reconciliation.manual.cjs": "73466ffb8b98d1a1c5de83b637e4163b479fefe3",
-    "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": "c90dc426ad49c4e4e815ebc844a562994dfd6f02",
+    "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": "a5603443ca68d75caf1612bf47bdd3f7a8b7038a",
     "scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs": "73aacbdd5130fdc21a02febb6094d36ef7183a97",
     "scripts/proposals/mwd-remittance-tracking-view.manual.cjs": "0337dfd1c6f17705cd0910c649fbeeed840aad92",
     "scripts/proposals/mwd-stable-redemption-transition.manual.cjs": "7b283ee06ebab0d179d267126b59169bd604f04f",
@@ -173,7 +173,12 @@
       "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
       "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs"
     ],
-    "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": [],
+    "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": [
+      "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs",
+      "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
+      "scripts/proposals/mwd-remittance-tracking-view.manual.cjs",
+      "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs"
+    ],
     "scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs": [
       "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs",
       "scripts/proposals/mwd-remittance-order-lifecycle.manual.cjs"

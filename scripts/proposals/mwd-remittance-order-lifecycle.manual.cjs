@@ -9,7 +9,8 @@ const next=Object.freeze({
   CANCELLED:Object.freeze([]), EXPIRED:Object.freeze([]), SIMULATED_REFUNDED:Object.freeze([])
 });
 function requireId(v) {
-  if(typeof v!=='string'||!/^demo-[a-z0-9]{16,64}$/.test(v))throw new TypeError('synthetic identifier required');
+  if(typeof v!=='string'||!v.startsWith('demo-')||v.length<21||v.length>69||/[^a-z0-9]/.test(v.slice(5)))
+    throw new TypeError('synthetic identifier required');
 }
 function time(v) {
   if(!Number.isSafeInteger(v)||v<0)throw new TypeError('invalid clock');

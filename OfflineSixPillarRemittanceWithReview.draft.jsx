@@ -6,7 +6,7 @@ import OfflineRemittanceReviewPreview from './OfflineRemittanceReviewPreview.dra
 const {buildRemittanceTracking}=require('./scripts/proposals/mwd-remittance-tracking-view.manual.cjs');
 const {buildSyntheticScenarioAccounting}=require('./scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs');
 const {parseDemoAmount,formatDemoMinor,buildTrackingQuoteBundle}=require('./scripts/proposals/mwd-tracking-decimal-quote.manual.cjs');
-const {saveSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
+const {saveOrderSessionReceipt,removeSessionReceipt,emptyReceiptSession,MAX_RECEIPTS}=require('./scripts/proposals/mwd-remittance-receipt-session.manual.cjs');
 // Presentation-only control. Stable identifiers are independent of language and
 // labels. The native disabled state and accessibility state remain synchronized.
 function DemoAction({id,title,onPress,disabled=false,selected,accessibilityLabel,accessibilityHint}){
@@ -99,7 +99,7 @@ export default function OfflineSixPillarRemittanceWithReview(){
  const rateText=reviewTerms.rateDenominator==='1'?reviewTerms.rateNumerator:reviewTerms.rateNumerator+'/'+reviewTerms.rateDenominator;
  const feeText=money(reviewTerms.feeMinor).replace(/\.00$/,'');
  const receiptCounts=receipts.reduce((acc,item)=>{acc[item.status]=(acc[item.status]||0)+1;return acc;},{});
- const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceiptSession(old=>saveSessionReceipt(old,data));};
+ const saveReceipt=()=>{if(quoteInputPending||data.status==='QUOTED')return;setReceiptSession(old=>saveOrderSessionReceipt(old,order,data,locale));};
  const receiptMessages={
   SAVED:['Comprobante DEMO guardado en esta sesión.','DEMO receipt saved for this session.'],
   UPDATED:['Comprobante DEMO actualizado.','DEMO receipt updated.'],
@@ -158,7 +158,7 @@ export default function OfflineSixPillarRemittanceWithReview(){
   {receiptMessages[receiptSession.outcome]&&<Text testID="mwd_remit_receipt_message" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{receiptMessages[receiptSession.outcome][es?0:1]}</Text>}
   <View style={{gap:4}}>{['ALL','CONFIRMED','SIMULATED_PAID','SIMULATED_REFUNDED','CANCELLED','EXPIRED'].map(status=><DemoAction key={status} id={'mwd_remit_filter_'+status} selected={receiptFilter===status} title={status==='ALL'?(es?'Todos':'All'):statusLabels[status][es?0:1]+' ('+(receiptCounts[status]||0)+')'} disabled={receiptFilter===status} onPress={()=>setReceiptFilter(status)}/>)}</View>
   {!receipts.some(item=>receiptFilter==='ALL'||item.status===receiptFilter)&&<Text testID="mwd_remit_receipts_empty" style={{color:'#fff'}}>{es?'No hay comprobantes para este filtro':'No receipts match this filter'}</Text>}
-  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} testID={'mwd_remit_receipt_'+item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Solo cotización y estado de ejemplo; sin validez financiera ni prueba de cobro, desembolso o reembolso.':'Example quote and status only; no financial validity or proof of funding, payout, or refund.'}</Text><DemoAction id={'mwd_remit_remove_'+item.orderId} accessibilityLabel={(es?'Eliminar comprobante local ':'Remove local receipt ')+item.orderId} title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
+  {receipts.filter(item=>receiptFilter==='ALL'||item.status===receiptFilter).map(item=><View key={item.orderId} testID={'mwd_remit_receipt_'+item.orderId} style={{padding:8,borderWidth:1,borderColor:'#8293a9'}}><Text style={{color:'#fff'}}>{item.orderId}</Text><Text style={{color:'#fff'}}>{statusLabels[item.status][es?0:1]} | {es?'Total cotizado':'Quoted total'} USD {money(item.totalMinor)} | {es?'Importe cotizado':'Quoted amount'} HNL {money(item.destinationMinor)}</Text><Text style={{color:'#fff'}}>{es?'Eventos ficticios vinculados':'Linked fictional events'}: {item.uniqueEvents}</Text><Text style={{color:'#fff'}}>{es?'Solo cotización y estado de ejemplo; sin validez financiera ni prueba de cobro, desembolso o reembolso.':'Example quote and status only; no financial validity or proof of funding, payout, or refund.'}</Text><DemoAction id={'mwd_remit_remove_'+item.orderId} accessibilityLabel={(es?'Eliminar comprobante local ':'Remove local receipt ')+item.orderId} title={es?'Eliminar comprobante local':'Remove local receipt'} onPress={()=>setReceiptSession(old=>removeSessionReceipt(old,item.orderId))}/></View>)}
   <DemoAction id="mwd_remit_receipt_clear" title={es?'Borrar comprobantes de sesión':'Clear session receipts'} disabled={!receipts.length} onPress={()=>setReceiptSession(emptyReceiptSession())}/>
   <DemoAction id="mwd_remit_reset" title={es?'Reiniciar demostración':'Reset demo'} onPress={()=>{setDraft(amount);reset();}}/>
   <OfflineDigitalAssetScenarioLab locale={locale}/>
