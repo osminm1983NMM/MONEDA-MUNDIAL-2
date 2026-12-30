@@ -1,0 +1,73 @@
+# INACTIVE DRAFT, intentionally outside .github/workflows.
+# Registration AND the exact approval marker require a separate owner decision.
+# No APK build, Supabase, funds, device, deployment, or uploaded artifacts.
+name: MWD integrated 60 isolated synthetic checks
+on:
+  push:
+    branches: [draft/demo-data-boundary-convergence-20261230]
+    paths: ['docs/authorizations/mwd-integrated-60-20261230.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-integrated-60-isolated-20261230
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact separate approval before provisioning Node
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/draft/demo-data-boundary-convergence-20261230 ]]
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor e9972eab8f4fc62a0962b2a2b2731aff044ac976 "$GITHUB_SHA"
+          test "$(git hash-object --no-filters scripts/proposals/mwd-integrated-60-case-plan.draft.json)" = 6696e789323bd51acbe11323bdfd4b7c8a225259
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-integrated-60-isolated.draft.py)" = 35e673674823203e7b22f11aab8479951137e684
+          git show "$GITHUB_SHA:docs/authorizations/mwd-integrated-60-20261230.txt" | cmp - <(printf '%s\n' MWD_INTEGRATED_60_AUTHORIZED e9972eab8f4fc62a0962b2a2b2731aff044ac976 6696e789323bd51acbe11323bdfd4b7c8a225259 35e673674823203e7b22f11aab8479951137e684 60 v22.24.0)
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - name: Run only the exact source groups in a disposable network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          src="$(mktemp -d "$RUNNER_TEMP/mwd-integrated-source.XXXXXXXX")"
+          trap 'rm -rf -- "$src"' EXIT
+          git clone --no-local --no-checkout -- "$GITHUB_WORKSPACE" "$src"
+          git -C "$src" checkout --detach "$GITHUB_SHA"
+          git -C "$src" remote remove origin
+          test -z "$(git -C "$src" remote)"
+          test -z "$(git -C "$src" status --porcelain --untracked-files=all)"
+          test "$(git -C "$src" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C "$src" hash-object --no-filters scripts/proposals/run-mwd-integrated-60-isolated.draft.py)" = 35e673674823203e7b22f11aab8479951137e684
+          node="$(realpath "$(command -v node)")"
+          parent_net="$(readlink /proc/self/ns/net)"
+          parent_mnt="$(readlink /proc/self/ns/mnt)"
+          # Only transient namespaces. No host package installation, firewall
+          # adjustment, credentials or device access. Run the reviewed code as
+          # unprivileged UID, not as root; child Node has a read-only fixture.
+          timeout 6m sudo -n /usr/bin/unshare --net --mount --propagation private -- \
+            /usr/bin/bash --noprofile --norc -c '
+              set -euo pipefail
+              [[ $# == 7 && "$1" != 0 ]]
+              [[ "$(readlink /proc/self/ns/net)" != "$3" && "$(readlink /proc/self/ns/mnt)" != "$4" ]]
+              [[ "$(findmnt -n -o PROPAGATION --target /)" == private ]]
+              /usr/sbin/ip link set lo up
+              cd "$5"
+              exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
+                --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+                /usr/bin/env -i PATH=/usr/bin:/bin HOME="$5" LANG=C LC_ALL=C TZ=UTC RUNNER_TEMP="$7" \
+                /usr/bin/python3 -I -B scripts/proposals/run-mwd-integrated-60-isolated.draft.py \
+                MWD_INTEGRATED_60_AUTHORIZED "$3" "$6"
+            ' mwd-integrated-private "$(id -u)" "$(id -g)" "$parent_net" "$parent_mnt" "$src" "$node" "$RUNNER_TEMP"
