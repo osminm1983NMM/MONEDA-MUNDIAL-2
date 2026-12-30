@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
-# Build and inspect only inside a disposable clone after separate approval.
+# INACTIVE original 25-case dependency recovery build: disposable clone and separate explicit owner approval.
 # No artifact upload, installation, publication, hosted credentials or funds.
 set -euo pipefail
 umask 077
-[[ $# == 1 && "$1" == MWD_SIX_PILLAR_OFFLINE_BUILD_AUTHORIZED ]] || exit 2
+[[ $# == 1 && "$1" == MWD_ORIGINAL_25_AUDITED_BUILD_AUTHORIZED ]] || exit 2
 : "${RUNNER_TEMP:?}" "${JAVA_HOME:?}" "${ANDROID_HOME:?}"
 work="$(pwd -P)"
 [[ "$work" == "$(realpath "$RUNNER_TEMP")"/mwd-tracking-build.* ]] || exit 2
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || exit 2
 [[ "$(id -u)" != 0 && -z "$(git remote)" && -z "$(git status --porcelain --untracked-files=all)" ]] || exit 2
 [[ "$(node --version)" == v22.24.0 ]] || exit 2
 src=scripts/proposals
-test "$(git hash-object --no-filters "$src/mwd-six-pillar-offline-source-gate.draft.cjs")" = 2a4d81d1249ad3f0c2579d0c2348c5467d7613c7
+test "$(git hash-object --no-filters "$src/mwd-six-pillar-offline-source-gate.draft.cjs")" = 8f6e890aca061af0f8f9bb4a1742307ef223ba08
 node "$src/mwd-six-pillar-offline-source-gate.draft.cjs" MWD_SIX_PILLAR_OFFLINE_SOURCE_GATE_AUTHORIZED
-test "$(git hash-object --no-filters "$src/adapt-expo54-tar8.manual.cjs")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
+test "$(git hash-object --no-filters "$src/adapt-expo54-tar8.manual.cjs")" = 3264e183ebdd011a6ce6c99c13d03b20a03aebb3
 test "$(git hash-object --no-filters "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs")" = d08a14fa099018bd373add3140d584e08241de8b
 test "$(git hash-object --no-filters "$src/inspect-mwd-tracking-apk.manual.py")" = 27a69e566587823394db187efeb199278325fe3d
-test "$(git hash-object --no-filters package.json)" = ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0
-printf '%s  package-lock.json\n' 1a956117d2153e261013e78d99e65e711ae798fdfc403813ac209e89ef1af764 | sha256sum -c -
+test "$(git hash-object --no-filters package.json)" = 0c1e8693590d1c3dc5208d15571f6bbe35647cc4
+printf '%s  package-lock.json\n' 4244425adf8e5e4c5dce7ef10874a21c6f3b5ac16aa2eea989ff1e533b8375d3 | sha256sum -c -
 sha256sum \
   "OfflineTrackingApp.js" \
   "App.js" \
@@ -66,11 +67,12 @@ sha256sum \
   "scripts/proposals/inspect-mwd-tracking-apk.manual.py" \
   "scripts/proposals/build-mwd-six-pillar-offline-internal.draft.sh" > reviewed-inputs.sha256
 mkdir "$work/clean-home"
-clean=(env -i "PATH=$PATH" "HOME=$work/clean-home" "JAVA_HOME=$JAVA_HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" CI=1 EXPO_NO_TELEMETRY=1 LC_ALL=C)
-# Existing lock and proven SDK54/tar8 build adapter; do not adopt the draft lock.
-"${clean[@]}" npm ci --ignore-scripts --no-audit --no-fund
-"${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low
-"${clean[@]}" npm rebuild --no-audit --no-fund
+clean=(env -i "PATH=$PATH" "HOME=$work/clean-home" "JAVA_HOME=$JAVA_HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" CI=1 EXPO_NO_TELEMETRY=1 EXPO_NO_DOTENV=1 LC_ALL=C)
+# Exact audited tar 8.2.3 / minimatch 11.0.31 lock; original app stays frozen.
+"${clean[@]}" npm ci --ignore-scripts --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org
+"${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org
+echo 'MWD_ORIGINAL_25_REMEDIATED_AUDIT_PASSED'
+"${clean[@]}" npm rebuild --no-audit --no-fund --registry=https://registry.npmjs.org
 sha256sum --check --strict reviewed-inputs.sha256
 test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.js | cut -d ' ' -f 1)" = 2d2e70e60b45b7a6f5e5ca8b950a7daa40ca2004632bedf77f1f78323d84ebc7
 "${clean[@]}" node "$src/adapt-expo54-tar8.manual.cjs" "$work"
@@ -78,7 +80,7 @@ test "$(sha256sum node_modules/expo/node_modules/@expo/cli/build/src/utils/npm.j
 cp package.json "$work/package-before-prebuild.json"
 sha256sum --check --strict reviewed-inputs.sha256
 "${clean[@]}" ./node_modules/.bin/expo prebuild --platform android --no-install
-test "$(git hash-object --no-filters package-before-prebuild.json)" = ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0
+test "$(git hash-object --no-filters package-before-prebuild.json)" = 0c1e8693590d1c3dc5208d15571f6bbe35647cc4
 sha256sum --check --strict reviewed-inputs.sha256
 "${clean[@]}" node "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs" MWD_PREBUILD_PACKAGE_TRANSITION_AUTHORIZED "$work/package-before-prebuild.json" package.json
 sha256sum package.json >> reviewed-inputs.sha256

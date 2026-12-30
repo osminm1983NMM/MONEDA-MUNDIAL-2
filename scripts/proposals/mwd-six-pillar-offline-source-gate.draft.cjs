@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Manual read-only source gate for the independent six-pillar offline Android candidate.
+// Inactive original 25-case source gate: only dependency pins changed.
 // Requires separate owner authorization. Not a build, runtime or manifest test.
 const fs=require('node:fs');
 const path=require('node:path');
@@ -26,8 +26,8 @@ const pins=Object.freeze({
   "scripts/proposals/mwd-variable-allocation-transition.manual.cjs": "f799951a31e9366bd8ddca45b297fb9d129235bf",
   "scripts/proposals/mwd-offline-financial-fixture.manual.cjs": "fa38fce9cf381e0b9013f373db44cb2b6686162f",
   "scripts/proposals/check-mwd-tracking-decimal-receipts-assets.manual.cjs": "54302ede6ec36316281136679d9e06bd76b7f6a0",
-  "package.json": "ab6a7c6c173b46a6e0e6271e1a879d8553cc70f0",
-  "package-lock.json": "3f010d061b30c82d2220dbafa8a292d4965e6350",
+  "package.json": "0c1e8693590d1c3dc5208d15571f6bbe35647cc4",
+  "package-lock.json": "ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76",
   "eas.json": "d338997611e261bc328d9055db9eb387d60721dd",
   "scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs": "fc3e2ca41b01c08bbed7a11c020ec91bc40df051",
   "scripts/proposals/check-mwd-tracking-scenario-accounting.manual.cjs": "840da6f170f34228ade31623d59f793ef30e7f40",

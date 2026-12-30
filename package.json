@@ -32,21 +32,21 @@
     },
     "@expo/fingerprint": {
       "glob": "14.0.6",
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "@expo/cli": {
       "glob": "14.0.6",
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "cross-spawn": "7.1.1",
-    "tar": "8.0.2",
+    "tar": "8.2.3",
     "glob@14.0.6": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "simple-plist": {
       "plist": "5.0.1"
     },
-    "minimatch@^11.0.0": "11.0.10",
+    "minimatch@^11.0.0": "11.0.31",
     "node-forge": "1.5.0"
   }
 }
