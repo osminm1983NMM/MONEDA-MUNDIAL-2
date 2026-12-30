@@ -1,0 +1,91 @@
+{
+  "schema": "MWD_ORIGINAL_25_AUDITED_RUNTIME_STAGING_V1",
+  "date": "2026-12-30",
+  "status": "INACTIVE_NOT_AUTHORIZED",
+  "branch": "draft/original-25-audited-lock-recovery-20261230",
+  "candidateSource": "1c589c3244ced5aada14edb87ea77535d640327d",
+  "sourceTree": "3a10a252fde201266e6fa343835a5a6052bb1898",
+  "baseDependencySource": "4fd65289cdc4ae7fef9516e071abced544e22857",
+  "materialization": {
+    "changedPaths": [
+      "package.json",
+      "package-lock.json",
+      "scripts/proposals/adapt-expo54-tar8.manual.cjs",
+      "scripts/proposals/mwd-six-pillar-offline-source-gate.draft.cjs",
+      "scripts/proposals/build-mwd-six-pillar-offline-internal.draft.sh"
+    ],
+    "sourcePinsMatched": 43,
+    "sourcePinsPreserved": 41,
+    "applicationSourceChanged": false
+  },
+  "runtimeArtifacts": [
+    {
+      "path": "scripts/proposals/mwd-original-25-audited-runtime-harness.draft.py",
+      "blob": "c509964f22ceafd02d8f59125586eb8c7d86ec01"
+    },
+    {
+      "path": "scripts/proposals/mwd-original-25-audited-runtime-launcher.draft.py",
+      "blob": "94babcac130d99c47a34471a7634bc0d9175d2ea"
+    },
+    {
+      "path": "scripts/proposals/mwd-original-25-audited-runtime-inner.draft.sh",
+      "blob": "6e50e4cdea75a454172e1af475f10fa596426199"
+    },
+    {
+      "path": "scripts/proposals/run-mwd-original-25-audited-runtime.draft.sh",
+      "blob": "2bf0195ced0c019ce3484496ca097a211289adad"
+    },
+    {
+      "path": "scripts/proposals/mwd-original-25-audited-runtime-20261230.draft.yml",
+      "blob": "1306107eca7c79d39ebbb9285d1a403b4030cf83"
+    }
+  ],
+  "expectedTests": [
+    "Offline launch and synthetic-only banner",
+    "Default exact USD/HNL quote",
+    "Stable amount and control IDs with enforced disabled behavior",
+    "Quoted scenario has zero modeled financial records and clear evidence boundary",
+    "Invalid amount blocks calculation and progression",
+    "Custom decimal quote and unapplied amount guard",
+    "Simulated confirmation is not funding",
+    "Receipt creation and duplicate prevention",
+    "Simulated delivery and receipt update",
+    "Paid scenario keeps USD funding and HNL payout separate",
+    "Terminal simulated refund and receipt filter",
+    "Refund zeroes USD net without claiming HNL recovery",
+    "Cancellation before confirmation on a separate synthetic order",
+    "Cancellation after confirmation without modeled funding",
+    "Expiry on a separate synthetic order",
+    "Unique synthetic receipt deletion leaves other receipts intact",
+    "Independent digital-asset boundaries",
+    "Pay displays fictional draft with no verified recipient or payment",
+    "Nexus shows conserved synthetic request allocation and no real consent or funds",
+    "Intelligence shows illustrative goal and monthly calculation without automatic action",
+    "Pay English preview preserves amount and no-payment guard",
+    "Nexus English preview preserves separate USD amounts and consent boundary",
+    "Intelligence English preview preserves fictional assumptions and action guard",
+    "Language switch preserves fictional quote and stable IDs",
+    "Force-stop and relaunch reset session-only data"
+  ],
+  "expectedCases": 25,
+  "caseMarkersExecuted": 0,
+  "approval": {
+    "workflowRegistrationPath": ".github/workflows/mwd-original-25-audited-runtime-20261230.yml",
+    "requiredNewOwnerMarker": "docs/authorizations/mwd-original-25-audited-runtime-20261230.txt",
+    "registered": false,
+    "markerCreated": false
+  },
+  "predecessor": {
+    "runId": 52528162824,
+    "jobId": 162514445480,
+    "status": "failed",
+    "stage": "resumed activity, fresh title and offline banner unproven",
+    "casesCompleted": 0
+  },
+  "limitations": [
+    "Source pins and case-label continuity were compared using Git metadata and text, not by executing test or source-gate scripts.",
+    "The new original-source audited build is not yet compiled. Its separate audit, signatures, fresh digest, installer identity, foreground UI, 25-case ledger and cleanup must all be independently verified.",
+    "The root cause of the absent initial UI is unconfirmed. The diagnostic adapter adds evidence and does not bypass any acceptance gate.",
+    "No runtime or build workflow is registered from this staging commit; no source or approval changes apply to main, Supabase, balances, or physical devices."
+  ]
+}
