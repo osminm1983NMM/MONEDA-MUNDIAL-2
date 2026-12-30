@@ -19,8 +19,8 @@ existing receipt validation, in-memory capacity and native control IDs remain
 unchanged.
 
 ## Verification status
-- 12 new synthetic checks prepared in the manual script, not executed.
-- Prior 12 interaction checks are unchanged and remain pending authorization.
+- 12/12 receipt reducer cases passed on 2026-12-30 at commit `b0ee848752dd257be713e5ab382c441886312181`.
+- The separately pinned 12/12 interaction checks also passed in the same authorized isolated block. See [24-case execution evidence](mwd-remittance-atomic-24-isolated-evidence-20261230.md).
 - No workflow added or enabled. No APK build or installation, no device or
   Supabase access, no branch-main changes, no financial operation.
 - Source change is a development candidate, not runtime validation.

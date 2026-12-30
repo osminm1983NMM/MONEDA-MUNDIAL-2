@@ -13,6 +13,6 @@ The previous UI maintained amount, draft, order revision, lifecycle step and sce
 
 ## Verification boundary
 - Static syntax: both new CommonJS sources parsed with Node; all 46 JSX control/test identifier expressions match the base textually. JSX native/bundler parsing was not available and remains pending.
-- 12 synthetic regression cases are prepared in `scripts/proposals/check-mwd-remittance-interaction-state-20261230.manual.cjs` but unexecuted. No functional tests or APK builds in this change.
+- 12/12 synthetic reducer regression cases passed on 2026-12-30 at commit `a602d9e36023d9f3a99fc646def4441e8ce6420d`, following explicit isolated-execution authorization. See [24-case execution evidence](mwd-remittance-atomic-24-isolated-evidence-20261230.md). This does not cover React rendering or Android builds.
 - The prior 60 synthetic cases and protected audited APK were for the frozen base, not this new source. Any future inclusion must update the source manifest, dependency closure and build/runtime gates; do not reuse previous approvals or evidence as acceptance of this change.
 - The empty emulator readiness diagnosis is a separate pending block. This patch does not claim to resolve error 137 or Android runtime acceptance.
