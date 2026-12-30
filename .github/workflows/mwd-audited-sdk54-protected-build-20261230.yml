@@ -1,0 +1,95 @@
+name: MWD audited SDK54 six-pillar protected internal APK
+on:
+  push:
+    branches: [draft/demo-data-boundary-convergence-20261230]
+    paths: ['docs/authorizations/mwd-audited-sdk54-protected-build-20261230.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-audited-sdk54-protected-build-20261230
+  cancel-in-progress: false
+jobs:
+  internal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify immutable candidate, approval and earlier exact evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/draft/demo-data-boundary-convergence-20261230 ]]
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          [[ "$GITHUB_REPOSITORY" == osminm1983NMM/MONEDA-MUNDIAL-2 ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=e9972eab8f4fc62a0962b2a2b2731aff044ac976
+          candidate=ec10bb070405281704a508aa8829a081ed1ca05b
+          prior=985ac5527cdd135cf0e05e112f7c6fa7e652a9aa
+          test "$(git rev-parse "$candidate^")" = "$prior"
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$candidate"
+          marker=docs/authorizations/mwd-audited-sdk54-protected-build-20261230.txt
+          git show "$GITHUB_SHA:$marker" | cmp - <(printf '%s\n' MWD_AUDITED_SDK54_PROTECTED_BUILD_AUTHORIZED "$candidate" "$source" 52759880975 52764161938 52765283968 3eb0f05c9edde2d084ae96a9fac77d3f7a31d4c0 71ebc2c270710c85f661eaa5d21ccff050d33bad efc61e9bdc486514728a3f841bbcc28d151afdd3 8b239045fbda61741b0cc9ed92acc49d733f9fe5 BUILD_SIGN_INSPECT_ONLY_NO_RUNTIME)
+          if git cat-file -e "$candidate:$marker" 2>/dev/null; then exit 2; fi
+          git diff --name-only "$prior" "$candidate" | LC_ALL=C sort | cmp - <(printf '%s\n' package-lock.json package.json scripts/proposals/adapt-expo54-tar8.manual.cjs scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh scripts/proposals/mwd-future-offline-source-gate.draft.cjs scripts/proposals/mwd-future-offline-source-manifest.draft.json | LC_ALL=C sort)
+          test "$(git rev-parse "$candidate:package.json")" = 0c1e8693590d1c3dc5208d15571f6bbe35647cc4
+          test "$(git rev-parse "$candidate:package-lock.json")" = ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76
+          test "$(git rev-parse "$candidate:scripts/proposals/adapt-expo54-tar8.manual.cjs")" = 3264e183ebdd011a6ce6c99c13d03b20a03aebb3
+          test "$(git rev-parse "$candidate:scripts/proposals/mwd-future-offline-source-manifest.draft.json")" = 3eb0f05c9edde2d084ae96a9fac77d3f7a31d4c0
+          test "$(git rev-parse "$candidate:scripts/proposals/mwd-future-offline-source-gate.draft.cjs")" = 71ebc2c270710c85f661eaa5d21ccff050d33bad
+          test "$(git rev-parse "$candidate:scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh")" = efc61e9bdc486514728a3f841bbcc28d151afdd3
+          path=scripts/proposals/mwd-future-offline-source-manifest.draft.json
+          git show "$source:$path" | jq -S '{sourcePins,graph,externalImports,validationPins,runtimeCasePlan}' | cmp - <(git show "$candidate:$path" | jq -S '{sourcePins,graph,externalImports,validationPins,runtimeCasePlan}')
+          test "$(git rev-parse "$source:app.json")" = "$(git rev-parse "$candidate:app.json")"
+          test "$(git rev-parse "$source:eas.json")" = "$(git rev-parse "$candidate:eas.json")"
+          synthetic=docs/evidence/mwd-integrated-60-20261230.json
+          audit=docs/evidence/mwd-integrated-dependency-remediation-audit-20261230.json
+          compat=docs/evidence/mwd-sdk54-compatibility-20261230.json
+          test "$(git hash-object --no-filters "$synthetic")" = 319b04caefb96a20dc411b8056864fa9a967b9f7
+          test "$(git hash-object --no-filters "$audit")" = 09ffd48fba2d0db85311d4898e3228801bfd11a1
+          test "$(git hash-object --no-filters "$compat")" = 8b239045fbda61741b0cc9ed92acc49d733f9fe5
+          jq -e --arg sha "$source" '.workflowRunId==52759880975 and .workflowJobId==163297645466 and (.ledger|.candidateSourceCommit==$sha and .status=="PASSED_60_SYNTHETIC_ONLY" and .confirmedPassedCases==60 and .expectedCases==60 and .productionReady==false)' "$synthetic" >/dev/null
+          jq -e --arg sha "$source" '.workflowRunId==52764161938 and .workflowJobId==163312191722 and .sourceCommit==$sha and .runConclusion=="success" and .audit.exitCode==0 and .audit.counts.total==0 and .exactReconstructionVerified==true' "$audit" >/dev/null
+          jq -e --arg sha "$source" '.workflowRunId==52765283968 and .workflowJobId==163316004057 and .sourceCommit==$sha and .workflowConclusion=="success" and .expectedChecks==14 and .passedChecks==14 and .failedChecks==0 and .auditTotal==0 and .packageBlob=="0c1e8693590d1c3dc5208d15571f6bbe35647cc4" and .lockBlob=="ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76" and .adaptedHelperBlob=="3264e183ebdd011a6ce6c99c13d03b20a03aebb3" and .apkBuilt==false and .productionReady==false' "$compat" >/dev/null
+          verify_run(){
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" | jq -e --arg sha "$2" --arg workflow "$3" '.head_sha==$sha and .path==$workflow and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs" | jq -e --argjson job "$4" '.total_count==1 and .jobs[0].id==$job and .jobs[0].status=="completed" and .jobs[0].conclusion=="success"' >/dev/null
+          }
+          verify_run 52759880975 5ad4981c6c3a7fff0cca72c3782e049986427eb3 .github/workflows/mwd-integrated-60-isolated-20261230.yml 163297645466
+          verify_run 52764161938 918f8d89b7cd5800368e16b2c108849ba47aa78d .github/workflows/mwd-integrated-dependency-remediation-20261230.yml 163312191722
+          verify_run 52765283968 2d8d12cf7dae759dd82ba3757153e129a7f7554e .github/workflows/mwd-sdk54-compatibility-20261230.yml 163316004057
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Protected compile sign and inspect exact audited candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          candidate=ec10bb070405281704a508aa8829a081ed1ca05b
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --no-local --no-checkout -- "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach "$candidate"
+          git remote remove origin
+          test "$(git rev-parse HEAD)" = "$candidate"
+          test -z "$(git remote)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git hash-object --no-filters scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh)" = efc61e9bdc486514728a3f841bbcc28d151afdd3
+          bash scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh MWD_FUTURE_OFFLINE_BUILD_AUTHORIZED
+          echo "MWD_REMEDIATED_PROTECTED_BUILD_ONLY candidate=$candidate no_runtime=true production_ready=false"
+          # Temporary APK only; no upload, publication, installation or UI checks.
