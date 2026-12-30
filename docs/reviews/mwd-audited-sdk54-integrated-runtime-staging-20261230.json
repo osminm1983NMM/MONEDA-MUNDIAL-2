@@ -1,0 +1,185 @@
+{
+  "schema": "MWD_AUDITED_SDK54_INTEGRATED_RUNTIME_STAGING_V1",
+  "date": "2026-12-30",
+  "status": "INACTIVE_BLOCKED_BY_ORIGINAL_25_AND_OWNER_APPROVAL",
+  "branch": "draft/demo-data-boundary-convergence-20261230",
+  "candidateSource": "ec10bb070405281704a508aa8829a081ed1ca05b",
+  "candidateTree": "7a5c71dfdd01dc1ebbc163486cf78935c5ae9e3e",
+  "stagedBase": "e59a9ba8ecc65b232afd7dfadfe2ef6a192ac1d6",
+  "originalRecovery": {
+    "branch": "draft/original-25-audited-lock-recovery-20261230",
+    "stagingCommit": "aef6396cb6ceaa22b2049e6acc5ee1686472f652",
+    "source": "1c589c3244ced5aada14edb87ea77535d640327d",
+    "verifiedSuccessfulRun": null,
+    "verifiedSuccessfulJob": null,
+    "required": 25,
+    "completed": 0,
+    "rule": "Exact approved original activation commit, official successful run and job metadata, zero artifacts, fresh audit and APK identity, full ordered 25-case log, original foreground and cold-relaunch evidence, private mount boot and cleanup."
+  },
+  "sourceContinuity": {
+    "pinGroups": [
+      {
+        "group": "sourcePins",
+        "count": 41,
+        "mismatches": 0
+      },
+      {
+        "group": "configPins",
+        "count": 4,
+        "mismatches": 0
+      },
+      {
+        "group": "toolPins",
+        "count": 3,
+        "mismatches": 0
+      },
+      {
+        "group": "validationPins",
+        "count": 4,
+        "mismatches": 0
+      }
+    ],
+    "total": 52,
+    "matched": 52,
+    "method": "Git tree blob metadata compared with pinned source manifest for both the built candidate and staging base; no source gate executed."
+  },
+  "runtime": {
+    "expected": 51,
+    "completed": 0,
+    "groups": [
+      {
+        "name": "regression",
+        "count": 25,
+        "labels": [
+          "Offline launch and synthetic-only banner",
+          "Default exact USD/HNL quote",
+          "Stable amount and control IDs with enforced disabled behavior",
+          "Quoted scenario has zero modeled financial records and clear evidence boundary",
+          "Invalid amount blocks calculation and progression",
+          "Custom decimal quote and unapplied amount guard",
+          "Simulated confirmation is not funding",
+          "Receipt creation and duplicate prevention",
+          "Simulated delivery and receipt update",
+          "Paid scenario keeps USD funding and HNL payout separate",
+          "Terminal simulated refund and receipt filter",
+          "Refund zeroes USD net without claiming HNL recovery",
+          "Cancellation before confirmation on a separate synthetic order",
+          "Cancellation after confirmation without modeled funding",
+          "Expiry on a separate synthetic order",
+          "Unique synthetic receipt deletion leaves other receipts intact",
+          "Independent digital-asset boundaries",
+          "Pay displays fictional draft with no verified recipient or payment",
+          "Nexus shows conserved synthetic request allocation and no real consent or funds",
+          "Intelligence shows illustrative goal and monthly calculation without automatic action",
+          "Pay English preview preserves amount and no-payment guard",
+          "Nexus English preview preserves separate USD amounts and consent boundary",
+          "Intelligence English preview preserves fictional assumptions and action guard",
+          "Language switch preserves fictional quote and stable IDs",
+          "Force-stop and relaunch reset session-only data"
+        ]
+      },
+      {
+        "name": "remittance_review",
+        "count": 7,
+        "labels": [
+          "Review control begins non-executable; no acknowledgment or consume available",
+          "Review displays exact applied synthetic quote and consume stays disabled",
+          "One-use local review completion does not submit payment or allow replay",
+          "Unapplied amount prevents review and restoring amount does not restore previous acknowledgment",
+          "Expired review cannot be acknowledged or consumed",
+          "English review preserves the exact USD/HNL quote and no-authorization boundary",
+          "Order transition invalidates prior review; a fresh order requires new acknowledgment"
+        ]
+      },
+      {
+        "name": "pay_nexus_intelligence",
+        "count": 10,
+        "labels": [
+          "Pay reserved fictional phone projects draft without verification or submission",
+          "Pay invalid fixture creates no draft",
+          "Pay recovers independent reserved email example",
+          "Nexus full fictional coverage conserves request without reserving funds",
+          "Nexus empty proposed contributions preserves entire uncovered amount",
+          "Nexus returns to independent partially covered fixture",
+          "Intelligence separates savings gap from zero budget shortfall",
+          "Intelligence displays distinct fictional budget shortfall and goal gap",
+          "Intelligence returns to sufficient illustrative budget",
+          "Independent selections survive locale switch without changing remittance or digital-asset boundaries"
+        ]
+      },
+      {
+        "name": "digital_assets",
+        "count": 9,
+        "labels": [
+          "Stable fictional request changes pending subset without changing liabilities or authorization",
+          "Modeled redemption settlement is blocked by insufficient reserve",
+          "Modeled pending cancellation does not erase underlying liabilities",
+          "Covered modeled settlement reduces reserve and liability equally without real authorization",
+          "Variable allocation uses fictional reserve without increasing issued supply",
+          "Variable allocation reaches the hypothetical ceiling without issuance",
+          "Over-ceiling allocation fails closed and preserves modeled quantities",
+          "Release restores only fictional unused capacity without issuance or transfer",
+          "Independent asset scenarios preserve remittance quote and warnings across language switch"
+        ]
+      }
+    ],
+    "orderedLabelsUnique": true,
+    "originalRecoveryLabelsMatch": true,
+    "existingRuntimePins": [
+      {
+        "path": "scripts/proposals/mwd-future-offline-runtime-inner.draft.sh",
+        "blob": "5122fdbffa4ed8e315ed378f65043fe4e4c08684"
+      },
+      {
+        "path": "scripts/proposals/mwd-future-offline-runtime-launcher.draft.py",
+        "blob": "c101a241da32078d8ed3ef441f40059d76e1adc6"
+      },
+      {
+        "path": "scripts/proposals/mwd-future-offline-ui-suite.draft.py",
+        "blob": "69bec88808778ba39ac35075585e1160955b9298"
+      },
+      {
+        "path": "scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py",
+        "blob": "c509964f22ceafd02d8f59125586eb8c7d86ec01"
+      },
+      {
+        "path": "scripts/proposals/mwd-future-offline-source-manifest.draft.json",
+        "blob": "3eb0f05c9edde2d084ae96a9fac77d3f7a31d4c0"
+      },
+      {
+        "path": "scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh",
+        "blob": "efc61e9bdc486514728a3f841bbcc28d151afdd3"
+      }
+    ],
+    "newFiles": [
+      {
+        "path": "scripts/proposals/verify-mwd-original-25-runtime-success.manual.py",
+        "blob": "678af71bb85e14cf9645a05f2781521515fde485"
+      },
+      {
+        "path": "scripts/proposals/run-mwd-audited-sdk54-integrated-runtime.draft.sh",
+        "blob": "aece5470108874fc1dabaf9944d3a0b5f14c0b07"
+      },
+      {
+        "path": "scripts/proposals/mwd-audited-sdk54-integrated-runtime-20261230.draft.yml",
+        "blob": "d5e389df5a579178cd219421574e60f124328578"
+      }
+    ],
+    "registeredWorkflow": false,
+    "approvalMarkerCreated": false,
+    "expectedArtifactCount": 0
+  },
+  "previousBuild": {
+    "run": 52767244378,
+    "job": 163322648823,
+    "staticInspectionSuccessful": true,
+    "historicalApkRetained": false,
+    "freshBuildRequired": true
+  },
+  "limits": [
+    "Only new inactive proposal and evidence files; no app source, production database, balances or physical device changed.",
+    "The original Android UI root cause remains unconfirmed. The 25-case recovery must succeed before a separately authorized 51-case build and runtime attempt.",
+    "New verifier, wrapper and workflow proposal not executed or syntax-tested as part of this change. No validation outcome claimed.",
+    "Both proof files and APK must be transient; no approval or runtime status can be inferred from these draft artifacts."
+  ]
+}

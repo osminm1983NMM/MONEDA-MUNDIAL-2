@@ -1,0 +1,128 @@
+# INACTIVE proposal; stored outside .github/workflows. Explicit future owner approval required.
+name: "Audited SDK54 six-pillar integration: 51 isolated Android cases"
+on:
+  push:
+    branches: [draft/demo-data-boundary-convergence-20261230]
+    paths: ['docs/authorizations/mwd-audited-sdk54-integrated-runtime-20261230.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-audited-sdk54-integrated-runtime-20261230
+  cancel-in-progress: false
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 175
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify owner approval and original 25-case runtime provenance before any build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/draft/demo-data-boundary-convergence-20261230
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=ec10bb070405281704a508aa8829a081ed1ca05b
+          base=e59a9ba8ecc65b232afd7dfadfe2ef6a192ac1d6
+          git merge-base --is-ancestor "$source" "$base"
+          git merge-base --is-ancestor "$base" "$GITHUB_SHA"
+          git diff --name-status "$base" "$GITHUB_SHA" | LC_ALL=C sort | cmp - <(printf 'A\t%s\n' 'scripts/proposals/run-mwd-audited-sdk54-integrated-runtime.draft.sh' 'scripts/proposals/verify-mwd-original-25-runtime-success.manual.py' 'scripts/proposals/mwd-audited-sdk54-integrated-runtime-20261230.draft.yml' 'docs/reviews/mwd-audited-sdk54-integrated-runtime-staging-20261230.json' '.github/workflows/mwd-audited-sdk54-integrated-runtime-20261230.yml' 'docs/authorizations/mwd-audited-sdk54-integrated-runtime-20261230.txt' | LC_ALL=C sort)
+          cmp scripts/proposals/mwd-audited-sdk54-integrated-runtime-20261230.draft.yml .github/workflows/mwd-audited-sdk54-integrated-runtime-20261230.yml
+          workflow_blob="$(git hash-object --no-filters .github/workflows/mwd-audited-sdk54-integrated-runtime-20261230.yml)"
+          mapfile -t approval < <(git show "$GITHUB_SHA:docs/authorizations/mwd-audited-sdk54-integrated-runtime-20261230.txt")
+          [[ "${#approval[@]}" == 15 ]]
+          original_run="${approval[11]}"; original_job="${approval[12]}"; original_sha="${approval[13]}"
+          [[ "$original_run" =~ ^[1-9][0-9]{0,19}$ && "$original_job" =~ ^[1-9][0-9]{0,19}$ && "$original_sha" =~ ^[0-9a-f]{40}$ ]]
+          git show "$GITHUB_SHA:docs/authorizations/mwd-audited-sdk54-integrated-runtime-20261230.txt" | cmp - <(printf '%s\n' MWD_AUDITED_SDK54_INTEGRATED_RUNTIME_AUTHORIZED "$source" efc61e9bdc486514728a3f841bbcc28d151afdd3 5122fdbffa4ed8e315ed378f65043fe4e4c08684 c509964f22ceafd02d8f59125586eb8c7d86ec01 c101a241da32078d8ed3ef441f40059d76e1adc6 69bec88808778ba39ac35075585e1160955b9298 678af71bb85e14cf9645a05f2781521515fde485 aece5470108874fc1dabaf9944d3a0b5f14c0b07 "$workflow_blob" aef6396cb6ceaa22b2049e6acc5ee1686472f652 "$original_run" "$original_job" "$original_sha" 51)
+          test "$(git rev-parse "$source:scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh")" = efc61e9bdc486514728a3f841bbcc28d151afdd3
+          test "$(git rev-parse "$source:package.json")" = 0c1e8693590d1c3dc5208d15571f6bbe35647cc4
+          test "$(git rev-parse "$source:package-lock.json")" = ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-offline-runtime-inner.draft.sh)" = 5122fdbffa4ed8e315ed378f65043fe4e4c08684
+          test "$(git hash-object --no-filters scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py)" = c509964f22ceafd02d8f59125586eb8c7d86ec01
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-offline-runtime-launcher.draft.py)" = c101a241da32078d8ed3ef441f40059d76e1adc6
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-offline-ui-suite.draft.py)" = 69bec88808778ba39ac35075585e1160955b9298
+          test "$(git hash-object --no-filters scripts/proposals/mwd-future-remittance-review-ui-checks.draft.py)" = 39ee1f9fcf567b368a22cf992f48bc307aeb8621
+          test "$(git hash-object --no-filters scripts/proposals/mwd-interactive-pillar-ui-cases.draft.py)" = e803dc00332bdd93728b1aa245beb1edc88540f1
+          test "$(git hash-object --no-filters scripts/proposals/mwd-asset-scenario-ui-cases.draft.py)" = a92c0aa7a05b6286b7cc9959341d8b11a435f570
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-audited-sdk54-integrated-runtime.draft.sh)" = aece5470108874fc1dabaf9944d3a0b5f14c0b07
+          test "$(git hash-object --no-filters scripts/proposals/verify-mwd-original-25-runtime-success.manual.py)" = 678af71bb85e14cf9645a05f2781521515fde485
+          bash -n scripts/proposals/run-mwd-audited-sdk54-integrated-runtime.draft.sh
+          bash -n scripts/proposals/mwd-future-offline-runtime-inner.draft.sh
+          # Original recovery must descend from the separately staged original 25 candidate.
+          # Its activation commit may only add the exact reviewed workflow and new owner marker.
+          git merge-base --is-ancestor aef6396cb6ceaa22b2049e6acc5ee1686472f652 "$original_sha"
+          git diff --name-status aef6396cb6ceaa22b2049e6acc5ee1686472f652 "$original_sha" | LC_ALL=C sort | cmp - <(printf 'A\t%s\n' '.github/workflows/mwd-original-25-audited-runtime-20261230.yml' 'docs/authorizations/mwd-original-25-audited-runtime-20261230.txt' | LC_ALL=C sort)
+          test "$(git rev-parse "$original_sha:.github/workflows/mwd-original-25-audited-runtime-20261230.yml")" = 1306107eca7c79d39ebbb9285d1a403b4030cf83
+          git show "$original_sha:docs/authorizations/mwd-original-25-audited-runtime-20261230.txt" | cmp - <(printf '%s\n' MWD_ORIGINAL_25_AUDITED_RUNTIME_AUTHORIZED 1c589c3244ced5aada14edb87ea77535d640327d 7c3befd31b316f4fb1b52aa5dd64188e829bd88f 6e50e4cdea75a454172e1af475f10fa596426199 c509964f22ceafd02d8f59125586eb8c7d86ec01 94babcac130d99c47a34471a7634bc0d9175d2ea 2bf0195ced0c019ce3484496ca097a211289adad 1306107eca7c79d39ebbb9285d1a403b4030cf83 25)
+          # GitHub metadata/logs are read using the limited job token only in this step.
+          evidence="$(mktemp -d "$RUNNER_TEMP/mwd-original25-evidence.XXXXXXXX")"
+          proof="$(mktemp "$RUNNER_TEMP/mwd-original25-proof.XXXXXXXX")"
+          verified=false
+          cleanup(){
+            rm -rf -- "$evidence"
+            if [[ "$verified" != true ]]; then rm -f -- "$proof"; fi
+          }
+          trap cleanup EXIT
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$original_run" > "$evidence/run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$original_run/jobs" > "$evidence/jobs.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$original_run/artifacts" > "$evidence/artifacts.json"
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/$original_job/logs" > "$evidence/job.log"
+          python3 -I -B scripts/proposals/verify-mwd-original-25-runtime-success.manual.py "$evidence/run.json" "$evidence/jobs.json" "$evidence/artifacts.json" "$evidence/job.log" "$original_run" "$original_job" "$original_sha" > "$proof"
+          test -s "$proof"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          printf 'MWD_ORIGINAL25_PROOF=%s\n' "$proof" >> "$GITHUB_ENV"
+          verified=true
+          echo 'MWD_ORIGINAL_25_PREREQUISITE_VERIFIED_FOR_INTEGRATED_RUNTIME'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fresh protected audited build and 51 ordered cases under private host isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(id -u)" != 0
+          : "${MWD_ORIGINAL25_PROOF:?Original prerequisite not proven}"
+          proof="$(realpath "$MWD_ORIGINAL25_PROOF")"
+          [[ "$proof" == "$(realpath "$RUNNER_TEMP")"/mwd-original25-proof.* && -f "$proof" && ! -L "$MWD_ORIGINAL25_PROOF" ]]
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"; rm -f -- "$proof"' EXIT
+          git clone --local --no-hardlinks --no-checkout "$GITHUB_WORKSPACE" "$work"
+          git -C "$work" checkout --detach ec10bb070405281704a508aa8829a081ed1ca05b
+          git -C "$work" remote remove origin
+          (
+            cd "$work"
+            test "$(git rev-parse HEAD)" = ec10bb070405281704a508aa8829a081ed1ca05b
+            test "$(git hash-object --no-filters scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh)" = efc61e9bdc486514728a3f841bbcc28d151afdd3
+            bash scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh MWD_FUTURE_OFFLINE_BUILD_AUTHORIZED
+          )
+          digest="$(sha256sum "$work/internal.apk" | cut -d ' ' -f 1)"
+          test "$digest" = "$(cut -d ' ' -f 1 "$work/apk.sha256")"
+          bash scripts/proposals/run-mwd-audited-sdk54-integrated-runtime.draft.sh MWD_AUDITED_SDK54_INTEGRATED_RUNTIME_AUTHORIZED scripts/proposals/mwd-future-offline-runtime-inner.draft.sh "$work/internal.apk" "$digest" scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py scripts/proposals/mwd-future-offline-runtime-launcher.draft.py "$proof"
+          # No artifact upload, retention, physical-device install, funds, or production publication.
+      - name: Remove transient prerequisite proof even after a setup error
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${MWD_ORIGINAL25_PROOF:-}" ]]; then
+            proof="$(realpath -m "$MWD_ORIGINAL25_PROOF")"
+            [[ "$proof" == "$(realpath "$RUNNER_TEMP")"/mwd-original25-proof.* && ! -L "$MWD_ORIGINAL25_PROOF" ]]
+            rm -f -- "$proof"
+          fi
