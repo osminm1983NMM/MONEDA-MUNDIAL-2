@@ -1,7 +1,10 @@
 import { simulateSavings } from './scenario';
 import { previewBudget } from './budget';
+import { snapshotDemoRecord } from '../demo-data-boundary';
 
-export function previewGoalPlan({currency,targetCents,savedCents,months,budget}) {
+export function previewGoalPlan(input) {
+  const {currency,targetCents,savedCents,months,budget}=snapshotDemoRecord(input,
+    ['currency','targetCents','savedCents','months','budget']);
   const cashFlow=previewBudget(budget);
   // Goal and budget must be expressed in the same explicit currency. No implicit FX.
   if(!['USD','HNL'].includes(currency)||currency!==cashFlow.currency) throw new Error('Goal currency mismatch');

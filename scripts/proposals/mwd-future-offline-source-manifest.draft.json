@@ -4,14 +4,14 @@
   "sourcePins": {
     "App.js": "0b70ca964e680125041a8ebb51c708f5941f5481",
     "demo-data-boundary.js": "33da263b5ef9154675bf3ca6f9ebbede3b31c717",
-    "intelligence/budget.js": "59bb65953bf2bbd49d22ce13c8c3b329ed791df3",
-    "intelligence/goalPlan.js": "9413811a9719a82e2206f7f9fa370ae2ef4cf6d8",
-    "intelligence/scenario.js": "3b6baa27cc03580ab8b86bd6043814006374b608",
+    "intelligence/budget.js": "94daad9840d4f63d9ec323cad07358fe1e5cb997",
+    "intelligence/goalPlan.js": "9baf10e42f3f5f5062a4c9e8ed889ab4a348ee96",
+    "intelligence/scenario.js": "ece620d6c8f96e61aa434129df857bb7ea58011e",
     "nexus/allocation.js": "08383be0359006ab53b2c5ebdde3c94013f62787",
     "nexus/commitment.js": "ae3c2ae903fab3f35dfb3aa0f8c062a6b4f5420e",
     "nexus/consentPreview.js": "30e4d21f6352c1d29443c684f8fbe4e610cc9c40",
     "nexus/request.js": "6d6a34172ddce7be65019ba952195bde075c22d1",
-    "OfflineDigitalAssetScenarioLab.draft.jsx": "fa829709ab7c69c138c2c2b4d37c685a79848300",
+    "OfflineDigitalAssetScenarioLab.draft.jsx": "86df1f951df8b942932e721426b1239e996309b2",
     "OfflineRemittanceReviewPreview.draft.jsx": "37bf763e0d07e93df07cf39a6d1328be5130ee4e",
     "OfflineSixPillarRemittanceWithReview.draft.jsx": "74c947b2e9dda27a9421720e3c8b36ebf589ea40",
     "OfflineSixPillarWithReviewApp.draft.jsx": "063b004a29c1c0f8a8e10c4a934935ed04ec589b",
@@ -25,9 +25,9 @@
     "remittances/recipientDraft.js": "ec493deeb9d522800144de275beaf9cfaca2a8e2",
     "remittances/transferAcknowledgment.js": "c2ca341280911b368cb4de8f016cabfbd693dd24",
     "remittances/transferDraft.js": "32916d0796dac55cb9faee6d0d95fd0b30eb4f1b",
-    "scripts/proposals/mwd-asset-example-projection.draft.cjs": "5dd144f8eaedb3caa29af0f173e15a554166a6cf",
+    "scripts/proposals/mwd-asset-example-projection.draft.cjs": "45fc5ff72014137fa71611c19db60997e34aecdb",
     "scripts/proposals/mwd-interactive-pillar-examples.draft.js": "5550324f8149a5b0ce55eb99701e9dc3daf5b4d5",
-    "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": "b00e7dd6495c1042d07a2b043df375cf50fb856d",
+    "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": "97cab40c0b85e3f62ca5807132eed60f5f60a762",
     "scripts/proposals/mwd-remittance-complete-reconciliation.manual.cjs": "1ca10b376c5d758576966552ad91a11994e164dc",
     "scripts/proposals/mwd-remittance-dual-reconciliation.manual.cjs": "2774e7b780ab3e1d7160ce5fc8b1705ffe141b90",
     "scripts/proposals/mwd-remittance-fixture-snapshot.manual.cjs": "8ae8e9eb147de4d08fb9c711ea94fa5829bef0db",
@@ -38,22 +38,27 @@
     "scripts/proposals/mwd-remittance-receipt-session.manual.cjs": "c90dc426ad49c4e4e815ebc844a562994dfd6f02",
     "scripts/proposals/mwd-remittance-refund-reconciliation.manual.cjs": "73aacbdd5130fdc21a02febb6094d36ef7183a97",
     "scripts/proposals/mwd-remittance-tracking-view.manual.cjs": "0337dfd1c6f17705cd0910c649fbeeed840aad92",
-    "scripts/proposals/mwd-stable-redemption-transition.manual.cjs": "882c4df4f8a51e9e6c820a2b0750eb4b6f0e8cfc",
+    "scripts/proposals/mwd-stable-redemption-transition.manual.cjs": "7b283ee06ebab0d179d267126b59169bd604f04f",
     "scripts/proposals/mwd-tracking-decimal-quote.manual.cjs": "8508a99639ae7d8be46ecadf867c7839f15122a5",
     "scripts/proposals/mwd-tracking-scenario-accounting.manual.cjs": "fc3e2ca41b01c08bbed7a11c020ec91bc40df051",
-    "scripts/proposals/mwd-variable-allocation-transition.manual.cjs": "f799951a31e9366bd8ddca45b297fb9d129235bf"
+    "scripts/proposals/mwd-variable-allocation-transition.manual.cjs": "191d163af1bff78a5e82d598b4a4ae23071d8513"
   },
   "graph": {
     "App.js": [
       "OfflineSixPillarWithReviewApp.draft.jsx"
     ],
     "demo-data-boundary.js": [],
-    "intelligence/budget.js": [],
+    "intelligence/budget.js": [
+      "demo-data-boundary.js"
+    ],
     "intelligence/goalPlan.js": [
+      "demo-data-boundary.js",
       "intelligence/budget.js",
       "intelligence/scenario.js"
     ],
-    "intelligence/scenario.js": [],
+    "intelligence/scenario.js": [
+      "demo-data-boundary.js"
+    ],
     "nexus/allocation.js": [
       "demo-data-boundary.js",
       "nexus/commitment.js"

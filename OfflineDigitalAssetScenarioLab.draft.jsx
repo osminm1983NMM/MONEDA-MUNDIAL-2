@@ -9,7 +9,8 @@ const choices={
  variable:[['reserve','Reserva de ejemplo','Example allocation'],['ceiling','Límite alcanzado','Ceiling reached'],
    ['overlimit','Exceso del límite','Over ceiling'],['release','Liberación de ejemplo','Example release']]
 };
-function integer(value){return typeof value==='string'&&/^(0|[1-9][0-9]{0,29})$/.test(value);}
+function integer(value){return typeof value==='string'&&value.length>=1&&value.length<=30&&
+ !/[^0-9]/.test(value)&&(value.length===1||value[0]!=='0');}
 function usd(minor){
  if(!integer(minor)||minor.length>9)throw Error('invalid fictional USD amount');
  const p=minor.padStart(3,'0');
@@ -24,13 +25,18 @@ function read(builder,choice,guard){
  }catch{return null;}
 }
 function stableSafe(v){
- return v.actualReservesVerified===false&&v.reserveVerified===false&&v.issuanceAuthorized===false&&
+ return integer(v.exampleAmountUsdMinor)&&v.exampleAmountUsdMinor!=='0'&&v.exampleAmountUsdMinor.length<=9&&
+  ['REQUEST','CANCEL','SIMULATE_SETTLEMENT'].includes(v.action)&&
+  (!v.blockedByModel||v.action==='SIMULATE_SETTLEMENT')&&
+  v.actualReservesVerified===false&&v.reserveVerified===false&&v.issuanceAuthorized===false&&
   v.redemptionAuthorized===false&&v.paymentAuthorized===false&&v.tokenBurnAuthorized===false&&
   [v.before,v.after].every(r=>r&&typeof r.arithmeticCovered==='boolean'&&
    [r.outstandingUsdMinor,r.eligibleReserveUsdMinor,r.pendingRedemptionUsdMinor,r.shortfallUsdMinor].every(n=>integer(n)&&n.length<=9));
 }
 function variableSafe(v){
- return v.actualSupplyVerified===false&&v.issuanceAuthorized===false&&v.transferAuthorized===false&&v.marketPriceVerified===false&&
+ return integer(v.exampleUnits)&&v.exampleUnits!=='0'&&['RESERVE','RELEASE'].includes(v.action)&&
+  (!v.blockedByModel||v.action==='RESERVE')&&
+  v.actualSupplyVerified===false&&v.issuanceAuthorized===false&&v.transferAuthorized===false&&v.marketPriceVerified===false&&
   [v.before,v.after].every(r=>r&&[r.maxUnits,r.issuedUnits,r.reservedUnits,r.unallocatedUnits].every(integer));
 }
 function Choice({group,value,setValue,es}){

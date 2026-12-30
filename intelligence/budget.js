@@ -1,5 +1,8 @@
 // Pure illustrative monthly cash-flow calculation.
-export function previewBudget({incomeCents,essentialCents,debtCents,reserveCents,currency}) {
+import { snapshotDemoRecord } from '../demo-data-boundary';
+export function previewBudget(input) {
+  const {incomeCents,essentialCents,debtCents,reserveCents,currency}=snapshotDemoRecord(input,
+    ['incomeCents','essentialCents','debtCents','reserveCents','currency']);
   const values=[incomeCents,essentialCents,debtCents,reserveCents];
   if(!values.every(v=>Number.isSafeInteger(v)&&v>=0)||!['USD','HNL'].includes(currency)) throw new Error('Invalid budget');
   const obligations=essentialCents+debtCents+reserveCents;

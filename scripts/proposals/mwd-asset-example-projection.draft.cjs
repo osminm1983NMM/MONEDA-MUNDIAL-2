@@ -1,14 +1,14 @@
 'use strict';
 // Future DEMO selector projections; no transport, wallets, price feeds, real supply or funds.
 // Reuse established integer models. Only named hard-coded fixtures are accepted.
-const {reviewStableReserve,reviewVariableSupply}=require('./mwd-parallel-financial-boundaries.manual.cjs');
+const {reviewStableReserve,reviewVariableSupply,isCanonicalUnsigned}=require('./mwd-parallel-financial-boundaries.manual.cjs');
 const {reviewRedemptionTransition}=require('./mwd-stable-redemption-transition.manual.cjs');
 const {reviewAllocation}=require('./mwd-variable-allocation-transition.manual.cjs');
 const mode='SYNTHETIC';
 const STABLE_EXAMPLES=Object.freeze(['request','shortfall','cancellation','settlement']);
 const VARIABLE_EXAMPLES=Object.freeze(['reserve','ceiling','overlimit','release']);
 function requireExample(ok){if(!ok)throw Error('Unsafe fixed asset example');}
-function amount(value){return typeof value==='string'&&/^(0|[1-9][0-9]{0,29})$/.test(value);}
+function amount(value){return isCanonicalUnsigned(value,30);}
 function stableRecord(outstandingUsdMinor,eligibleReserveUsdMinor,pendingRedemptionUsdMinor){
  return Object.freeze({mode,outstandingUsdMinor,eligibleReserveUsdMinor,pendingRedemptionUsdMinor});
 }

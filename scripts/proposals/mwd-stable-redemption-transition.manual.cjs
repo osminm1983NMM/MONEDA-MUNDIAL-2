@@ -1,18 +1,12 @@
 'use strict';
 // Synthetic reserve redemption lifecycle; no custody, payment, token burn or database writes.
-const {reviewStableReserve}=require('./mwd-parallel-financial-boundaries.manual.cjs');
+const {reviewStableReserve,snapshotSyntheticRecord,isCanonicalUnsigned}=require('./mwd-parallel-financial-boundaries.manual.cjs');
 function reviewRedemptionTransition(input){
-  const fields=['mode','before','action','amountUsdMinor'];
-  if(!input||Object.getPrototypeOf(input)!==Object.prototype||Reflect.ownKeys(input).length!==fields.length||
-    !fields.every(k=>Object.hasOwn(input,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(input,k),'value')))
-    throw new TypeError('invalid transition record');
-  if(input.mode!=='SYNTHETIC'||typeof input.amountUsdMinor!=='string'||!/^[1-9][0-9]{0,8}$/.test(input.amountUsdMinor))
+  input=snapshotSyntheticRecord(input,['mode','before','action','amountUsdMinor'],'invalid transition record');
+  if(input.mode!=='SYNTHETIC'||!isCanonicalUnsigned(input.amountUsdMinor,9,false))
     throw new Error('synthetic positive integer amount required');
-  const before=input.before;
-  if(!before||Object.getPrototypeOf(before)!==Object.prototype||
-    Reflect.ownKeys(before).length!==4||
-    !['mode','outstandingUsdMinor','eligibleReserveUsdMinor','pendingRedemptionUsdMinor'].every(k=>Object.hasOwn(before,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(before,k),'value')))
-    throw new TypeError('invalid reserve record');
+  const before=snapshotSyntheticRecord(input.before,
+    ['mode','outstandingUsdMinor','eligibleReserveUsdMinor','pendingRedemptionUsdMinor'],'invalid reserve record');
   const prior=reviewStableReserve(before);
   let liability=BigInt(before.outstandingUsdMinor),reserve=BigInt(before.eligibleReserveUsdMinor),pending=BigInt(before.pendingRedemptionUsdMinor);
   const amount=BigInt(input.amountUsdMinor);

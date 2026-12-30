@@ -1,9 +1,16 @@
 'use strict';
-// Isolated proposal. Not imported by App.js, not an authorization or a ledger.
+// Isolated candidate arithmetic. Not an authorization or a ledger.
 // Separate fiat remittances from both simulated digital-asset lines.
 const MAX_MINOR = 100000000n;
+// ASCII decimal digits only; unlike a terminal $ anchor this rejects a final
+// newline, and rejects whitespace, sign, exponent, fractional and padded forms.
+function isCanonicalUnsigned(value, maxDigits, allowZero = true) {
+  return typeof value === 'string' && value.length >= 1 && value.length <= maxDigits &&
+    !/[^0-9]/.test(value) && (value.length === 1 || value[0] !== '0') &&
+    (allowZero || value !== '0');
+}
 function minor(value, field, allowZero = false) {
-  if (typeof value !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(value)) throw new TypeError(field);
+  if (!isCanonicalUnsigned(value,9)) throw new TypeError(field);
   const n = BigInt(value);
   if (n > MAX_MINOR || (!allowZero && n === 0n)) throw new RangeError(field);
   return n;
@@ -11,14 +18,14 @@ function minor(value, field, allowZero = false) {
 // Accept only the exact enumerable own data fields. Snapshot descriptor values
 // once, so ordinary JavaScript accessors cannot change a validated amount before
 // it is returned. This is a local data boundary, not a security sandbox for Proxies.
-function record(value, fields) {
+function snapshotSyntheticRecord(value, fields, errorMessage = 'unexpected record') {
   if (!value || Object.getPrototypeOf(value) !== Object.prototype ||
-      Reflect.ownKeys(value).length !== fields.length) throw new TypeError('unexpected record');
+      Reflect.ownKeys(value).length !== fields.length) throw new TypeError(errorMessage);
   const snapshot = {};
   for (const k of fields) {
     const descriptor=Object.getOwnPropertyDescriptor(value,k);
     if (!descriptor || descriptor.enumerable!==true || !Object.hasOwn(descriptor,'value'))
-      throw new TypeError('unexpected record');
+      throw new TypeError(errorMessage);
     // The registered field lists contain only fixed field names.
     snapshot[k]=descriptor.value;
   }
@@ -26,7 +33,7 @@ function record(value, fields) {
 }
 // All values are integer minor units. No floating-point or implied exchange rate.
 function reviewRemittanceQuote(q, nowMs) {
-  q=record(q, ['mode','sourceCountry','destinationCountry','sourceCurrency','destinationCurrency',
+  q=snapshotSyntheticRecord(q, ['mode','sourceCountry','destinationCountry','sourceCurrency','destinationCurrency',
     'principalMinor','feeMinor','totalMinor','destinationMinor','expiresAtMs']);
   if (q.mode !== 'SYNTHETIC' || q.sourceCountry !== 'US' || q.destinationCountry !== 'HN' ||
       q.sourceCurrency !== 'USD' || q.destinationCurrency !== 'HNL') throw new Error('unsupported simulated corridor');
@@ -45,10 +52,10 @@ function reviewRemittanceQuote(q, nowMs) {
 }
 // Separate arithmetic review for variable-value asset. No minting, price or listing.
 function reviewVariableSupply(s) {
-  s=record(s,['mode','maxUnits','issuedUnits','reservedUnits']);
+  s=snapshotSyntheticRecord(s,['mode','maxUnits','issuedUnits','reservedUnits']);
   if (s.mode !== 'SYNTHETIC') throw new Error('synthetic only');
   const parse = v => {
-    if (typeof v !== 'string' || !/^(0|[1-9][0-9]{0,29})$/.test(v)) throw new TypeError('units');
+    if (!isCanonicalUnsigned(v,30)) throw new TypeError('units');
     return BigInt(v);
   };
   const max=parse(s.maxUnits), issued=parse(s.issuedUnits), reserved=parse(s.reservedUnits);
@@ -58,7 +65,7 @@ function reviewVariableSupply(s) {
 }
 // Separate synthetic USD reserve arithmetic, not a claim of actual collateral.
 function reviewStableReserve(s) {
-  s=record(s,['mode','outstandingUsdMinor','eligibleReserveUsdMinor','pendingRedemptionUsdMinor']);
+  s=snapshotSyntheticRecord(s,['mode','outstandingUsdMinor','eligibleReserveUsdMinor','pendingRedemptionUsdMinor']);
   if (s.mode !== 'SYNTHETIC') throw new Error('synthetic only');
   const outstanding=minor(s.outstandingUsdMinor,'outstanding',true);
   const reserve=minor(s.eligibleReserveUsdMinor,'reserve',true);
@@ -69,4 +76,4 @@ function reviewStableReserve(s) {
     shortfallUsdMinor:String(reserve>=outstanding?0n:outstanding-reserve),
     reserveVerified:false,issuanceAuthorized:false,redemptionAuthorized:false});
 }
-module.exports = Object.freeze({reviewRemittanceQuote,reviewVariableSupply,reviewStableReserve});
+module.exports = Object.freeze({reviewRemittanceQuote,reviewVariableSupply,reviewStableReserve,snapshotSyntheticRecord,isCanonicalUnsigned});
