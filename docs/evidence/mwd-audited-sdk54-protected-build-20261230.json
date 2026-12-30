@@ -1,0 +1,54 @@
+{
+  "schema": "MWD_AUDITED_SDK54_PROTECTED_BUILD_EVIDENCE_V1",
+  "repository": "osminm1983NMM/MONEDA-MUNDIAL-2",
+  "baseSyntheticSourceCommit": "e9972eab8f4fc62a0962b2a2b2731aff044ac976",
+  "candidateSourceCommit": "ec10bb070405281704a508aa8829a081ed1ca05b",
+  "approvalCommit": "3daa7e878f51603cb204cf748a53f9477ccfa4c2",
+  "workflowRunId": 52767244378,
+  "workflowJobId": 163322648823,
+  "workflowConclusion": "success",
+  "verifiedFrom": "GitHub Actions job success and decoded log; exact candidate, audit, Gradle, signature, static inspection and completion markers",
+  "priorSyntheticRunId": 52759880975,
+  "priorAuditRunId": 52764161938,
+  "priorCompatibilityRunId": 52765283968,
+  "sourceFiles": 41,
+  "pinnedFiles": 52,
+  "auditTotal": 0,
+  "gradleDurationSeconds": 377,
+  "apkBuilt": true,
+  "apkSigned": true,
+  "apkSha256": "5560d57d8a086a8e69fa3c513b4f6f74f30ad9db230dab981ebe435a4e4ab6f3",
+  "apkBytes": 34573087,
+  "signature": {
+    "v2": true,
+    "v3": true,
+    "signers": 1,
+    "temporaryCertificateSha256": "a91803dc44b565eed4cbaa58ab74c28843b6ff785f3fe3e76faa10c6dc6ac21f",
+    "notReleaseIdentity": true
+  },
+  "staticInspection": {
+    "abis": {
+      "arm64-v8a": 14,
+      "x86_64": 14
+    },
+    "archiveVerified": true,
+    "bundledJsPresent": true,
+    "installed": false,
+    "manifestSha256": "d3c7e50f482e01e8bc39055b0919a2b702d81db2a3e1126d2adb50d7d4186ab1",
+    "package": "com.monedamundial.app.reconcilelab",
+    "permissions": [
+      "android.permission.VIBRATE",
+      "com.monedamundial.app.reconcilelab.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    ],
+    "runtimeVerified": false,
+    "status": "TRACKING_APK_STATIC_INSPECTION_OK",
+    "version": "2.0.0"
+  },
+  "artifactCount": 0,
+  "retained": false,
+  "plannedAndroidCases": 51,
+  "executedAndroidCases": 0,
+  "runtimeValidated": false,
+  "productionReady": false,
+  "realMoneyEnabled": false
+}

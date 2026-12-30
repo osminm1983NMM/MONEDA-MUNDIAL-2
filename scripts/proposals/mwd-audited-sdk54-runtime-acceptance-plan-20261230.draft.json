@@ -1,0 +1,176 @@
+{
+  "schema": "MWD_AUDITED_SDK54_RUNTIME_ACCEPTANCE_PLAN_V1",
+  "status": "INACTIVE_DRAFT_NOT_AUTHORIZED",
+  "candidateSourceCommit": "ec10bb070405281704a508aa8829a081ed1ca05b",
+  "buildEvidence": {
+    "path": "docs/evidence/mwd-audited-sdk54-protected-build-20261230.json",
+    "blob": "161c488a283bd5bf5598d2d39ee269abe7d20e22",
+    "runId": 52767244378,
+    "jobId": 163322648823,
+    "historicalApkSha256": "5560d57d8a086a8e69fa3c513b4f6f74f30ad9db230dab981ebe435a4e4ab6f3",
+    "apkRetained": false
+  },
+  "runtimePins": [
+    {
+      "path": "scripts/proposals/run-mwd-future-offline-runtime.draft.sh",
+      "blob": "df7f68efb0caaf7ed58dd8f4524f45b14be326b9"
+    },
+    {
+      "path": "scripts/proposals/mwd-future-offline-runtime-inner.draft.sh",
+      "blob": "5122fdbffa4ed8e315ed378f65043fe4e4c08684"
+    },
+    {
+      "path": "scripts/proposals/mwd-future-offline-runtime-launcher.draft.py",
+      "blob": "c101a241da32078d8ed3ef441f40059d76e1adc6"
+    },
+    {
+      "path": "scripts/proposals/mwd-future-offline-ui-suite.draft.py",
+      "blob": "69bec88808778ba39ac35075585e1160955b9298"
+    },
+    {
+      "path": "scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py",
+      "blob": "c509964f22ceafd02d8f59125586eb8c7d86ec01"
+    },
+    {
+      "path": "scripts/proposals/mwd-future-offline-source-manifest.draft.json",
+      "blob": "3eb0f05c9edde2d084ae96a9fac77d3f7a31d4c0"
+    },
+    {
+      "path": "scripts/proposals/build-mwd-six-pillar-future-internal.draft.sh",
+      "blob": "efc61e9bdc486514728a3f841bbcc28d151afdd3"
+    }
+  ],
+  "priorSupportingEvidence": [
+    {
+      "runId": 52130885559,
+      "scope": "mount diagnostic only",
+      "conclusion": "success"
+    },
+    {
+      "runId": 52134085720,
+      "scope": "input boundary regression only",
+      "conclusion": "success"
+    }
+  ],
+  "prerequisites": [
+    {
+      "name": "original 25-case recovery with exact successful runtime evidence",
+      "status": "not verified by this handoff",
+      "required": true
+    },
+    {
+      "name": "separate explicit owner approval for new runtime candidate, rebuild and installation",
+      "status": "pending",
+      "required": true
+    },
+    {
+      "name": "new build and repeat static inspection, capture fresh APK SHA-256",
+      "status": "pending",
+      "required": true
+    },
+    {
+      "name": "new runtime wrapper and workflow bound to candidate; preserve mount/network/guest checks",
+      "status": "pending",
+      "required": true
+    },
+    {
+      "name": "only isolated emulator; no physical device or real money",
+      "status": "required",
+      "required": true
+    }
+  ],
+  "expectedTotal": 51,
+  "executedTotal": 0,
+  "groups": [
+    {
+      "name": "regression",
+      "path": "scripts/proposals/mwd-six-pillar-host-runtime-launch-evidence.draft.py",
+      "blob": "c509964f22ceafd02d8f59125586eb8c7d86ec01",
+      "labels": [
+        "Offline launch and synthetic-only banner",
+        "Default exact USD/HNL quote",
+        "Stable amount and control IDs with enforced disabled behavior",
+        "Quoted scenario has zero modeled financial records and clear evidence boundary",
+        "Invalid amount blocks calculation and progression",
+        "Custom decimal quote and unapplied amount guard",
+        "Simulated confirmation is not funding",
+        "Receipt creation and duplicate prevention",
+        "Simulated delivery and receipt update",
+        "Paid scenario keeps USD funding and HNL payout separate",
+        "Terminal simulated refund and receipt filter",
+        "Refund zeroes USD net without claiming HNL recovery",
+        "Cancellation before confirmation on a separate synthetic order",
+        "Cancellation after confirmation without modeled funding",
+        "Expiry on a separate synthetic order",
+        "Unique synthetic receipt deletion leaves other receipts intact",
+        "Independent digital-asset boundaries",
+        "Pay displays fictional draft with no verified recipient or payment",
+        "Nexus shows conserved synthetic request allocation and no real consent or funds",
+        "Intelligence shows illustrative goal and monthly calculation without automatic action",
+        "Pay English preview preserves amount and no-payment guard",
+        "Nexus English preview preserves separate USD amounts and consent boundary",
+        "Intelligence English preview preserves fictional assumptions and action guard",
+        "Language switch preserves fictional quote and stable IDs",
+        "Force-stop and relaunch reset session-only data"
+      ],
+      "count": 25,
+      "status": "PENDING"
+    },
+    {
+      "name": "remittance_review",
+      "path": "scripts/proposals/mwd-future-remittance-review-ui-checks.draft.py",
+      "blob": "39ee1f9fcf567b368a22cf992f48bc307aeb8621",
+      "labels": [
+        "Review control begins non-executable; no acknowledgment or consume available",
+        "Review displays exact applied synthetic quote and consume stays disabled",
+        "One-use local review completion does not submit payment or allow replay",
+        "Unapplied amount prevents review and restoring amount does not restore previous acknowledgment",
+        "Expired review cannot be acknowledged or consumed",
+        "English review preserves the exact USD/HNL quote and no-authorization boundary",
+        "Order transition invalidates prior review; a fresh order requires new acknowledgment"
+      ],
+      "count": 7,
+      "status": "PENDING"
+    },
+    {
+      "name": "pay_nexus_intelligence",
+      "path": "scripts/proposals/mwd-interactive-pillar-ui-cases.draft.py",
+      "blob": "e803dc00332bdd93728b1aa245beb1edc88540f1",
+      "labels": [
+        "Pay reserved fictional phone projects draft without verification or submission",
+        "Pay invalid fixture creates no draft",
+        "Pay recovers independent reserved email example",
+        "Nexus full fictional coverage conserves request without reserving funds",
+        "Nexus empty proposed contributions preserves entire uncovered amount",
+        "Nexus returns to independent partially covered fixture",
+        "Intelligence separates savings gap from zero budget shortfall",
+        "Intelligence displays distinct fictional budget shortfall and goal gap",
+        "Intelligence returns to sufficient illustrative budget",
+        "Independent selections survive locale switch without changing remittance or digital-asset boundaries"
+      ],
+      "count": 10,
+      "status": "PENDING"
+    },
+    {
+      "name": "digital_assets",
+      "path": "scripts/proposals/mwd-asset-scenario-ui-cases.draft.py",
+      "blob": "a92c0aa7a05b6286b7cc9959341d8b11a435f570",
+      "labels": [
+        "Stable fictional request changes pending subset without changing liabilities or authorization",
+        "Modeled redemption settlement is blocked by insufficient reserve",
+        "Modeled pending cancellation does not erase underlying liabilities",
+        "Covered modeled settlement reduces reserve and liability equally without real authorization",
+        "Variable allocation uses fictional reserve without increasing issued supply",
+        "Variable allocation reaches the hypothetical ceiling without issuance",
+        "Over-ceiling allocation fails closed and preserves modeled quantities",
+        "Release restores only fictional unused capacity without issuance or transfer",
+        "Independent asset scenarios preserve remittance quote and warnings across language switch"
+      ],
+      "count": 9,
+      "status": "PENDING"
+    }
+  ],
+  "sourceContinuity": "All 51 result labels matched the pinned suite exactly in static order: 25+7+10+9. No Python harness was executed.",
+  "runtimeVerified": false,
+  "productionReady": false
+}
