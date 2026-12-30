@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {execFileSync}=require('node:child_process');
 const root=path.resolve(__dirname,'../..');
 const manifestPath='scripts/proposals/mwd-future-offline-source-manifest.draft.json';
-const manifestBlob='634f8b360532b7d78c6392ed8fb923823509556c';
+const manifestBlob='eef2a892bfd31cef198f66954293cfab1397ab66';
 const approvedExternal=Object.freeze(['react','react-native','react-native-safe-area-context']);
 const blockedPermissions=['INTERNET','ACCESS_NETWORK_STATE','USE_BIOMETRIC','USE_FINGERPRINT',
  'SYSTEM_ALERT_WINDOW','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE','RECORD_AUDIO','CAMERA',
@@ -65,10 +65,10 @@ function main(){
  requireCondition(blob(raw)===manifestBlob,'manifest blob mismatch');
  const m=JSON.parse(raw.toString('utf8'));
  requireCondition(m.schema==='MWD_FUTURE_OFFLINE_SOURCE_PINS_V1'&&m.entry==='App.js'&&m.productionReady===false&&m.compileAuthorized===false,'invalid manifest boundary');
- requireCondition(Object.keys(m.sourcePins).length===39&&Object.keys(m.configPins).length===4&&Object.keys(m.toolPins).length===3&&Object.keys(m.validationPins).length===4,'pin counts mismatch');
+ requireCondition(Object.keys(m.sourcePins).length===40&&Object.keys(m.configPins).length===4&&Object.keys(m.toolPins).length===3&&Object.keys(m.validationPins).length===4,'pin counts mismatch');
  requireCondition(exactList(m.externalImports,approvedExternal)&&exactList(Object.keys(m.graph),Object.keys(m.sourcePins)),'dependency graph mismatch');
  const all={...m.sourcePins,...m.configPins,...m.toolPins,...m.validationPins};
- requireCondition(Object.keys(all).length===50,'pin path overlap');
+ requireCondition(Object.keys(all).length===51,'pin path overlap');
  for(const [file,pin] of Object.entries(all)){
   requireCondition(/^[a-f0-9]{40}$/.test(pin)&&blob(bytes(file))===pin,'pinned file changed: '+file);
  }

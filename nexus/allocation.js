@@ -1,6 +1,9 @@
 // Pure DEMO allocation; no debit or authorization.
 import { reviewDraftCommitment } from './commitment';
-export function previewAllocation({amountCents,currency,commitments}) {
+import { snapshotDemoRecord, snapshotDemoArray } from '../demo-data-boundary';
+export function previewAllocation(input) {
+  const {amountCents,currency,commitments:rawCommitments}=snapshotDemoRecord(input,['amountCents','currency','commitments']);
+  const commitments=snapshotDemoArray(rawCommitments);
   if (!Number.isSafeInteger(amountCents)||amountCents<=0||!['USD','HNL'].includes(currency)||!Array.isArray(commitments)) throw new Error('Invalid request');
   let remaining=amountCents;
   const seen=new Set(), proposals=[];

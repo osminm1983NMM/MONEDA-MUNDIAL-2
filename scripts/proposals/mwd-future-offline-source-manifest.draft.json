@@ -3,27 +3,28 @@
   "entry": "App.js",
   "sourcePins": {
     "App.js": "0b70ca964e680125041a8ebb51c708f5941f5481",
+    "demo-data-boundary.js": "33da263b5ef9154675bf3ca6f9ebbede3b31c717",
+    "intelligence/budget.js": "59bb65953bf2bbd49d22ce13c8c3b329ed791df3",
+    "intelligence/goalPlan.js": "9413811a9719a82e2206f7f9fa370ae2ef4cf6d8",
+    "intelligence/scenario.js": "3b6baa27cc03580ab8b86bd6043814006374b608",
+    "nexus/allocation.js": "08383be0359006ab53b2c5ebdde3c94013f62787",
+    "nexus/commitment.js": "ae3c2ae903fab3f35dfb3aa0f8c062a6b4f5420e",
+    "nexus/consentPreview.js": "30e4d21f6352c1d29443c684f8fbe4e610cc9c40",
+    "nexus/request.js": "6d6a34172ddce7be65019ba952195bde075c22d1",
     "OfflineDigitalAssetScenarioLab.draft.jsx": "fa829709ab7c69c138c2c2b4d37c685a79848300",
     "OfflineRemittanceReviewPreview.draft.jsx": "37bf763e0d07e93df07cf39a6d1328be5130ee4e",
     "OfflineSixPillarRemittanceWithReview.draft.jsx": "74c947b2e9dda27a9421720e3c8b36ebf589ea40",
     "OfflineSixPillarWithReviewApp.draft.jsx": "063b004a29c1c0f8a8e10c4a934935ed04ec589b",
     "OfflineThreePillarScenarioLab.draft.jsx": "484ca4aaa315564f09cd9e9514c8a670f080695e",
-    "intelligence/budget.js": "59bb65953bf2bbd49d22ce13c8c3b329ed791df3",
-    "intelligence/goalPlan.js": "9413811a9719a82e2206f7f9fa370ae2ef4cf6d8",
-    "intelligence/scenario.js": "3b6baa27cc03580ab8b86bd6043814006374b608",
-    "nexus/allocation.js": "d45f5d7973c8894aa40254f018eaf002e11f4ec4",
-    "nexus/commitment.js": "17d7accb202efd9c9e8a7678578dd2b0439a8f80",
-    "nexus/consentPreview.js": "477b267182a1eeb36414165dde1f118e6c3bb4d7",
-    "nexus/request.js": "e6f227f987f288cc9382fd74cdc36dd93986bd72",
     "pay/recipientInput.js": "11dfa353b9f3256d560c5304321836ce138e993b",
-    "pay/transferIntent.js": "2a9469847d6cb226c1d089171884d8ac155653dc",
-    "remittances/quoteConfirmation.js": "1acafe78cb00ef4c26f3470fc410551c3e8ee45f",
-    "remittances/quotePreview.js": "042a36282bfd09ed497aca1d196e404f33927467",
+    "pay/transferIntent.js": "b7e20cfd3865c89ec0cf6626524e70d1c1b795ba",
+    "remittances/quoteConfirmation.js": "2d63f0e77e9c046f2ef21565ed4329448b685817",
+    "remittances/quotePreview.js": "5348f62c264497283eb5042eaecf7134f64c19ca",
     "remittances/quoteReview.js": "9e15fb081cc34a969707b611dea83be01e4ab85b",
     "remittances/quoteReviewSession.draft.js": "abbaee39c82ad16e5908ddd432e1e72826e3f21c",
-    "remittances/recipientDraft.js": "528cc25fe1e7332db50174ebca0423ce2128efec",
-    "remittances/transferAcknowledgment.js": "0915026339139803eca35f2bbd38a1e9934b56ae",
-    "remittances/transferDraft.js": "ba8b0c45b84f044f8a0ee5633d7650f26c7a5f3c",
+    "remittances/recipientDraft.js": "ec493deeb9d522800144de275beaf9cfaca2a8e2",
+    "remittances/transferAcknowledgment.js": "c2ca341280911b368cb4de8f016cabfbd693dd24",
+    "remittances/transferDraft.js": "32916d0796dac55cb9faee6d0d95fd0b30eb4f1b",
     "scripts/proposals/mwd-asset-example-projection.draft.cjs": "5dd144f8eaedb3caa29af0f173e15a554166a6cf",
     "scripts/proposals/mwd-interactive-pillar-examples.draft.js": "5550324f8149a5b0ce55eb99701e9dc3daf5b4d5",
     "scripts/proposals/mwd-parallel-financial-boundaries.manual.cjs": "b00e7dd6495c1042d07a2b043df375cf50fb856d",
@@ -46,6 +47,28 @@
     "App.js": [
       "OfflineSixPillarWithReviewApp.draft.jsx"
     ],
+    "demo-data-boundary.js": [],
+    "intelligence/budget.js": [],
+    "intelligence/goalPlan.js": [
+      "intelligence/budget.js",
+      "intelligence/scenario.js"
+    ],
+    "intelligence/scenario.js": [],
+    "nexus/allocation.js": [
+      "demo-data-boundary.js",
+      "nexus/commitment.js"
+    ],
+    "nexus/commitment.js": [
+      "demo-data-boundary.js"
+    ],
+    "nexus/consentPreview.js": [
+      "demo-data-boundary.js",
+      "nexus/commitment.js",
+      "nexus/request.js"
+    ],
+    "nexus/request.js": [
+      "demo-data-boundary.js"
+    ],
     "OfflineDigitalAssetScenarioLab.draft.jsx": [
       "scripts/proposals/mwd-asset-example-projection.draft.cjs"
     ],
@@ -67,29 +90,18 @@
     "OfflineThreePillarScenarioLab.draft.jsx": [
       "scripts/proposals/mwd-interactive-pillar-examples.draft.js"
     ],
-    "intelligence/budget.js": [],
-    "intelligence/goalPlan.js": [
-      "intelligence/budget.js",
-      "intelligence/scenario.js"
-    ],
-    "intelligence/scenario.js": [],
-    "nexus/allocation.js": [
-      "nexus/commitment.js"
-    ],
-    "nexus/commitment.js": [],
-    "nexus/consentPreview.js": [
-      "nexus/commitment.js",
-      "nexus/request.js"
-    ],
-    "nexus/request.js": [],
     "pay/recipientInput.js": [],
     "pay/transferIntent.js": [
+      "demo-data-boundary.js",
       "pay/recipientInput.js"
     ],
     "remittances/quoteConfirmation.js": [
+      "demo-data-boundary.js",
       "remittances/quotePreview.js"
     ],
-    "remittances/quotePreview.js": [],
+    "remittances/quotePreview.js": [
+      "demo-data-boundary.js"
+    ],
     "remittances/quoteReview.js": [
       "remittances/quotePreview.js"
     ],
@@ -97,12 +109,16 @@
       "remittances/transferAcknowledgment.js",
       "remittances/transferDraft.js"
     ],
-    "remittances/recipientDraft.js": [],
+    "remittances/recipientDraft.js": [
+      "demo-data-boundary.js"
+    ],
     "remittances/transferAcknowledgment.js": [
+      "demo-data-boundary.js",
       "remittances/quoteConfirmation.js",
       "remittances/transferDraft.js"
     ],
     "remittances/transferDraft.js": [
+      "demo-data-boundary.js",
       "remittances/quoteReview.js",
       "remittances/recipientDraft.js"
     ],

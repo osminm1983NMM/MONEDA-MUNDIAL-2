@@ -1,7 +1,11 @@
 // Local input validation only; no network, balance changes or authorization.
 import { normalizeRecipient } from './recipientInput';
 
-export function buildTransferIntent({ kind, recipient, amount, requestId }) {
+import { snapshotDemoRecord } from '../demo-data-boundary';
+export function buildTransferIntent(input) {
+  let data;
+  try { data=snapshotDemoRecord(input,['kind','recipient','amount','requestId']); } catch { return null; }
+  const {kind,recipient,amount,requestId}=data;
   const alias = normalizeRecipient(kind, recipient);
   if (!alias || typeof amount !== 'string' || amount.length > 12 || /[^\x20-\x7e]/.test(amount)) return null;
   const value = amount.trim();

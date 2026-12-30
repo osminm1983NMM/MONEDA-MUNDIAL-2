@@ -12,7 +12,7 @@ work="$(pwd -P)"
 [[ "$(id -u)" != 0 && -z "$(git remote)" && -z "$(git status --porcelain --untracked-files=all)" ]] || exit 2
 [[ "$(node --version)" == v22.24.0 ]] || exit 2
 src=scripts/proposals
-test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = 847ad8e4d14dbc61891b2cc42d8202a4d6df93c2
+test "$(git hash-object --no-filters "$src/mwd-future-offline-source-gate.draft.cjs")" = 933b063215fe565e48062a1b264c4360ea548afd
 node "$src/mwd-future-offline-source-gate.draft.cjs" MWD_FUTURE_OFFLINE_SOURCE_GATE_AUTHORIZED
 test "$(git hash-object --no-filters "$src/adapt-expo54-tar8.manual.cjs")" = 5958c79465d0d2162c8338bddb94623abc6adb8a
 test "$(git hash-object --no-filters "$src/verify-mwd-expo-prebuild-package-transition.manual.cjs")" = d08a14fa099018bd373add3140d584e08241de8b
@@ -21,6 +21,7 @@ test "$(git hash-object --no-filters package.json)" = ab6a7c6c173b46a6e0e6271e1a
 printf '%s  package-lock.json\n' 1a956117d2153e261013e78d99e65e711ae798fdfc403813ac209e89ef1af764 | sha256sum -c -
 sha256sum \
   "App.js" \
+  "demo-data-boundary.js" \
   "OfflineDigitalAssetScenarioLab.draft.jsx" \
   "OfflineRemittanceReviewPreview.draft.jsx" \
   "OfflineSixPillarRemittanceWithReview.draft.jsx" \

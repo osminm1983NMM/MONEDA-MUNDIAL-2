@@ -1,21 +1,18 @@
 // Acknowledgment of a fictional local review only. Never a payment authorization.
 import { buildRemittanceDraft } from './transferDraft';
 import { previewQuoteConfirmation } from './quoteConfirmation';
+import { snapshotDemoRecord } from '../demo-data-boundary';
 
 const ACK_MS=60000;
 const FIELDS=['mode','quoteId','issuedAtMs','expiresAtMs','recipientCode','recipientCountry',
  'deliveryMethod','sourceCurrency','destinationCurrency','principalCents','feeCents',
  'totalCents','recipientCentavos','rateNumerator','rateDenominator',
  'requiresServerVerification','executable'];
-function exactDataRecord(record){
- return !!record&&Object.getPrototypeOf(record)===Object.prototype&&
-  Reflect.ownKeys(record).length===FIELDS.length&&
-  FIELDS.every(k=>Object.hasOwn(record,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(record,k),'value'));
-}
 function clock(nowMs){
  if(!Number.isSafeInteger(nowMs)||nowMs<0)throw Error('Invalid local clock');
 }
-export function previewTransferAcknowledgment({input,nowMs,accepted}){
+export function previewTransferAcknowledgment(args){
+ const {input,nowMs,accepted}=snapshotDemoRecord(args,['input','nowMs','accepted']);
  clock(nowMs);
  if(!Number.isSafeInteger(nowMs+ACK_MS))throw Error('Invalid local expiry');
  const draft=buildRemittanceDraft(input),quote=draft.review.quote,recipient=draft.recipient;
@@ -34,11 +31,12 @@ export function previewTransferAcknowledgment({input,nowMs,accepted}){
   requiresServerVerification:true,executable:false
  });
 }
-export function isCurrentTransferAcknowledgment({input,acknowledgment,nowMs}){
+export function isCurrentTransferAcknowledgment(args){
  try{
+  const {input,acknowledgment:rawAcknowledgment,nowMs}=snapshotDemoRecord(args,['input','acknowledgment','nowMs']);
+  const acknowledgment=snapshotDemoRecord(rawAcknowledgment,FIELDS);
   clock(nowMs);
-  if(!exactDataRecord(acknowledgment)||
-     !Number.isSafeInteger(acknowledgment.issuedAtMs)||
+  if(!Number.isSafeInteger(acknowledgment.issuedAtMs)||
      !Number.isSafeInteger(acknowledgment.expiresAtMs)||
      nowMs<acknowledgment.issuedAtMs||nowMs>=acknowledgment.expiresAtMs)
    return false;

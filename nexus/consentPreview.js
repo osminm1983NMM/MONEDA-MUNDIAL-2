@@ -2,12 +2,12 @@
 import { buildSupportRequest } from './request';
 import { reviewDraftCommitment } from './commitment';
 
-export function previewConsent({request,memberId,amountCents,commitment,nowMs,accepted}) {
+import { snapshotDemoRecord } from '../demo-data-boundary';
+export function previewConsent(input) {
+ const {request:rawRequest,memberId,amountCents,commitment,nowMs,accepted}=snapshotDemoRecord(input,['request','memberId','amountCents','commitment','nowMs','accepted']);
  const fields=['mode','requestId','amountCents','currency','expiresAtMs','status','executable','requiresServerAuthorization'];
- if(accepted!==true||!request||Object.getPrototypeOf(request)!==Object.prototype||
-    Reflect.ownKeys(request).length!==fields.length||
-    !fields.every(k=>Object.hasOwn(request,k)&&Object.hasOwn(Object.getOwnPropertyDescriptor(request,k),'value'))||
-    request.mode!=='DEMO'||request.status!=='DRAFT'||request.executable!==false||request.requiresServerAuthorization!==true)
+ const request=snapshotDemoRecord(rawRequest,fields);
+ if(accepted!==true||request.mode!=='DEMO'||request.status!=='DRAFT'||request.executable!==false||request.requiresServerAuthorization!==true)
    throw new Error('Invalid consent preview');
  const draft=buildSupportRequest({requestId:request.requestId,amountCents:request.amountCents,
    currency:request.currency,expiresAtMs:request.expiresAtMs,nowMs});
