@@ -1,0 +1,83 @@
+name: MWD scoped dependency proposal and strict security audit
+on:
+  push:
+    branches: [draft/demo-data-boundary-convergence-20261230]
+    paths: ['docs/authorizations/mwd-integrated-dependency-remediation-20261230.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-integrated-dependency-remediation-20261230
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify separate approval and preceding blocked build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/draft/demo-data-boundary-convergence-20261230 ]]
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          [[ "$GITHUB_REPOSITORY" == osminm1983NMM/MONEDA-MUNDIAL-2 ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 47a1627da46eaf9d5af23953ed4d0550d6be5d5f "$GITHUB_SHA"
+          marker=docs/authorizations/mwd-integrated-dependency-remediation-20261230.txt
+          git show "$GITHUB_SHA:$marker" | cmp - <(printf '%s\n' MWD_INTEGRATED_DEPENDENCY_PROPOSAL_AUTHORIZED e9972eab8f4fc62a0962b2a2b2731aff044ac976 52762026312 163304928545 3467f6162f77b96a9eb6a6f91e577571551b01c0 LOCK_ONLY_AUDIT_NO_BUILD)
+          if git cat-file -e "$GITHUB_SHA^:$marker" 2>/dev/null; then exit 2; fi
+          test "$(git hash-object --no-filters scripts/proposals/mwd-integrated-dependency-remediation-audit-v2-20261230.draft.sh)" = 3467f6162f77b96a9eb6a6f91e577571551b01c0
+          test "$(git hash-object --no-filters docs/evidence/mwd-integrated-60-protected-build-attempt-20261230.json)" = b5f3a182c66fe1d40b20262c637a172cd3a09603
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52762026312" | jq -e '
+            .head_sha == "ecf31e78625b5b038530c0d0196438e6ee1c3467" and
+            .path == ".github/workflows/mwd-integrated-60-protected-build-20261230.yml" and
+            .status == "completed" and .conclusion == "failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52762026312/jobs" | jq -e '
+            .total_count == 1 and .jobs[0].id == 163304928545 and .jobs[0].conclusion == "failure"' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - name: Resolve published same-major versions and audit lock-only proposal
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(node --version)" = v22.24.0
+          test "$(git hash-object --no-filters scripts/proposals/mwd-integrated-dependency-remediation-audit-v2-20261230.draft.sh)" = 3467f6162f77b96a9eb6a6f91e577571551b01c0
+          scratch="$(mktemp -d "$RUNNER_TEMP/mwd-registry-lookup.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          mkdir "$scratch/home"
+          cd "$scratch"
+          clean=(env -i "PATH=$PATH" "HOME=$scratch/home" CI=1 LC_ALL=C)
+          "${clean[@]}" npm view 'tar@>=8.2.1 <9' version --json --registry=https://registry.npmjs.org > tar.json
+          "${clean[@]}" npm view 'minimatch@>=11.0.25 <12' version --json --registry=https://registry.npmjs.org > minimatch.json
+          # Highest stable published version in the approved major and above
+          # the observed vulnerable ranges. The strict audit, not this heuristic,
+          # determines whether the resulting lock is acceptable for review.
+          "${clean[@]}" node <<'NODE' > selected.txt
+          const fs=require('node:fs'),a=require('node:assert/strict');
+          function pick(file,major,minor,patch){
+            const input=JSON.parse(fs.readFileSync(file,'utf8'));
+            const list=(Array.isArray(input)?input:[input]).filter(v=>typeof v==='string'&&/^\d+\.\d+\.\d+$/.test(v)).map(v=>v.split('.').map(Number)).filter(v=>v.every(Number.isSafeInteger)&&v[0]===major&&(v[1]>minor||v[1]===minor&&v[2]>=patch));
+            list.sort((x,y)=>y[0]-x[0]||y[1]-x[1]||y[2]-x[2]);
+            a.ok(list.length,'no stable published version satisfies audited range');
+            return list[0].join('.');
+          }
+          console.log(pick('tar.json',8,2,1));
+          console.log(pick('minimatch.json',11,0,25));
+          NODE
+          mapfile -t selected < selected.txt
+          test "${#selected[@]}" = 2
+          echo "MWD_SELECTED_VERSIONS tar=${selected[0]} minimatch=${selected[1]}"
+          cd "$GITHUB_WORKSPACE"
+          bash scripts/proposals/mwd-integrated-dependency-remediation-audit-v2-20261230.draft.sh MWD_INTEGRATED_DEPENDENCY_PROPOSAL_AUTHORIZED "${selected[0]}" "${selected[1]}"
+          echo 'MWD_LOCK_ONLY_AUDIT_COMPLETE no_build=true no_runtime=true no_lifecycle=true'
