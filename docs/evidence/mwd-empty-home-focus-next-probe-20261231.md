@@ -1,0 +1,7 @@
+# Inactive follow-up: resolved HOME focus, 2026-12-31
+
+Previous isolated 3072 MiB diagnosis [52981549538](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/52981549538) failed before APK installation. After verified airplane mode and Wi-Fi restriction, Settings was the focused app and window focus was none; three UI Automator invocations returned 137. Available counters do not demonstrate a host OOM; cause remains unresolved.
+
+The new draft `scripts/proposals/mwd-empty-home-focus-diagnostic-20261231.draft.py` is a **non-executed** variant of the previous probe. It keeps the exact previous host/runtime guard, independently resolves the configured HOME component, launches only that component inside the disposable emulator, requires two consecutive focused HOME observations, rechecks radio restrictions read-only and requires a fresh hierarchy with the same HOME checks. It stops before XML acquisition if genuine HOME focus cannot be shown. No raw guest output, package names or identifiers are emitted. No APK or app suite.
+
+Draft blob: `c3588dbea48bbb91bff342b75236a267181277e5`. Python syntax was parsed without loading the module. No workflow, wrapper or authorization marker is added. A new pinned namespace launcher and separate explicit authorization are required before any execution. No original runtime acceptance, no APK installation, and no evidence of a fixed emulator yet.
