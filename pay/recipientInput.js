@@ -5,8 +5,17 @@ export function normalizeRecipient(kind, raw) {
   if (typeof raw !== 'string' || raw.length > 320 || /[^\x20-\x7e]/.test(raw)) return null;
   const value = raw.trim();
   if (kind === 'phone') {
-    const phone = value.replace(/[ ().-]/g, '');
-    const canonical = /^\d{10}$/.test(phone) ? '+1' + phone : phone;
+    // Validate the presentation first. Stripping arbitrary punctuation would
+    // otherwise turn malformed values (including misplaced parentheses) into
+    // valid-looking aliases. This is syntax only, never recipient ownership.
+    const hasCountryPrefix = value.startsWith('+1');
+    const national = hasCountryPrefix ? value.slice(2).replace(/^[-. ]/, '') : value;
+    const compact = /^\d{10}$/.test(national);
+    const grouped = /^\d{3}([ .-])\d{3}\1\d{4}$/.test(national);
+    const parenthesized = /^\(\d{3}\) ?\d{3}-\d{4}$/.test(national);
+    if (!compact && !grouped && !parenthesized) return null;
+    const phone = national.replace(/[ ().-]/g, '');
+    const canonical = '+1' + phone;
     return /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(canonical) ? canonical : null;
   }
   if (kind === 'email') {
