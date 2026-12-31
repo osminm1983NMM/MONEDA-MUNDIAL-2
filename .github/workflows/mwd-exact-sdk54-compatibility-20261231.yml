@@ -1,0 +1,115 @@
+name: MWD exact audited lock SDK54 compatibility - no APK
+on:
+  push:
+    branches: [draft/remittance-exact-lock-audit-20261231]
+    paths: ['docs/authorizations/mwd-exact-sdk54-compatibility-20261231.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-exact-sdk54-compatibility-20261231
+  cancel-in-progress: false
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify distinct compatibility approval and exact audited proposal
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/draft/remittance-exact-lock-audit-20261231 ]]
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$GITHUB_REPOSITORY" == osminm1983NMM/MONEDA-MUNDIAL-2 ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor d12df38998b97cb1fafd83b17d0fb9a8a6dc8d37 "$GITHUB_SHA"
+          git diff --name-status d12df38998b97cb1fafd83b17d0fb9a8a6dc8d37 "$GITHUB_SHA" | LC_ALL=C sort | cmp - <(printf 'A\t%s\n' .github/workflows/mwd-exact-sdk54-compatibility-20261231.yml docs/authorizations/mwd-exact-sdk54-compatibility-20261231.txt scripts/proposals/mwd-exact-sdk54-baseline-fixture-20261231.draft.cjs scripts/proposals/mwd-exact-sdk54-compatibility-offline-20261231.draft.sh | LC_ALL=C sort)
+          marker=docs/authorizations/mwd-exact-sdk54-compatibility-20261231.txt
+          workflow="$(git hash-object --no-filters .github/workflows/mwd-exact-sdk54-compatibility-20261231.yml)"
+          git show "$GITHUB_SHA:$marker" | cmp - <(printf '%s\n' MWD_EXACT_SDK54_COMPATIBILITY_AUTHORIZED d12df38998b97cb1fafd83b17d0fb9a8a6dc8d37 645ad7ab3a393f288eed3636c729a37adc3346d8 9f69a9ad7cb8a5c254ea5c180af70fa1427d7e58 be166b96f95668a2a7cb7b69c8672b91a08922f5 3264e183ebdd011a6ce6c99c13d03b20a03aebb3 19b09b69a0ad92cb11f4f1e01c84ad44e6402af1 b42a1e4d1a0f32b52f712acfe653537b68629b32 8129a4767098f1ef4901f23f92428840848ae1f9 "$workflow" 52992373293 164077932548 COMPATIBILITY_ONLY_NO_BUILD)
+          if git cat-file -e "$GITHUB_SHA^:$marker" 2>/dev/null; then exit 2; fi
+          test "$(git hash-object --no-filters scripts/proposals/mwd-scoped-dependency-package-20261231.draft.json)" = 645ad7ab3a393f288eed3636c729a37adc3346d8
+          test "$(git hash-object --no-filters scripts/proposals/mwd-scoped-dependency-lock-exact-20261231.draft.json)" = 9f69a9ad7cb8a5c254ea5c180af70fa1427d7e58
+          test "$(git hash-object --no-filters docs/evidence/mwd-scoped-exact-lock-audit-20261231.json)" = be166b96f95668a2a7cb7b69c8672b91a08922f5
+          test "$(git hash-object --no-filters scripts/proposals/adapt-expo54-tar8-8.2.3.draft.cjs)" = 3264e183ebdd011a6ce6c99c13d03b20a03aebb3
+          test "$(git hash-object --no-filters scripts/proposals/mwd-exact-sdk54-baseline-fixture-20261231.draft.cjs)" = 19b09b69a0ad92cb11f4f1e01c84ad44e6402af1
+          test "$(git hash-object --no-filters scripts/proposals/mwd-scoped-exact-lock-compatibility-29-20261231.draft.cjs)" = b42a1e4d1a0f32b52f712acfe653537b68629b32
+          test "$(git hash-object --no-filters scripts/proposals/mwd-exact-sdk54-compatibility-offline-20261231.draft.sh)" = 8129a4767098f1ef4901f23f92428840848ae1f9
+          jq -e '.status == "PASSED_EXACT_LOCK_AUDIT_ONLY" and .audit.counts.total == 0 and .reconstructionSha256Verified == true and .recordCount == 25 and .header.lockSha256 == "27bc34075ab2f0ccd475b5d15f3945e4c2e5759e524be364554d620d66d7da79" and .header.packageSha256 == "a88610558d3a0342d0b25c98fe69896e722a36e477a5a6ab9e64ddc69a8cdad9"' docs/evidence/mwd-scoped-exact-lock-audit-20261231.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52992373293" | jq -e '.head_sha == "b6182715093a2c8f3c6f9a2c9d77ca2585dfaf49" and .head_branch == "draft/remittance-exact-lock-audit-20261231" and .path == ".github/workflows/mwd-scoped-exact-lock-audit-20261231.yml" and .run_attempt == 1 and .status == "completed" and .conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52992373293/jobs" | jq -e '.total_count == 1 and .jobs[0].id == 164077932548 and .jobs[0].conclusion == "success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52992373293/artifacts" | jq -e '.total_count == 0' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'MWD_COMPAT_PASS {"name":"authorized_exact_audited_inputs"}'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Read-only Android toolchain availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "$JAVA_HOME" "$ANDROID_HOME"
+          java -version
+          test -x "$JAVA_HOME/bin/java"
+          test -d "$ANDROID_HOME/build-tools"
+          test -d "$ANDROID_HOME/platforms"
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          echo 'MWD_COMPAT_PASS {"name":"java17_android_sdk_paths_available_read_only"}'
+      - name: Install audited lock without scripts then validate in private network
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(node --version)" = v22.24.0
+          source=97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0
+          stage="$(mktemp -d "$RUNNER_TEMP/mwd-sdk54-compat.XXXXXXXX")"
+          trap 'rm -rf -- "$stage"' EXIT
+          mkdir "$stage/home"
+          src=scripts/proposals
+          git show "$source:app.json" > "$stage/app.json"
+          test "$(git hash-object --no-filters "$stage/app.json")" = 5072ff8a09160e3dd9005823c0bcfaf4cc352ae6
+          cp "$src/mwd-scoped-dependency-package-20261231.draft.json" "$stage/package.json"
+          cp "$src/mwd-scoped-dependency-lock-exact-20261231.draft.json" "$stage/package-lock.json"
+          cp "$src/adapt-expo54-tar8-8.2.3.draft.cjs" "$stage/adapt-expo54-tar8-8.2.3.draft.cjs"
+          cp "$src/mwd-exact-sdk54-baseline-fixture-20261231.draft.cjs" "$stage/compatibility-fixture.cjs"
+          cp "$src/mwd-exact-sdk54-compatibility-offline-20261231.draft.sh" "$stage/offline.sh"
+          cp "$src/mwd-scoped-exact-lock-compatibility-29-20261231.draft.cjs" "$stage/scoped-compatibility-fixture.cjs"
+          touch "$stage/home/user.npmrc" "$stage/home/global.npmrc"
+          cd "$stage"
+          printf '%s  package.json\n%s  package-lock.json\n' a88610558d3a0342d0b25c98fe69896e722a36e477a5a6ab9e64ddc69a8cdad9 27bc34075ab2f0ccd475b5d15f3945e4c2e5759e524be364554d620d66d7da79 | sha256sum -c -
+          sha256sum package.json package-lock.json app.json adapt-expo54-tar8-8.2.3.draft.cjs compatibility-fixture.cjs scoped-compatibility-fixture.cjs offline.sh > checked-inputs.sha256
+          clean=(env -i "PATH=$PATH" "HOME=$stage/home" CI=1 LC_ALL=C EXPO_NO_TELEMETRY=1 EXPO_NO_DOTENV=1 "npm_config_userconfig=$stage/home/user.npmrc" "npm_config_globalconfig=$stage/home/global.npmrc")
+          "${clean[@]}" npm ci --ignore-scripts --engine-strict --no-audit --no-fund --registry=https://registry.npmjs.org
+          sha256sum --check --strict checked-inputs.sha256
+          echo 'MWD_COMPAT_PASS {"name":"npm_ci_exact_lock_no_lifecycle"}'
+          "${clean[@]}" npm audit --package-lock-only --omit=dev --audit-level=low --registry=https://registry.npmjs.org --json > audit.json
+          node -e 'const a=require("./audit.json"); if(a.error||a.metadata?.vulnerabilities?.total!==0||Object.keys(a.vulnerabilities||{}).length)throw Error("audit not clean");console.log("MWD_COMPAT_PASS "+JSON.stringify({name:"repeat_strict_audit_zero",counts:a.metadata.vulnerabilities}));'
+          parent_net="$(readlink /proc/self/ns/net)"
+          parent_mnt="$(readlink /proc/self/ns/mnt)"
+          # Temporary namespaces only. Child drops privileges, no external
+          # routes, no app source, credentials, Android runtime or native build.
+          timeout 6m sudo -n /usr/bin/unshare --net --mount --propagation private -- \
+            /usr/bin/bash --noprofile --norc -c '
+              set -euo pipefail
+              [[ $# == 8 && "$1" != 0 ]]
+              [[ "$(readlink /proc/self/ns/net)" != "$3" && "$(readlink /proc/self/ns/mnt)" != "$4" ]]
+              [[ "$(findmnt -n -o PROPAGATION --target /)" == private ]]
+              /usr/sbin/ip link set lo up
+              cd "$5"
+              exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups \
+                --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \
+                /usr/bin/env -i PATH="$6" HOME="$5/home" CI=1 LC_ALL=C EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 EXPO_NO_DOTENV=1 RUNNER_TEMP="$7" JAVA_HOME="$8" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted MWD_PARENT_NET="$3" npm_config_userconfig="$5/home/user.npmrc" npm_config_globalconfig="$5/home/global.npmrc" \
+                /usr/bin/bash --noprofile --norc offline.sh MWD_COMPATIBILITY_OFFLINE_AUTHORIZED "$3"
+            ' mwd-compat-private "$(id -u)" "$(id -g)" "$parent_net" "$parent_mnt" "$stage" "$PATH" "$RUNNER_TEMP" "$JAVA_HOME"
