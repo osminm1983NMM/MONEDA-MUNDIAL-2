@@ -1,0 +1,757 @@
+{
+  "source": "97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0",
+  "runId": 52991824574,
+  "jobId": 164076041691,
+  "activation": "0f380655013c6d2070c8b6293f7833d9efda4643",
+  "header": {
+    "status": "MWD_SCOPED_LOCK_DIFF_DIAGNOSTIC_ONLY",
+    "changes": 25,
+    "originalPackageCount": 737,
+    "candidatePackageCount": 740,
+    "lockSha256": "27bc34075ab2f0ccd475b5d15f3945e4c2e5759e524be364554d620d66d7da79",
+    "installationInvoked": false,
+    "auditInvoked": false,
+    "scopeAccepted": false,
+    "apkBuilt": false,
+    "productionReady": false
+  },
+  "entries": [
+    {
+      "path": "node_modules/@expo/config-plugins/node_modules/glob",
+      "before": null,
+      "after": {
+        "version": "15.0.14",
+        "integrity": "sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==",
+        "resolved": "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz",
+        "dependencies": {
+          "minimatch": "^11.0.26",
+          "path-scurry": "^4.1.5"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "cd016e38d39c1ee21e549c30d84b90f040795e3955747fae0067d9606b4f702e"
+      }
+    },
+    {
+      "path": "node_modules/@expo/config-plugins/node_modules/path-scurry",
+      "before": null,
+      "after": {
+        "version": "4.1.8",
+        "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==",
+        "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "f3ca55d81ccd69fe26ace1e09fb8a48c6df3ee3c1b158e758098d919a35eff56"
+      }
+    },
+    {
+      "path": "node_modules/@expo/config/node_modules/glob",
+      "before": null,
+      "after": {
+        "version": "15.0.14",
+        "integrity": "sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==",
+        "resolved": "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz",
+        "dependencies": {
+          "minimatch": "^11.0.26",
+          "path-scurry": "^4.1.5"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "cd016e38d39c1ee21e549c30d84b90f040795e3955747fae0067d9606b4f702e"
+      }
+    },
+    {
+      "path": "node_modules/@expo/config/node_modules/path-scurry",
+      "before": null,
+      "after": {
+        "version": "4.1.8",
+        "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==",
+        "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "f3ca55d81ccd69fe26ace1e09fb8a48c6df3ee3c1b158e758098d919a35eff56"
+      }
+    },
+    {
+      "path": "node_modules/@expo/fingerprint/node_modules/glob",
+      "before": null,
+      "after": {
+        "version": "15.0.14",
+        "integrity": "sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==",
+        "resolved": "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz",
+        "dependencies": {
+          "minimatch": "^11.0.26",
+          "path-scurry": "^4.1.5"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "cd016e38d39c1ee21e549c30d84b90f040795e3955747fae0067d9606b4f702e"
+      }
+    },
+    {
+      "path": "node_modules/@expo/fingerprint/node_modules/minimatch",
+      "before": {
+        "version": "11.0.31",
+        "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+        "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz",
+        "dependencies": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.14",
+          "brace-expansion": "^5.1.6"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "30b08244afa32bea0bbff3c579aa0c1a6c91543ea79341c9e7f219ce6e5237bd"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/@expo/fingerprint/node_modules/path-scurry",
+      "before": null,
+      "after": {
+        "version": "4.1.8",
+        "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==",
+        "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "f3ca55d81ccd69fe26ace1e09fb8a48c6df3ee3c1b158e758098d919a35eff56"
+      }
+    },
+    {
+      "path": "node_modules/@expo/xcpretty/node_modules/js-yaml",
+      "before": {
+        "version": "4.3.2",
+        "integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+        "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz",
+        "dependencies": {
+          "argparse": "^2.0.1"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "3da68faf930ea628aaf7265a2f529664c1b2fc46d60e4811cf26bb9c92599abe"
+      },
+      "after": {
+        "version": "4.3.3",
+        "integrity": "sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
+        "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz",
+        "dependencies": {
+          "argparse": "^2.0.1"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "3e0e181c77ca8909f006c1c7d39ee5685109851801474969f9bf9afff9820d43"
+      }
+    },
+    {
+      "path": "node_modules/@istanbuljs/load-nyc-config/node_modules/js-yaml",
+      "before": null,
+      "after": {
+        "version": "3.15.3",
+        "integrity": "sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==",
+        "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-3.15.3.tgz",
+        "dependencies": {
+          "argparse": "^1.0.7",
+          "esprima": "^4.0.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "f3bf4da495679cb885d558acae5700cd99ef8bea1b85971e6dd9ca89e83ca13e"
+      }
+    },
+    {
+      "path": "node_modules/@react-native/dev-middleware/node_modules/ws",
+      "before": {
+        "version": "6.2.7",
+        "integrity": "sha512-Zf1UJBlTF9DUHCi6LG990YXwa3modcX6VsSQbZPzdp45f5aqSVmzMFJL+SliIpb4M719yQGYIw5D3CKYEmmB3g==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-6.2.7.tgz",
+        "dependencies": {
+          "async-limiter": "~1.0.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "bf1d966875e9a834d3239cd38a2adc1601a396d288f199bfb5b7b4eaa379430d"
+      },
+      "after": {
+        "version": "6.2.9",
+        "integrity": "sha512-sicGBybJUapuqelKk7Y2LOEFUFYgDXBnEZYmHzXTTCLrrCnBrKBPOs7RflQOG4aHEh31Anf9C81XJLG4tdETpQ==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-6.2.9.tgz",
+        "dependencies": {
+          "async-limiter": "~1.0.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "caf4734d741e33f3e0b926a174d166821e4d30b4a7188980a63048ae1fa60a36"
+      }
+    },
+    {
+      "path": "node_modules/expo/node_modules/glob",
+      "before": null,
+      "after": {
+        "version": "15.0.14",
+        "integrity": "sha512-JkjkvDiWnQ5FkEJrS8ttopgKak3MZMshiBVQBEEiisSdiw1bcE8rGmAz/WkfLXNU9XljJwpWyqvZQIlyg5YTgw==",
+        "resolved": "https://registry.npmjs.org/glob/-/glob-15.0.14.tgz",
+        "dependencies": {
+          "minimatch": "^11.0.26",
+          "path-scurry": "^4.1.5"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "cd016e38d39c1ee21e549c30d84b90f040795e3955747fae0067d9606b4f702e"
+      }
+    },
+    {
+      "path": "node_modules/expo/node_modules/minimatch",
+      "before": {
+        "version": "11.0.31",
+        "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+        "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz",
+        "dependencies": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.14",
+          "brace-expansion": "^5.1.6"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "30b08244afa32bea0bbff3c579aa0c1a6c91543ea79341c9e7f219ce6e5237bd"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/expo/node_modules/path-scurry",
+      "before": null,
+      "after": {
+        "version": "4.1.8",
+        "integrity": "sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==",
+        "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-4.1.8.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "f3ca55d81ccd69fe26ace1e09fb8a48c6df3ee3c1b158e758098d919a35eff56"
+      }
+    },
+    {
+      "path": "node_modules/expo/node_modules/ws",
+      "before": {
+        "version": "8.23.0",
+        "integrity": "sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "bufferutil": "^4.0.1",
+          "utf-8-validate": ">=5.0.2"
+        },
+        "engines": {
+          "node": ">=10.0.0"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "f1dde651e6e5104e2ae4fc9bf627e34c564d4c4740dc404e449e9a4bad586513"
+      },
+      "after": {
+        "version": "8.23.4",
+        "integrity": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "bufferutil": "^4.0.1",
+          "utf-8-validate": ">=5.0.2"
+        },
+        "engines": {
+          "node": ">=10.0.0"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "cd6dc168e0c05f123d34cbb995f4054eed55906e381a52e5a433ffea954c0033"
+      }
+    },
+    {
+      "path": "node_modules/glob",
+      "before": {
+        "version": "14.0.6",
+        "integrity": "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
+        "resolved": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
+        "dependencies": {
+          "minimatch": "^11.0.5",
+          "minipass": "^7.1.3",
+          "path-scurry": "^3.0.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "18 || 20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "48b01e200f5c68ff929a0d60edb1957058fa83ba7f6aeb00faadf618d5987df5"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/glob/node_modules/minimatch",
+      "before": {
+        "version": "11.0.31",
+        "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+        "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz",
+        "dependencies": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.14",
+          "brace-expansion": "^5.1.6"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "30b08244afa32bea0bbff3c579aa0c1a6c91543ea79341c9e7f219ce6e5237bd"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/js-yaml",
+      "before": {
+        "version": "3.15.2",
+        "integrity": "sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==",
+        "resolved": "https://registry.npmjs.org/js-yaml/-/js-yaml-3.15.2.tgz",
+        "dependencies": {
+          "argparse": "^1.0.7",
+          "esprima": "^4.0.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "e22067f4f15eb1b3c710ccbc874c545fa84bdb6d18e901de44e1153f75a0b656"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/metro/node_modules/ws",
+      "before": null,
+      "after": {
+        "version": "7.5.16",
+        "integrity": "sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-7.5.16.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "bufferutil": "^4.0.1",
+          "utf-8-validate": "^5.0.2"
+        },
+        "engines": {
+          "node": ">=8.3.0"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "1ce900d558838de1aaa820a54fd54e59d8182b763a3a2a9b3d5fb3fdfa403577"
+      }
+    },
+    {
+      "path": "node_modules/minimatch",
+      "before": null,
+      "after": {
+        "version": "11.0.31",
+        "integrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+        "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz",
+        "dependencies": {
+          "@isaacs/nonrecursive-glob-match": "^1.1.14",
+          "brace-expansion": "^5.1.6"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "30b08244afa32bea0bbff3c579aa0c1a6c91543ea79341c9e7f219ce6e5237bd"
+      }
+    },
+    {
+      "path": "node_modules/minipass",
+      "before": {
+        "version": "7.1.3",
+        "integrity": "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==",
+        "resolved": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": ">=16 || 14 >=14.17"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "3212be32e5a96dda550bf1bc4a035132e2f543038b93d5fac3c393fbbe5f898f"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/path-scurry",
+      "before": {
+        "version": "3.0.3",
+        "integrity": "sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==",
+        "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.3.tgz",
+        "dependencies": {
+          "lru-cache": "^11.0.0",
+          "minipass": "^7.1.2"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "18 || 20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "e1420ecbb4a9c9b549ddcfcc12d47149814922ed39f1a142daafeddc7ce500e0"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/path-scurry/node_modules/lru-cache",
+      "before": {
+        "version": "11.5.4",
+        "integrity": "sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==",
+        "resolved": "https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.4.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {
+          "node": "20 || >=22"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "4d201aec4a52b7ac868918676433ef2c0836bb0091adcb37c293ee0cb8b9d07e"
+      },
+      "after": null
+    },
+    {
+      "path": "node_modules/react-devtools-core/node_modules/ws",
+      "before": null,
+      "after": {
+        "version": "7.5.16",
+        "integrity": "sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-7.5.16.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "bufferutil": "^4.0.1",
+          "utf-8-validate": "^5.0.2"
+        },
+        "engines": {
+          "node": ">=8.3.0"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "1ce900d558838de1aaa820a54fd54e59d8182b763a3a2a9b3d5fb3fdfa403577"
+      }
+    },
+    {
+      "path": "node_modules/react-native/node_modules/ws",
+      "before": {
+        "version": "6.2.7",
+        "integrity": "sha512-Zf1UJBlTF9DUHCi6LG990YXwa3modcX6VsSQbZPzdp45f5aqSVmzMFJL+SliIpb4M719yQGYIw5D3CKYEmmB3g==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-6.2.7.tgz",
+        "dependencies": {
+          "async-limiter": "~1.0.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "bf1d966875e9a834d3239cd38a2adc1601a396d288f199bfb5b7b4eaa379430d"
+      },
+      "after": {
+        "version": "6.2.9",
+        "integrity": "sha512-sicGBybJUapuqelKk7Y2LOEFUFYgDXBnEZYmHzXTTCLrrCnBrKBPOs7RflQOG4aHEh31Anf9C81XJLG4tdETpQ==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-6.2.9.tgz",
+        "dependencies": {
+          "async-limiter": "~1.0.0"
+        },
+        "optionalDependencies": {},
+        "peerDependencies": {},
+        "engines": {},
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "caf4734d741e33f3e0b926a174d166821e4d30b4a7188980a63048ae1fa60a36"
+      }
+    },
+    {
+      "path": "node_modules/ws",
+      "before": {
+        "version": "7.5.14",
+        "integrity": "sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==",
+        "resolved": "https://registry.npmjs.org/ws/-/ws-7.5.14.tgz",
+        "dependencies": {},
+        "optionalDependencies": {},
+        "peerDependencies": {
+          "bufferutil": "^4.0.1",
+          "utf-8-validate": "^5.0.2"
+        },
+        "engines": {
+          "node": ">=8.3.0"
+        },
+        "dev": false,
+        "optional": false,
+        "peer": false,
+        "recordSha256": "c0df0dc3aef12e7ca1486b446b180be5a6c1eb7118d2378411e6688979ae1652"
+      },
+      "after": null
+    }
+  ],
+  "resolutions": [
+    {
+      "parent": "node_modules/@expo/fingerprint",
+      "before": "node_modules/@expo/fingerprint/node_modules/minimatch",
+      "beforeVersion": "11.0.31",
+      "beforeIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+      "after": "node_modules/minimatch",
+      "afterVersion": "11.0.31",
+      "afterIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA=="
+    },
+    {
+      "parent": "node_modules/expo/node_modules/@expo/cli",
+      "before": "node_modules/expo/node_modules/minimatch",
+      "beforeVersion": "11.0.31",
+      "beforeIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+      "after": "node_modules/minimatch",
+      "afterVersion": "11.0.31",
+      "afterIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA=="
+    },
+    {
+      "parent": "node_modules/glob",
+      "before": "node_modules/glob/node_modules/minimatch",
+      "beforeVersion": "11.0.31",
+      "beforeIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==",
+      "after": "node_modules/minimatch",
+      "afterVersion": "11.0.31",
+      "afterIntegrity": "sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA=="
+    }
+  ],
+  "projectedRetainedParentDrift": [
+    {
+      "parent": "node_modules/@expo/config",
+      "name": "glob",
+      "old": "node_modules/glob",
+      "new": "node_modules/@expo/config/node_modules/glob",
+      "oldVersion": "14.0.6",
+      "newVersion": "15.0.14",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/@expo/config-plugins",
+      "name": "glob",
+      "old": "node_modules/glob",
+      "new": "node_modules/@expo/config-plugins/node_modules/glob",
+      "oldVersion": "14.0.6",
+      "newVersion": "15.0.14",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/@expo/fingerprint",
+      "name": "glob",
+      "old": "node_modules/glob",
+      "new": "node_modules/@expo/fingerprint/node_modules/glob",
+      "oldVersion": "14.0.6",
+      "newVersion": "15.0.14",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/@expo/fingerprint",
+      "name": "minimatch",
+      "old": "node_modules/@expo/fingerprint/node_modules/minimatch",
+      "new": "node_modules/minimatch",
+      "oldVersion": "11.0.31",
+      "newVersion": "11.0.31",
+      "sameContent": true
+    },
+    {
+      "parent": "node_modules/@expo/xcpretty",
+      "name": "js-yaml",
+      "old": "node_modules/@expo/xcpretty/node_modules/js-yaml",
+      "new": "node_modules/@expo/xcpretty/node_modules/js-yaml",
+      "oldVersion": "4.3.2",
+      "newVersion": "4.3.3",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/@istanbuljs/load-nyc-config",
+      "name": "js-yaml",
+      "old": "node_modules/js-yaml",
+      "new": "node_modules/@istanbuljs/load-nyc-config/node_modules/js-yaml",
+      "oldVersion": "3.15.2",
+      "newVersion": "3.15.3",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/@react-native/dev-middleware",
+      "name": "ws",
+      "old": "node_modules/@react-native/dev-middleware/node_modules/ws",
+      "new": "node_modules/@react-native/dev-middleware/node_modules/ws",
+      "oldVersion": "6.2.7",
+      "newVersion": "6.2.9",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/expo/node_modules/@expo/cli",
+      "name": "glob",
+      "old": "node_modules/glob",
+      "new": "node_modules/expo/node_modules/glob",
+      "oldVersion": "14.0.6",
+      "newVersion": "15.0.14",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/expo/node_modules/@expo/cli",
+      "name": "minimatch",
+      "old": "node_modules/expo/node_modules/minimatch",
+      "new": "node_modules/minimatch",
+      "oldVersion": "11.0.31",
+      "newVersion": "11.0.31",
+      "sameContent": true
+    },
+    {
+      "parent": "node_modules/expo/node_modules/@expo/cli",
+      "name": "ws",
+      "old": "node_modules/expo/node_modules/ws",
+      "new": "node_modules/expo/node_modules/ws",
+      "oldVersion": "8.23.0",
+      "newVersion": "8.23.4",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/expo/node_modules/@expo/metro-config",
+      "name": "glob",
+      "old": "node_modules/glob",
+      "new": "node_modules/expo/node_modules/glob",
+      "oldVersion": "14.0.6",
+      "newVersion": "15.0.14",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/metro",
+      "name": "ws",
+      "old": "node_modules/ws",
+      "new": "node_modules/metro/node_modules/ws",
+      "oldVersion": "7.5.14",
+      "newVersion": "7.5.16",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/react-devtools-core",
+      "name": "ws",
+      "old": "node_modules/ws",
+      "new": "node_modules/react-devtools-core/node_modules/ws",
+      "oldVersion": "7.5.14",
+      "newVersion": "7.5.16",
+      "sameContent": false
+    },
+    {
+      "parent": "node_modules/react-native",
+      "name": "ws",
+      "old": "node_modules/react-native/node_modules/ws",
+      "new": "node_modules/react-native/node_modules/ws",
+      "oldVersion": "6.2.7",
+      "newVersion": "6.2.9",
+      "sameContent": false
+    }
+  ],
+  "completion": "MWD_SCOPED_LOCK_DIFF_DIAGNOSTIC_COMPLETE: no audit or approval; separate review required"
+}

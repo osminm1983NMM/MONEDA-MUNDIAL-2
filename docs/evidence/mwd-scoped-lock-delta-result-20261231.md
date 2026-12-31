@@ -1,0 +1,9 @@
+# Authorized lock difference diagnostic completed — 2026-12-31
+
+Official [run 52991824574](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/52991824574), job 164076041691, first attempt successful; zero artifacts. Activation `0f380655013c6d2070c8b6293f7833d9efda4643`. The diagnostic performed lock-only reconstruction, no audit, installation, APK or scope approval. Evidence JSON `docs/evidence/mwd-scoped-lock-delta-result-20261231.json`, Git blob `f16f591ddb4fe855b19e267275d81a1cc67f9524`.
+
+- 25 changed lock records (737 → 740 package records, including the root). Exact previously diagnosed candidate lock SHA-256 `27bc34075ab2f0ccd475b5d15f3945e4c2e5759e524be364554d620d66d7da79`.
+- Three nested minimatch 11.0.31 records moved to a single root record with identical complete observed record SHA-256, version and registry integrity. Fingerprint and CLI resolve to that shared copy. The old root glob is removed; four glob 15.0.14 entries now serve the five affected Expo contexts.
+- Static projection from original lock plus diagnostic summaries: 14 changed dependency resolutions among retained parents (12 intended glob/js-yaml/ws edges and two identical minimatch relocations). Four path-scurry 4.1.8 instances are new; framework compatibility still unverified. No direct dependency upgrades authorized.
+- New exact gate `scripts/proposals/mwd-scoped-exact-lock-overlay-20261231.draft.cjs` checks the complete diagnosed lock hash, all 25 old/new record hashes, the 14 retained-parent resolution changes and explicit minimatch record equality. The prior bounded closure and nine direct dependency protections remain. Any other change stops. Old gate unchanged.
+- Await separate owner authorization for strict audit. Subsequent isolated compatibility must verify actual package resolution including four glob instances and shared minimatch (old fixed-path fixture must not be reused unchanged). No application modules or APK in audit phase.
