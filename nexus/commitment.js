@@ -1,8 +1,11 @@
 // Local DEMO commitment; identity and revocation are never server-verified here.
 import { snapshotDemoRecord } from '../demo-data-boundary';
+// Opaque synthetic member keys, not user display names or verified accounts.
+// Preserve case; reject invisible/control/Unicode lookalikes and punctuation
+// outside this conservative DEMO-only alphabet rather than transliterate.
 function canonicalMemberId(memberId) {
   return typeof memberId==='string' && memberId.length>0 && memberId.length<=128 &&
-    memberId.trim()===memberId && !/[\u0000-\u001f\u007f]/.test(memberId);
+    /[A-Za-z0-9]/.test(memberId[0]) && !/[^A-Za-z0-9_-]/.test(memberId);
 }
 export function buildCommitment(input) {
   const {memberId,limitCents,currency,consent}=snapshotDemoRecord(input,['memberId','limitCents','currency','consent']);

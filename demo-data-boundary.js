@@ -34,3 +34,11 @@ export function snapshotDemoArray(value) {
   }
   return Object.freeze(result);
 }
+
+// Local request UUIDs have one canonical textual form. This is not an
+// idempotency token verifier or authority to execute a transaction.
+export function canonicalDemoRequestId(value) {
+  if (typeof value !== 'string' || value.length !== 36 ||
+      !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/.test(value)) return null;
+  return value.toLowerCase();
+}
