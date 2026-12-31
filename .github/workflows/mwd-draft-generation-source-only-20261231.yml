@@ -1,0 +1,68 @@
+# INACTIVE DRAFT. Register and add the separate approval marker only after owner consent.
+name: MWD draft-generation source-only gate (59 pinned inputs)
+on:
+  push:
+    branches: [validation/draft-generation-source-only-20261231]
+    paths: ['docs/authorizations/mwd-draft-generation-source-only-20261231.txt']
+permissions:
+  contents: read
+concurrency:
+  group: mwd-draft-generation-source-only-20261231
+  cancel-in-progress: false
+jobs:
+  source-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact explicit approval and source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$GITHUB_REF" == refs/heads/validation/draft-generation-source-only-20261231 ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0
+          tree=56fdc4fa7bf4c1744cd2e2e21679a49d3b8cf6dd
+          gate=a0ae40d8af4a19350d21399042689b36f2f26c05
+          manifest=e7d38e0d1a797eace241fd1a499182ac304871df
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          test "$(git rev-parse "$source^{tree}")" = "$tree"
+          test "$(git rev-parse "$source:scripts/proposals/mwd-draft-generation-source-gate-20261231.draft.cjs")" = "$gate"
+          test "$(git rev-parse "$source:scripts/proposals/mwd-draft-generation-source-manifest-20261231.draft.json")" = "$manifest"
+          cmp scripts/proposals/mwd-draft-generation-source-only-20261231.draft.yml .github/workflows/mwd-draft-generation-source-only-20261231.yml
+          wf="$(git hash-object --no-filters .github/workflows/mwd-draft-generation-source-only-20261231.yml)"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-draft-generation-source-only-20261231.txt" | cmp - <(printf '%s\n' MWD_DRAFT_GENERATION_SOURCE_GATE_AUTHORIZED "$source" "$tree" "$gate" "$manifest" "$wf" 59 SOURCE_ONLY_NO_APK)
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'MWD_DRAFT_GENERATION_SOURCE_AUTH_OK'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.24.0'
+          check-latest: false
+      - name: Verify pinned source graph without executing app modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-draft-generation-source.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          test "$(node --version)" = v24.24.0
+          git -c core.hooksPath=/dev/null clone --no-local --no-checkout "$GITHUB_WORKSPACE" "$work/source"
+          git -C "$work/source" -c core.hooksPath=/dev/null checkout --detach 97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0
+          git -C "$work/source" remote remove origin
+          test "$(git -C "$work/source" rev-parse HEAD)" = 97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0
+          test "$(git -C "$work/source" rev-parse 'HEAD^{tree}')" = 56fdc4fa7bf4c1744cd2e2e21679a49d3b8cf6dd
+          cd "$work/source"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git hash-object --no-filters scripts/proposals/mwd-draft-generation-source-gate-20261231.draft.cjs)" = a0ae40d8af4a19350d21399042689b36f2f26c05
+          test "$(git hash-object --no-filters scripts/proposals/mwd-draft-generation-source-manifest-20261231.draft.json)" = e7d38e0d1a797eace241fd1a499182ac304871df
+          mkdir "$work/home"
+          node_bin="$(realpath "$(command -v node)")"
+          env -i PATH=/usr/bin:/bin HOME="$work/home" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
+            "$node_bin" scripts/proposals/mwd-draft-generation-source-gate-20261231.draft.cjs MWD_DRAFT_GENERATION_SOURCE_GATE_AUTHORIZED
+          # No npm install, app import, synthetic case, Gradle, Android, APK or artifacts.
