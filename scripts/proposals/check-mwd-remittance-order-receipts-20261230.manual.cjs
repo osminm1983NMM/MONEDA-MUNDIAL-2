@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const {deriveSyntheticRemittance:derive,createRemittanceOrderSession:create,reduceRemittanceOrderSession:reduce}=require('./mwd-remittance-order-receipts.manual.cjs');
 function action(s,kind,extra={}){
  return {kind,expectedRevision:s.interaction.revision,expectedStep:s.interaction.step,
-  expectedDraft:s.interaction.draft,expectedReceiptSession:s.receiptSession,locale:'es',...extra};
+  expectedDraft:s.interaction.draft,expectedDraftRevision:s.interaction.draftRevision,expectedReceiptSession:s.receiptSession,locale:'es',...extra};
 }
 function act(s,kind,extra){return reduce(s,action(s,kind,extra));}
 function confirmed(){return act(create(),'ADVANCE');}

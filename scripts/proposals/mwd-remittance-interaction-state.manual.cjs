@@ -1,6 +1,7 @@
 'use strict';
 // Local DEMO interaction reducer. No network, wallet, persistence or settlement.
-// A rendered action is bound to the order revision and expected state step.
+// A rendered button is bound to the order revision, draft generation and state step.
+// A draft may return to the same text; its generation cannot return within an order.
 // Stale/duplicate controls must not progress a newly selected quote.
 const {parseDemoAmount,formatDemoMinor}=require('./mwd-tracking-decimal-quote.manual.cjs');
 const MAX_REVISION=0xffffffffffff;
@@ -12,7 +13,7 @@ const SCENARIOS=Object.freeze({
 });
 const PRESETS=Object.freeze(['25','50','100','200','500']);
 function createRemittanceInteraction(){
- return Object.freeze({amount:'100.00',draft:'100.00',revision:0,step:0,scenario:'delivery'});
+ return Object.freeze({amount:'100.00',draft:'100.00',revision:0,draftRevision:0,step:0,scenario:'delivery'});
 }
 function withState(state,patch){return Object.freeze({...state,...patch});}
 function pending(state){
@@ -21,7 +22,11 @@ function pending(state){
 }
 function freshOrder(state,patch){
  if(state.revision>=MAX_REVISION)return state;
- return withState(state,{...patch,step:0,revision:state.revision+1});
+ return withState(state,{...patch,step:0,revision:state.revision+1,draftRevision:0});
+}
+function withDraft(state,draft){
+ if(draft===state.draft||state.draftRevision>=MAX_REVISION)return state;
+ return withState(state,{draft,draftRevision:state.draftRevision+1});
 }
 function apply(state,text){
  const minor=parseDemoAmount(text);
@@ -29,18 +34,21 @@ function apply(state,text){
  const normalized=formatDemoMinor(minor);
  if(minor!==parseDemoAmount(state.amount))
   return freshOrder(state,{amount:normalized,draft:normalized});
- return state.draft===normalized?state:withState(state,{draft:normalized});
+ return withDraft(state,normalized);
 }
 function reduceRemittanceInteraction(state,action){
  // State is created exclusively by this reducer; no external/hosted data.
  if(!action||action.expectedRevision!==state.revision)return state;
+ // TextInput may deliver consecutive keystrokes before a render commits. Do not
+ // drop those edits, but never let an old rendered button act on a newer draft.
+ if(action.kind!=='EDIT'&&action.expectedDraftRevision!==state.draftRevision)return state;
  switch(action.kind){
  case 'EDIT':
   if(typeof action.value!=='string'||action.value.length>12||action.value===state.draft)return state;
-  return withState(state,{draft:action.value});
+  return withDraft(state,action.value);
  case 'RESTORE':
   if(action.expectedDraft!==state.draft||!pending(state))return state;
-  return withState(state,{draft:state.amount});
+  return withDraft(state,state.amount);
  case 'CALCULATE':
   if(action.expectedStep!==state.step||action.expectedDraft!==state.draft||!pending(state))return state;
   return apply(state,state.draft);

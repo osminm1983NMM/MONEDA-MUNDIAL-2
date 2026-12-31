@@ -39,6 +39,7 @@ function reduceRemittanceOrderSession(state,action){
   if(action.kind==='CLEAR_RECEIPTS')
    return updateReceipts(state,emptyReceiptSession());
   if(action.expectedRevision!==interaction.revision||action.expectedStep!==interaction.step||
+     action.expectedDraftRevision!==interaction.draftRevision||
      action.expectedDraft!==interaction.draft)return outcome(state,'STALE');
   const applied=parseDemoAmount(interaction.amount),draft=parseDemoAmount(interaction.draft);
   if(applied===null||draft===null||applied!==draft||interaction.step===0||

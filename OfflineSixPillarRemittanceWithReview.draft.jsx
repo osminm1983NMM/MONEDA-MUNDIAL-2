@@ -38,15 +38,15 @@ const scenarioLabels={delivery:['Entrega y reembolso','Delivery and refund'],can
 export default function OfflineSixPillarRemittanceWithReview(){
  // The active order and saved receipts share one atomic local reducer.
  const [{interaction,receiptSession,receiptOutcome},dispatch]=useReducer(reduceRemittanceOrderSession,undefined,createRemittanceOrderSession);
- const {step,amount,draft,revision,scenario}=interaction;
+ const {step,amount,draft,revision,draftRevision,scenario}=interaction;
  const appliedMinor=parseDemoAmount(amount),draftMinor=parseDemoAmount(draft);
  const validDraft=draftMinor!==null;
  const quoteInputPending=!validDraft||draftMinor!==appliedMinor;
  const receipts=receiptSession.records;
  const [receiptFilter,setReceiptFilter]=useState('ALL');
  const states=SCENARIOS[scenario];
- // Retain the identity/step seen when React produced this control.
- const issue=(kind,payload={})=>dispatch({kind,expectedRevision:revision,expectedStep:step,...payload});
+ // Retain the order, draft generation and step seen when React produced this control.
+ const issue=(kind,payload={})=>dispatch({kind,expectedRevision:revision,expectedStep:step,expectedDraftRevision:draftRevision,...payload});
  const [locale,setLocale]=useState('es');
  const es=locale==='es';
  let data,order,reviewTerms;
@@ -107,7 +107,7 @@ export default function OfflineSixPillarRemittanceWithReview(){
   <Text testID="mwd_remit_total" style={{color:'#fff'}}>{es?'Total':'Total'}: USD {money(data.totalMinor)}</Text>
   <Text testID="mwd_remit_destination" style={{color:'#fff'}}>{es?'Importe HNL cotizado (ficticio)':'Quoted HNL amount (fictional)'}: HNL {money(data.destinationMinor)}</Text>
   {data.status!=='QUOTED'&&<Text testID="mwd_review_control_order_closed" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:'#ffdc91'}}>{es?'Esta orden ya avanzó. Inicia un ejemplo nuevo para revisar otra cotización.':'This order has advanced. Start a new example to review another quote.'}</Text>}
-  <OfflineRemittanceReviewPreview key={activeOrderId+":"+String(quoteReviewBlocked)} locale={locale} terms={reviewTerms} tracking={data} revision={revision} quotePending={quoteReviewBlocked}/>
+  <OfflineRemittanceReviewPreview key={activeOrderId+":"+draftRevision+":"+String(quoteReviewBlocked)} locale={locale} terms={reviewTerms} tracking={data} revision={revision} quotePending={quoteReviewBlocked}/>
   <Text testID="mwd_remit_scenario" style={{color:'#fff'}}>{es?'Escenario de demostración':'Demo scenario'}: {scenarioLabels[scenario][es?0:1]}</Text>
   <DemoAction id="mwd_remit_scenario_delivery" selected={scenario==='delivery'} title={es?'Entrega y reembolso':'Delivery and refund'} disabled={quoteInputPending} onPress={()=>issue('SELECT',{value:'delivery'})}/>
   <DemoAction id="mwd_remit_scenario_cancel" selected={scenario==='cancel'} title={scenarioLabels.cancel[es?0:1]} disabled={quoteInputPending} onPress={()=>issue('SELECT',{value:'cancel'})}/>

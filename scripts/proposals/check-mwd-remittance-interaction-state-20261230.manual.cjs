@@ -5,11 +5,11 @@ if(process.argv.length!==3||process.argv[2]!=='MWD_REM_ADVANCE_ATOMIC_SYNTHETIC_
  throw Error('Explicit isolated check authorization required');
 const assert=require('node:assert/strict');
 const {createRemittanceInteraction:create,reduceRemittanceInteraction:reduce,SCENARIOS}=require('./mwd-remittance-interaction-state.manual.cjs');
-function action(s,kind,extra={}){return {kind,expectedRevision:s.revision,expectedStep:s.step,...extra};}
+function action(s,kind,extra={}){return {kind,expectedRevision:s.revision,expectedStep:s.step,expectedDraftRevision:s.draftRevision,...extra};}
 function apply(s,kind,extra){return reduce(s,action(s,kind,extra));}
 const cases=[
  ['initial state is immutable and starts with untouched fictional USD 100',()=>{
-  const s=create();assert.deepEqual(s,{amount:'100.00',draft:'100.00',revision:0,step:0,scenario:'delivery'});assert(Object.isFrozen(s));
+  const s=create();assert.deepEqual(s,{amount:'100.00',draft:'100.00',revision:0,draftRevision:0,step:0,scenario:'delivery'});assert(Object.isFrozen(s));
  }],
  ['unapplied and invalid amounts cannot advance',()=>{
   const s=apply(create(),'EDIT',{value:'10.25'});assert.equal(reduce(s,action(s,'ADVANCE')),s);
@@ -17,7 +17,7 @@ const cases=[
  }],
  ['apply amount atomically resets step and advances order identity',()=>{
   let s=apply(create(),'ADVANCE');s=apply(s,'EDIT',{value:'50,25'});
-  const t=apply(s,'CALCULATE',{expectedDraft:'50,25'});assert.deepEqual(t,{amount:'50.25',draft:'50.25',revision:1,step:0,scenario:'delivery'});assert(Object.isFrozen(t));
+  const t=apply(s,'CALCULATE',{expectedDraft:'50,25'});assert.deepEqual(t,{amount:'50.25',draft:'50.25',revision:1,draftRevision:0,step:0,scenario:'delivery'});assert(Object.isFrozen(t));
  }],
  ['stale progression after changing preset is rejected',()=>{
   const original=create(),queued=action(original,'ADVANCE');
