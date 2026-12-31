@@ -1,0 +1,7 @@
+# Inactive exact-lock SDK54 compatibility fixture — 2026-12-31
+
+Prerequisite: successful exact lock audit [52992373293](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/52992373293), lock SHA-256 `27bc34075ab2f0ccd475b5d15f3945e4c2e5759e524be364554d620d66d7da79`, zero findings, no installation or APK.
+
+New fixture `scripts/proposals/mwd-scoped-exact-lock-compatibility-29-20261231.draft.cjs`, blob `b42a1e4d1a0f32b52f712acfe653537b68629b32`, adapts the planned compatibility tests to the observed package layout and checks 29 prospective local cases: 12 affected parent resolutions, four distinct glob behavior fixtures, six shared minimatch 11.0.31 resolution/behavior contexts, two js-yaml roundtrips and five actual ws package-copy API checks without a listener or socket. It verifies package/lock hashes and private network/no routes/no capabilities; no application or APK is invoked.
+
+Only syntax parsed; none of the 29 cases executed. A pinned compatibility runner must separately install the audited dependency copies with lifecycle scripts disabled, rerun the strict audit, maintain network isolation for fixtures, verify all previous SDK54/Expo CLI/tar requirements (with updated minimatch lookup instead of fixed obsolete paths), then run these cases after owner approval. Do not use the old compatibility fixture's former minimatch layout or claim readiness. Original 25 and new 53 device cases remain separate.
