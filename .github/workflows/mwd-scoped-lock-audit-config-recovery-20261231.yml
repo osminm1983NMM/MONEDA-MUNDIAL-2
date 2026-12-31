@@ -1,0 +1,78 @@
+name: "Moneda Mundial scoped lock-only audit config recovery"
+on:
+  push:
+    branches: [draft/remittance-scoped-lock-config-recovery-20261231]
+    paths: ['docs/authorizations/mwd-scoped-lock-audit-config-recovery-20261231.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-scoped-lock-audit-config-recovery
+  cancel-in-progress: false
+jobs:
+  scoped-lock-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify separate approval, metadata evidence and exact proposed inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REPOSITORY" = osminm1983NMM/MONEDA-MUNDIAL-2
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REF" = refs/heads/draft/remittance-scoped-lock-config-recovery-20261231
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor 5bb3304c25f9672ff3b9ca1bbefd690a1bcaaa3e "$GITHUB_SHA"
+          git diff --name-status 5bb3304c25f9672ff3b9ca1bbefd690a1bcaaa3e "$GITHUB_SHA" | LC_ALL=C sort | cmp - <(printf 'A\t%s\n' docs/evidence/mwd-scoped-lock-audit-config-blocked-20261231.md scripts/proposals/run-mwd-scoped-lock-audit-config-recovery-20261231.draft.sh .github/workflows/mwd-scoped-lock-audit-config-recovery-20261231.yml docs/authorizations/mwd-scoped-lock-audit-config-recovery-20261231.txt | LC_ALL=C sort)
+          workflow="$(git hash-object --no-filters .github/workflows/mwd-scoped-lock-audit-config-recovery-20261231.yml)"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-scoped-lock-audit-config-recovery-20261231.txt" | cmp - <(printf '%s\n' MWD_SCOPED_LOCK_AUDIT_CONFIG_RECOVERY_AUTHORIZED 5bb3304c25f9672ff3b9ca1bbefd690a1bcaaa3e ff714f85e3ebc7b2d7f68dabedc1b690f2178396 3780e1029c5df83633d04dc27398c55c139efa41 645ad7ab3a393f288eed3636c729a37adc3346d8 35a1a7cfa7c2e9d0294a82673b78cbd0ed0c9b4c "$workflow" 52989125770 164066957884 52989813341 164069278851 7822f6e4bd6c1ddddd9da73f2cf7b7347b2f9dec LOCK_ONLY_NO_INSTALL_NO_APK)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-scoped-dependency-overlay-20261231.draft.cjs)" = ff714f85e3ebc7b2d7f68dabedc1b690f2178396
+          test "$(git hash-object --no-filters docs/evidence/mwd-dependency-registry-metadata-20261231.json)" = 3780e1029c5df83633d04dc27398c55c139efa41
+          test "$(git hash-object --no-filters scripts/proposals/mwd-scoped-dependency-package-20261231.draft.json)" = 645ad7ab3a393f288eed3636c729a37adc3346d8
+          test "$(git hash-object --no-filters scripts/proposals/run-mwd-scoped-lock-audit-config-recovery-20261231.draft.sh)" = 35a1a7cfa7c2e9d0294a82673b78cbd0ed0c9b4c
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52989125770" | jq -e '.head_sha=="8c8546a902702289072134226e99abf52883aee3" and .path==".github/workflows/mwd-dependency-registry-metadata-20261231.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52989125770/jobs" | jq -e '.total_count==1 and .jobs[0].id==164066957884 and .jobs[0].conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52989125770/artifacts" | jq -e '.total_count==0' >/dev/null
+          log="$(mktemp "$RUNNER_TEMP/mwd-metadata-log.XXXXXXXX")"
+          trap 'rm -f -- "$log"' EXIT
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/164066957884/logs" > "$log"
+          python3 -I -B - "$log" docs/evidence/mwd-dependency-registry-metadata-20261231.json <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf8",errors="replace")
+          rows=[m[1] for line in raw.splitlines() if (m:=re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z (.*)",line))]
+          expected=pathlib.Path(sys.argv[2]).read_text(encoding="utf8").rstrip("\n")
+          assert rows.count(expected)==1
+          assert rows.count("MWD_DEPENDENCY_METADATA_CLEAN_EXIT: no install, audit, changes, or APK")==1
+          PY
+          test "$(git hash-object --no-filters docs/evidence/mwd-scoped-lock-audit-config-blocked-20261231.md)" = 7822f6e4bd6c1ddddd9da73f2cf7b7347b2f9dec
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52989813341" | jq -e '.head_sha=="5bb3304c25f9672ff3b9ca1bbefd690a1bcaaa3e" and .path==".github/workflows/mwd-scoped-lock-audit-20261231.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52989813341/jobs" | jq -e '.total_count==1 and .jobs[0].id==164069278851 and .jobs[0].conclusion=="failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52989813341/artifacts" | jq -e '.total_count==0' >/dev/null
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/164069278851/logs" > "$log"
+          python3 -I -B - "$log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_text(encoding="utf8",errors="replace")
+          rows=[m[1] for line in raw.splitlines() if (m:=re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z (.*)",line))]
+          assert rows.count('double-loading config "/dev/null" as "global", previously loaded as "user"')==1
+          assert not any(x.startswith(('MWD_SCOPED_LOCK_HEADER ', 'MWD_SCOPED_LOCK_DELTA_END ', '{"status":"MWD_SCOPED_PROPOSAL_AUDIT"', '{"status":"MWD_SCOPED_LOCK_REVIEW_ONLY"')) for x in rows)
+          PY
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - name: Reconstruct isolated lock and audit only
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/proposals/run-mwd-scoped-lock-audit-config-recovery-20261231.draft.sh MWD_SCOPED_LOCK_AUDIT_CONFIG_RECOVERY_AUTHORIZED
