@@ -1,0 +1,84 @@
+name: MWD remittance draft generation protected internal APK
+on:
+  push:
+    branches: [build/remittance-draft-generation-20261231]
+    paths: ['docs/authorizations/mwd-remittance-draft-generation-build-20261231.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mwd-remittance-draft-generation-build-20261231
+  cancel-in-progress: false
+jobs:
+  internal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact source, marker, and official source-only evidence
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/build/remittance-draft-generation-20261231 ]]
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          [[ "$GITHUB_REPOSITORY" == osminm1983NMM/MONEDA-MUNDIAL-2 ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source=97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0
+          tree=56fdc4fa7bf4c1744cd2e2e21679a49d3b8cf6dd
+          base=a60317f823cc0ed3840f1431d7a36c214c86d562
+          stage="$(git rev-parse "$GITHUB_SHA^")"
+          marker=docs/authorizations/mwd-remittance-draft-generation-build-20261231.txt
+          test "$(git rev-parse "$source^{tree}")" = "$tree"
+          git merge-base --is-ancestor "$source" "$base"
+          test "$(git rev-parse "$stage^")" = "$base"
+          git diff --name-only "$base" "$stage" | LC_ALL=C sort | cmp - <(printf '%s\n' .github/workflows/mwd-remittance-draft-generation-build-20261231.yml scripts/proposals/build-mwd-draft-generation-internal-20261231.draft.sh | LC_ALL=C sort)
+          git diff --name-only "$stage" "$GITHUB_SHA" | cmp - <(printf '%s\n' "$marker")
+          if git cat-file -e "$stage:$marker" 2>/dev/null; then exit 2; fi
+          git show "$GITHUB_SHA:$marker" | cmp - <(printf '%s\n' MWD_DRAFT_GENERATION_BUILD_AUTHORIZED "$stage" "$source" "$tree" 52983021612 164046579468 e7d38e0d1a797eace241fd1a499182ac304871df a0ae40d8af4a19350d21399042689b36f2f26c05 2f0b69d93bff1a8fa783c3ad55eb065a8dc98468 BUILD_SIGN_INSPECT_ONLY_NO_RUNTIME)
+          test "$(git rev-parse "$stage:scripts/proposals/build-mwd-draft-generation-internal-20261231.draft.sh")" = 2f0b69d93bff1a8fa783c3ad55eb065a8dc98468
+          test "$(git rev-parse "$source:scripts/proposals/mwd-draft-generation-source-manifest-20261231.draft.json")" = e7d38e0d1a797eace241fd1a499182ac304871df
+          test "$(git rev-parse "$source:scripts/proposals/mwd-draft-generation-source-gate-20261231.draft.cjs")" = a0ae40d8af4a19350d21399042689b36f2f26c05
+          test "$(git rev-parse "$source:package.json")" = 0c1e8693590d1c3dc5208d15571f6bbe35647cc4
+          test "$(git rev-parse "$source:package-lock.json")" = ca9d2c51ca4e07ed9cf4c9ed17add4b9cb10bc76
+          test "$(git rev-parse "$source:docs/reviews/mwd-remittance-draft-generation-32-evidence-20261231.md")" = 768dbadc2cdf10ae5fa103ffa0cdf8a83762e1da
+          test "$(git hash-object --no-filters docs/evidence/mwd-draft-generation-source-only-20261231.md)" = ab82061fe4420fe36bfdbb775d25b93f364028ad
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52983021612" | jq -e '.head_sha=="3269fa2510811330321e53d5b9fd842867e6894a" and .path==".github/workflows/mwd-draft-generation-source-only-20261231.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52983021612/jobs" | jq -e '.total_count==1 and .jobs[0].id==164046579468 and .jobs[0].status=="completed" and .jobs[0].conclusion=="success"' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'MWD_DRAFT_GENERATION_BUILD_AUTH_OK'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Protected compile sign and inspect exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$(id -u)" != 0 ]]
+          source=97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0
+          script="$GITHUB_WORKSPACE/scripts/proposals/build-mwd-draft-generation-internal-20261231.draft.sh"
+          test "$(git hash-object --no-filters "$script")" = 2f0b69d93bff1a8fa783c3ad55eb065a8dc98468
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-tracking-build.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          git clone --no-local --no-checkout -- "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach "$source"
+          git remote remove origin
+          test "$(git rev-parse HEAD)" = "$source"
+          test "$(git rev-parse HEAD^{tree})" = 56fdc4fa7bf4c1744cd2e2e21679a49d3b8cf6dd
+          test -z "$(git remote)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          bash "$script" MWD_DRAFT_GENERATION_BUILD_AUTHORIZED
+          echo "MWD_DRAFT_GENERATION_PROTECTED_BUILD_ONLY source=$source no_runtime=true production_ready=false"
+          # Temporary APK only; no upload, publication, installation or UI checks.
