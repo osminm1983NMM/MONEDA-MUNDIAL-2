@@ -1,0 +1,68 @@
+name: "Moneda Mundial isolated dependency registry metadata only"
+on:
+  push:
+    branches: [dev/remittance-draft-generation-20261231]
+    paths: ['docs/authorizations/mwd-dependency-registry-metadata-20261231.txt']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: registry-metadata
+  cancel-in-progress: false
+jobs:
+  registry-metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify separate owner authorization and exact prior blocked run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$GITHUB_REPOSITORY" = osminm1983NMM/MONEDA-MUNDIAL-2
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_REF" = refs/heads/dev/remittance-draft-generation-20261231
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor a4120a004811f95a9ab7080fc19d25b099af541b "$GITHUB_SHA"
+          git diff --name-status a4120a004811f95a9ab7080fc19d25b099af541b "$GITHUB_SHA" | LC_ALL=C sort | cmp - <(printf 'A\t%s\n' .github/workflows/mwd-dependency-registry-metadata-20261231.yml docs/authorizations/mwd-dependency-registry-metadata-20261231.txt | LC_ALL=C sort)
+          workflow="$(git hash-object --no-filters .github/workflows/mwd-dependency-registry-metadata-20261231.yml)"
+          git show "$GITHUB_SHA:docs/authorizations/mwd-dependency-registry-metadata-20261231.txt" | cmp - <(printf '%s\n' MWD_DEPENDENCY_REGISTRY_METADATA_AUTHORIZED a4120a004811f95a9ab7080fc19d25b099af541b 97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0 93c3b7150bc0c2def226d49c2bdba1521c880670 "$workflow" 52985102664 164053548652 NO_INSTALL_NO_AUDIT_NO_APK)
+          test "$(git hash-object --no-filters scripts/proposals/mwd-dependency-registry-metadata-20261231.draft.cjs)" = 93c3b7150bc0c2def226d49c2bdba1521c880670
+          test "$(git rev-parse 97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0^{tree})" = 56fdc4fa7bf4c1744cd2e2e21679a49d3b8cf6dd
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52985102664" | jq -e '.head_sha=="9feb47726c61abbf9e5c2d081e354ccaaf8e08fa" and .head_branch=="build/remittance-draft-generation-20261231" and .path==".github/workflows/mwd-remittance-draft-generation-build-20261231.yml" and .run_attempt==1 and .status=="completed" and .conclusion=="failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52985102664/jobs" | jq -e '.total_count==1 and .jobs[0].id==164053548652 and .jobs[0].conclusion=="failure"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52985102664/artifacts" | jq -e '.total_count==0' >/dev/null
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.24.0'
+          check-latest: false
+      - name: Query only official npm package registry metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d "$RUNNER_TEMP/mwd-registry-exact.XXXXXXXX")"
+          trap 'rm -rf -- "$work"' EXIT
+          script="$GITHUB_WORKSPACE/scripts/proposals/mwd-dependency-registry-metadata-20261231.draft.cjs"
+          test "$(git hash-object --no-filters "$script")" = 93c3b7150bc0c2def226d49c2bdba1521c880670
+          git clone --no-local --no-checkout -- "$GITHUB_WORKSPACE" "$work"
+          cd "$work"
+          git checkout --detach 97ff1913d9e46ee1618490ccd5bf0ae3a99f70a0
+          git remote remove origin
+          test -z "$(git remote)"
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test ! -e node_modules
+          env -i PATH="$PATH" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted LC_ALL=C node "$script" MWD_DEPENDENCY_REGISTRY_METADATA_AUTHORIZED
+          test ! -e node_modules
+          test -z "$(git status --porcelain --untracked-files=all)"
+          echo 'MWD_DEPENDENCY_METADATA_CLEAN_EXIT: no install, audit, changes, or APK'
