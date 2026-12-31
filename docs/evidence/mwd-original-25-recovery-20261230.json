@@ -66,14 +66,22 @@
     ],
     "pinnedFiles": {
       "guest": "09064d76b7fa3d0b8c55f53a1d81f79f3ac46efe",
-      "host": "0f223ea40bbc56a401ffc120016cd206e269413e",
+      "host": "cad3c422da748308ba1d82183eeb63c7539e4979",
       "inner": "750473cbe78f788d8470087bfb006b7def8d7245",
-      "outer": "b7cdacd3363c45992775a716c3cd56c0b2ed7468",
+      "outer": "0ab45a09b9a58df4b7d45657c7e3c0dbfe3c1188",
       "guard": "c509964f22ceafd02d8f59125586eb8c7d86ec01"
     },
     "registered": false,
     "approved": false,
-    "executed": false
+    "executed": false,
+    "capacityRevision": {
+      "reviewedOn": "2026-12-31",
+      "status": "DEVELOPMENT_ONLY_NOT_EXECUTED",
+      "finding": "Prior capacity logic omitted unknown memory.max limits from finite ancestor checks; it could treat incomplete limits as sufficient.",
+      "change": "Require visible cgroup-v2 root and a complete ancestor walk; reject missing or unreadable non-root memory limits and enforce the 6 GiB headroom at every finite ancestor. Only the absent memory.max of the exposed root is classified separately.",
+      "additionalEvidence": "Host-wide /proc/vmstat oom_kill counter and delta, with missing or reset values left unknown; not emulator-specific attribution.",
+      "limits": "No new emulator, test, APK, workflow registration, or authorization marker. Root cause remains unknown."
+    }
   },
   "limitations": [
     "Logs and official run/job/artifact metadata reviewed; no new tests or runtime invoked to create this record.",

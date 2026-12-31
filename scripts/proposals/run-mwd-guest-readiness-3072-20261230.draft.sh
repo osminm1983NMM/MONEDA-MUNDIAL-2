@@ -21,12 +21,12 @@ root="$(realpath "$GITHUB_WORKSPACE")"
 [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]] || exit 2
 [[ "$(realpath "$0")" == "$root/scripts/proposals/run-mwd-guest-readiness-3072-20261230.draft.sh" ]]
 hostobserver="$root/scripts/proposals/mwd-host-memory-observer-20261230.draft.py"
-test "$(git -C "$root" hash-object --no-filters "$hostobserver")" = 0f223ea40bbc56a401ffc120016cd206e269413e
+test "$(git -C "$root" hash-object --no-filters "$hostobserver")" = cad3c422da748308ba1d82183eeb63c7539e4979
 git -C "$root" merge-base --is-ancestor b89877aac8da13615646347f4e5aa28eeb2aebce "$GITHUB_SHA"
 cmp "$root/scripts/proposals/mwd-guest-readiness-3072-20261230.draft.yml" "$root/.github/workflows/mwd-guest-readiness-3072-20261230.yml"
 wrapper_sha="$(git -C "$root" hash-object --no-filters "$0")"
 workflow_sha="$(git -C "$root" hash-object --no-filters "$root/.github/workflows/mwd-guest-readiness-3072-20261230.yml")"
-git -C "$root" show "$GITHUB_SHA:docs/authorizations/mwd-guest-readiness-3072-20261230.txt" | cmp - <(printf '%s\n' MWD_GUEST_READINESS_3072_DIAGNOSTIC_AUTHORIZED b89877aac8da13615646347f4e5aa28eeb2aebce "$wrapper_sha" 750473cbe78f788d8470087bfb006b7def8d7245 09064d76b7fa3d0b8c55f53a1d81f79f3ac46efe 0f223ea40bbc56a401ffc120016cd206e269413e c509964f22ceafd02d8f59125586eb8c7d86ec01 "$workflow_sha" 52781521888 163371367931 NO_APK)
+git -C "$root" show "$GITHUB_SHA:docs/authorizations/mwd-guest-readiness-3072-20261230.txt" | cmp - <(printf '%s\n' MWD_GUEST_READINESS_3072_DIAGNOSTIC_AUTHORIZED b89877aac8da13615646347f4e5aa28eeb2aebce "$wrapper_sha" 750473cbe78f788d8470087bfb006b7def8d7245 09064d76b7fa3d0b8c55f53a1d81f79f3ac46efe cad3c422da748308ba1d82183eeb63c7539e4979 c509964f22ceafd02d8f59125586eb8c7d86ec01 "$workflow_sha" 52781521888 163371367931 NO_APK)
 work="$(mktemp -d "$RUNNER_TEMP/mwd-host-avd.XXXXXXXX")"
 observer_pid=""
 cleanup(){
