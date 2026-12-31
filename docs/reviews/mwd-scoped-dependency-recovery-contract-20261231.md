@@ -1,0 +1,15 @@
+# Scoped dependency recovery contract — 2026-12-31 (inactive)
+
+The protected build [52985102664](https://github.com/osminm1983NMM/MONEDA-MUNDIAL-2/actions/runs/52985102664) stopped at the fresh audit, with 12 findings (10 moderate, 2 high). No APK built. The exact prior nine direct package specifications and resolved versions are preserved. Do not force an Expo SDK 58 change, relax audit, or touch the original runtime.
+
+## Prepared controls
+- `scripts/proposals/mwd-scoped-dependency-overlay-20261231.draft.cjs` (ff714f85e3ebc7b2d7f68dabedc1b690f2178396): builds a scoped package proposal from verified registry metadata, and reviews a candidate lock after future reconstruction. No package installation, network access, app execution, or APK in this module. Six candidate groups; the 12 parent resolution edges are pinned to original lock data. Existing four glob 7.2.3 fixtures/instances are preserved. Existing tar 8.2.3, minimatch 11.0.31, Expo 54.0.38, React Native 0.81.5, React 19.1.0, Metro 0.83.8 and CLI 54.0.28 must be preserved. Glob 15 candidate must explicitly accept the pinned minimatch version or block for independent review. Dependency changes outside the old/new affected closure or larger than 120 lock records block. Exact registry integrity and origin checked.
+- `scripts/proposals/mwd-scoped-dependency-compatibility-20261231.draft.cjs` (be226ef8ef95ce758d95a9399b1cbeed2f0959bf): 18 **planned, unexecuted** local compatibility checks (12 parent resolutions, one glob behavior fixture, two js-yaml roundtrips, three ws API surface checks). Requires audited lock hashes, separately verified private network namespace, and explicit approval. No WebSocket connection, app import, build, or install in this fixture. Existing prior tar/CLI and Expo compatibility checks still required separately; this fixture does not replace them.
+
+## Sequence
+1. Independently authorize and run the existing metadata-only workflow in `dev/remittance-draft-generation-20261231` (currently staged, no activation by this commit). Exact published versions are not yet verified.
+2. Verify the official successful metadata record and its exact Git blob; prepare package/lock reconstruction with no lifecycle scripts, then strict fresh audit. If any metadata group missing, deprecated, incompatible, or audit nonzero, stop.
+3. Obtain approval for isolated compatibility. Do not assume cross-major glob is compatible; require actual SDK54 call-site and framework checks; scoped tests are supplementary. Never change source pins or activate original 25 / new 53 Android cases in this step.
+4. Only after successful audit, compatibility, updated source manifest and separate build approval, prepare a new temporary APK candidate. No production readiness claim until all gates are met.
+
+The preparation uses a new independent branch so that the pending metadata and HOME activation workflows retain their exact expected diffs. Only static source inspection and syntax parsing were performed; no metadata query, audit, dependency installation, financial test, Android launch, or APK compilation occurred.
